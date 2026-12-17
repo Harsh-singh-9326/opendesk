@@ -23,10 +23,13 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <ole2.h>
 #include <winhttp.h>
 #include <bcrypt.h>
+#include "webview2/WebView2.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -38,10 +41,32 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "3.6.0";
+static const char*    APP_VERSION_A   = "4.0.0";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
+static const wchar_t* OPENDESK_WND_CLASS = L"OpenDeskMainWindowClass";
+
+#define WM_APP_FORCE_CLOSE (WM_APP + 1)
+#define WM_APP_FOCUS_WIN   (WM_APP + 2)
+#define WM_APP_RUN_DIALOG  (WM_APP + 3)
+
+struct UiDialogRequest {
+    int kind; // 1 = open file, 2 = save file, 3 = folder
+    std::wstring suggestedName;
+    std::string appKey;
+    std::wstring title;
+    std::wstring resultPath;
+    bool ok = false;
+};
+
+static HWND g_mainWnd = nullptr;
+static ICoreWebView2Controller* g_wvController = nullptr;
+static ICoreWebView2* g_wv = nullptr;
+static volatile LONG g_allowClose = 0;
+static volatile LONG g_wvReady = 0;
+static volatile LONG g_wvFailed = 0;
+static std::wstring g_startUrl = L"http://127.0.0.1:47290/";
 
 struct ModuleSpec {
     const char*    key;
@@ -57,28 +82,28 @@ struct ModuleSpec {
 
 static const ModuleSpec MODULES[4] = {
     {
-        "word", L"word", "Word", L"Word", "3.6.0",
+        "word", L"word", "Word", L"Word", "4.0.0",
         "Full Offline Word Processor — 683 commands, Ribbon UI, Track Changes, Citations, Mail Merge, DOCX/ODT/RTF/PDF",
         L"http://103.135.121.152:8080/packages/word.zip",
         L"77f63a68bbaf1da029980cc3400cc7ee79abdf88cb702bf08d1e1ca562ec8db2",
         42
     },
     {
-        "grid", L"grid", "Excel", L"Excel", "3.6.0",
+        "grid", L"grid", "Excel", L"Excel", "4.0.0",
         "Full Offline Excel Spreadsheet — 507 Excel functions (XLOOKUP/LET/LAMBDA), PivotTables, Charts, Solver, XLSX/XLS/CSV",
         L"http://103.135.121.152:8080/packages/grid.zip",
         L"1cf919744f0e7862266b9218c8b580e63a29691bf458f4a96ee7e4a7953a0f88",
         14
     },
     {
-        "deck", L"deck", "Presentation", L"Presentation", "3.6.0",
+        "deck", L"deck", "Presentation", L"Presentation", "4.0.0",
         "Full Offline Presentation Studio — 180 shapes, 48 transitions, Animations, Slide Masters, Presenter View, PPTX/PPT/PDF",
         L"http://103.135.121.152:8080/packages/deck.zip",
         L"1f1c3179156f2c1c73cf34c001f89ba04378a1d27ce95235a4b195826a72157b",
         14
     },
     {
-        "pdf", L"pdf", "PDF", L"PDF", "3.6.0",
+        "pdf", L"pdf", "PDF", L"PDF", "4.0.0",
         "Full Offline PDF Studio — High-DPI Viewer, Local OCR, Redaction, Forms, Signatures, Merge/Split, Encryption, PDF/A",
         L"http://103.135.121.152:8080/packages/pdf.zip",
         L"1d66e1b9e81b1a73b32190c3100663353eb4da69e658a87613e418c57b366643",
@@ -896,8 +921,8 @@ static bool CreateBackupSnapshot(const std::string& srcPathUtf8, std::string& er
 }
 
 // --- Modern Native Windows 10/11 COM Shell Dialogs (IFileOpenDialog / IFileSaveDialog) ---
-// Uses Windows Vista+ COM IFileDialog directly with STA COM init and nullptr owner so the Open/Save
-// buttons NEVER dim, freeze, or trap focus on worker threads!
+// Dispatched synchronously onto the main STA UI thread (parented to g_mainWnd) whenever the native
+// WebView2 window is active so dialogs ALWAYS open in foreground, properly centered, with ComCtl32 v6.
 static void SetDialogInitialFolder(IFileDialog* pfd, const std::wstring& dir) {
     if (!dir.empty() && DirExistsW(dir)) {
         IShellItem* pFolder = nullptr;
@@ -908,19 +933,19 @@ static void SetDialogInitialFolder(IFileDialog* pfd, const std::wstring& dir) {
     }
 }
 
-static bool ShowOpenFileDialogW(std::wstring& outPath) {
+static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     bool ok = false;
     IFileOpenDialog* pfd = nullptr;
     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pfd))) && pfd) {
         DWORD opts = 0;
         pfd->GetOptions(&opts);
-        pfd->SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+        pfd->SetOptions((opts & ~FOS_PICKFOLDERS) | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
         pfd->SetTitle(L"Open Local File — OpenDesk");
         static const COMDLG_FILTERSPEC filters[] = {
-            { L"All Supported Office Files", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.xlsx;*.xls;*.csv;*.ods;*.pptx;*.ppt;*.odp;*.pdf" },
-            { L"Word Documents (*.docx;*.odt;*.rtf;*.txt)", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md" },
-            { L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)", L"*.xlsx;*.xls;*.csv;*.ods" },
+            { L"All Supported Office Files", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf" },
+            { L"Word Documents (*.docx;*.doc;*.odt;*.rtf;*.txt)", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html" },
+            { L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)", L"*.xlsx;*.xls;*.csv;*.tsv;*.ods" },
             { L"Presentations (*.pptx;*.ppt;*.odp)", L"*.pptx;*.ppt;*.odp" },
             { L"PDF Documents (*.pdf)", L"*.pdf" },
             { L"All Files (*.*)", L"*.*" }
@@ -929,7 +954,7 @@ static bool ShowOpenFileDialogW(std::wstring& outPath) {
         pfd->SetFileTypeIndex(1);
         std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
         SetDialogInitialFolder(pfd, DirExistsW(initDir) ? initDir : g_defaultDocsDir);
-        if (SUCCEEDED(pfd->Show(nullptr))) {
+        if (SUCCEEDED(pfd->Show(owner))) {
             IShellItem* psi = nullptr;
             if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
                 PWSTR pszPath = nullptr;
@@ -947,7 +972,7 @@ static bool ShowOpenFileDialogW(std::wstring& outPath) {
     return ok;
 }
 
-static bool ShowSaveFileDialogW(const std::wstring& suggestedName, const std::string& appKey, std::wstring& outPath) {
+static bool ShowSaveFileDialogDirectW(HWND owner, const std::wstring& suggestedName, const std::string& appKey, std::wstring& outPath) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     bool ok = false;
     IFileSaveDialog* pfd = nullptr;
@@ -972,7 +997,7 @@ static bool ShowSaveFileDialogW(const std::wstring& suggestedName, const std::st
         if (!suggestedName.empty()) pfd->SetFileName(suggestedName.c_str());
         std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
         SetDialogInitialFolder(pfd, DirExistsW(initDir) ? initDir : g_defaultDocsDir);
-        if (SUCCEEDED(pfd->Show(nullptr))) {
+        if (SUCCEEDED(pfd->Show(owner))) {
             IShellItem* psi = nullptr;
             if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
                 PWSTR pszPath = nullptr;
@@ -990,7 +1015,7 @@ static bool ShowSaveFileDialogW(const std::wstring& suggestedName, const std::st
     return ok;
 }
 
-static bool ShowFolderDialogW(const wchar_t* title, std::wstring& outDir) {
+static bool ShowFolderDialogDirectW(HWND owner, const wchar_t* title, std::wstring& outDir) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     bool ok = false;
     IFileOpenDialog* pfd = nullptr;
@@ -999,7 +1024,7 @@ static bool ShowFolderDialogW(const wchar_t* title, std::wstring& outDir) {
         pfd->GetOptions(&opts);
         pfd->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
         if (title) pfd->SetTitle(title);
-        if (SUCCEEDED(pfd->Show(nullptr))) {
+        if (SUCCEEDED(pfd->Show(owner))) {
             IShellItem* psi = nullptr;
             if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
                 PWSTR pszPath = nullptr;
@@ -1015,6 +1040,36 @@ static bool ShowFolderDialogW(const wchar_t* title, std::wstring& outDir) {
     }
     if (SUCCEEDED(hr)) CoUninitialize();
     return ok;
+}
+
+static bool ShowOpenFileDialogW(std::wstring& outPath) {
+    if (g_mainWnd && IsWindow(g_mainWnd)) {
+        UiDialogRequest req{}; req.kind = 1;
+        SendMessageW(g_mainWnd, WM_APP_RUN_DIALOG, (WPARAM)&req, 0);
+        if (req.ok) outPath = req.resultPath;
+        return req.ok;
+    }
+    return ShowOpenFileDialogDirectW(nullptr, outPath);
+}
+
+static bool ShowSaveFileDialogW(const std::wstring& suggestedName, const std::string& appKey, std::wstring& outPath) {
+    if (g_mainWnd && IsWindow(g_mainWnd)) {
+        UiDialogRequest req{}; req.kind = 2; req.suggestedName = suggestedName; req.appKey = appKey;
+        SendMessageW(g_mainWnd, WM_APP_RUN_DIALOG, (WPARAM)&req, 0);
+        if (req.ok) outPath = req.resultPath;
+        return req.ok;
+    }
+    return ShowSaveFileDialogDirectW(nullptr, suggestedName, appKey, outPath);
+}
+
+static bool ShowFolderDialogW(const wchar_t* title, std::wstring& outDir) {
+    if (g_mainWnd && IsWindow(g_mainWnd)) {
+        UiDialogRequest req{}; req.kind = 3; req.title = title ? title : L"Select Folder";
+        SendMessageW(g_mainWnd, WM_APP_RUN_DIALOG, (WPARAM)&req, 0);
+        if (req.ok) outDir = req.resultPath;
+        return req.ok;
+    }
+    return ShowFolderDialogDirectW(nullptr, title, outDir);
 }
 
 // --- Native WinHTTP Streaming Downloader ---
@@ -1432,11 +1487,14 @@ static std::string BuildStatusJson() {
 
     std::ostringstream ss;
     ss << "{\"version\":\"" << APP_VERSION_A << "\","
-       << "\"engine\":\"Native 64-bit C++ Win32 Host + Compiled Rust Engines (Zero Node.js)\","
+       << "\"engine\":\"Native 64-bit C++ Win32 + WebView2 Host + Offline Rust Engines (Zero Node.js)\","
+       << "\"nativeWindow\":" << (g_mainWnd != nullptr ? "true" : "false") << ","
+       << "\"installDir\":\"" << JsonEsc(WideToUtf8(g_exeDir)) << "\","
        << "\"ramGB\":" << totalRamGB << ","
        << "\"theme\":\"" << JsonEsc(ReadSettingStr(L"UI", L"Theme", L"light")) << "\","
        << "\"lang\":\"" << JsonEsc(ReadSettingStr(L"UI", L"Lang", L"en")) << "\","
        << "\"highContrast\":" << (ReadSettingStr(L"UI", L"HighContrast", L"0") == "1" ? "true" : "false") << ","
+       << "\"reduceMotion\":" << (ReadSettingStr(L"UI", L"ReduceMotion", L"0") == "1" ? "true" : "false") << ","
        << "\"uiZoom\":" << std::max(75, std::min(150, atoi(ReadSettingStr(L"UI", L"UiZoom", L"100").c_str()))) << ","
        << "\"startupMode\":\"" << JsonEsc(ReadSettingStr(L"UI", L"StartupMode", L"home")) << "\","
        << "\"gpuMode\":\"" << JsonEsc(ReadSettingStr(L"UI", L"GpuMode", L"webgl")) << "\","
@@ -1998,6 +2056,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         WriteSettingStr(L"UI", L"Theme", "light");
         WriteSettingStr(L"UI", L"Lang", "en");
         WriteSettingStr(L"UI", L"HighContrast", "0");
+        WriteSettingStr(L"UI", L"ReduceMotion", "0");
         WriteSettingStr(L"UI", L"UiZoom", "100");
         WriteSettingStr(L"UI", L"StartupMode", "home");
         WriteSettingStr(L"UI", L"GpuMode", "webgl");
@@ -2023,6 +2082,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         std::string theme = JsonGetStr(body, "theme");
         std::string lang = JsonGetStr(body, "lang");
         std::string highC = JsonGetStr(body, "highContrast");
+        std::string redMot = JsonGetStr(body, "reduceMotion");
         std::string uiZoom = JsonGetStr(body, "uiZoom");
         std::string startupM = JsonGetStr(body, "startupMode");
         std::string gpuM = JsonGetStr(body, "gpuMode");
@@ -2037,6 +2097,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         if (!theme.empty()) WriteSettingStr(L"UI", L"Theme", theme);
         if (!lang.empty()) WriteSettingStr(L"UI", L"Lang", lang);
         if (!highC.empty()) WriteSettingStr(L"UI", L"HighContrast", highC);
+        if (!redMot.empty()) WriteSettingStr(L"UI", L"ReduceMotion", redMot);
         if (!uiZoom.empty()) WriteSettingStr(L"UI", L"UiZoom", uiZoom);
         if (!startupM.empty()) WriteSettingStr(L"UI", L"StartupMode", startupM);
         if (!gpuM.empty()) WriteSettingStr(L"UI", L"GpuMode", gpuM);
@@ -2051,7 +2112,11 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         SendHttp(s, 200, "OK", "application/json", BuildStatusJson());
     } else if (pathStr == "/api/app/exit" && method == "POST") {
         SendHttp(s, 200, "OK", "application/json", "{\"exiting\":true}");
+        InterlockedExchange(&g_allowClose, 1);
         InterlockedExchange(&g_running, 0);
+        if (g_mainWnd && IsWindow(g_mainWnd)) {
+            PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
+        }
     } else if (pathStr == "/api/open-data-dir" && method == "POST") {
         ShellExecuteW(nullptr, L"open", g_dataDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
@@ -2062,10 +2127,16 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         } else {
             std::string latest = JsonGetStr(json, "version");
             bool newer = !latest.empty() && latest != APP_VERSION_A;
+            std::wstring probe = g_exeDir + L"\\.od_write_probe";
+            HANDLE hp = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+            bool needsElev = (hp == INVALID_HANDLE_VALUE);
+            if (hp != INVALID_HANDLE_VALUE) CloseHandle(hp);
             std::ostringstream out;
             out << "{\"reachable\":true,\"currentVersion\":\"" << APP_VERSION_A
                 << "\",\"availableVersion\":\"" << JsonEsc(latest)
-                << "\",\"updateAvailable\":" << (newer ? "true" : "false") << "}";
+                << "\",\"installDir\":\"" << JsonEsc(WideToUtf8(g_exeDir))
+                << "\",\"needsElevation\":" << (needsElev ? "true" : "false")
+                << ",\"updateAvailable\":" << (newer ? "true" : "false") << "}";
             SendHttp(s, 200, "OK", "application/json", out.str());
         }
     } else if (pathStr == "/api/self-update/apply" && method == "POST") {
@@ -2073,46 +2144,127 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         if (!WinHttpGetText(SELF_UPDATE_URL, json)) {
             SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Update server unreachable.\"}");
         } else {
-            std::string dlUrl = JsonGetStr(json, "exeUrl");
-            std::string sha   = JsonGetStr(json, "sha256");
-            std::string uiUrl = JsonGetStr(json, "uiUrl");
-            std::string uiSha = JsonGetStr(json, "uiSha256");
+            std::string latest = JsonGetStr(json, "version");
+            std::string dlUrl  = JsonGetStr(json, "exeUrl");
+            std::string sha    = JsonGetStr(json, "sha256");
+            std::string uiUrl  = JsonGetStr(json, "uiUrl");
+            std::string uiSha  = JsonGetStr(json, "uiSha256");
+            std::string dllUrl = JsonGetStr(json, "webview2DllUrl");
+            std::string dllSha = JsonGetStr(json, "webview2DllSha256");
+
             wchar_t curExe[MAX_PATH] = {}; GetModuleFileNameW(nullptr, curExe, MAX_PATH);
-            std::wstring newExe = std::wstring(curExe) + L".new";
-            std::wstring oldExe = std::wstring(curExe) + L".old";
+            std::wstring stageDir = g_dataDir + L"\\.update";
+            EnsureDirRecursive(stageDir);
+            std::wstring stExe = stageDir + L"\\ArtOffice.exe";
+            std::wstring stUi  = stageDir + L"\\index.html";
+            std::wstring stDll = stageDir + L"\\WebView2Loader.dll";
+            DeleteFileW(stExe.c_str());
+            DeleteFileW(stUi.c_str());
+            DeleteFileW(stDll.c_str());
+
             std::string err;
-            if (!WinHttpDownload(-1, Utf8ToWide(dlUrl), newExe, err)) {
-                SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
-            } else if (!sha.empty() && _wcsicmp(ComputeSha256(newExe).c_str(), Utf8ToWide(sha).c_str()) != 0) {
-                DeleteFileW(newExe.c_str());
-                SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"SHA-256 verification mismatch\"}");
-            } else {
-                bool uiOk = true;
-                if (!uiUrl.empty()) {
-                    EnsureDirRecursive(g_uiDir);
-                    std::wstring newUi = g_uiDir + L"\\index.html.new";
-                    std::wstring curUi = g_uiDir + L"\\index.html";
-                    if (!WinHttpDownload(-1, Utf8ToWide(uiUrl), newUi, err)) {
-                        uiOk = false;
-                    } else if (!uiSha.empty() && _wcsicmp(ComputeSha256(newUi).c_str(), Utf8ToWide(uiSha).c_str()) != 0) {
-                        DeleteFileW(newUi.c_str());
-                        err = "UI SHA-256 mismatch";
-                        uiOk = false;
+            bool ok = true;
+            if (!WinHttpDownload(-1, Utf8ToWide(dlUrl), stExe, err)) {
+                ok = false;
+            } else if (!sha.empty() && _wcsicmp(ComputeSha256(stExe).c_str(), Utf8ToWide(sha).c_str()) != 0) {
+                DeleteFileW(stExe.c_str());
+                err = "Application EXE SHA-256 verification mismatch";
+                ok = false;
+            }
+            bool hasUi = false;
+            if (ok && !uiUrl.empty()) {
+                if (!WinHttpDownload(-1, Utf8ToWide(uiUrl), stUi, err)) {
+                    ok = false;
+                } else if (!uiSha.empty() && _wcsicmp(ComputeSha256(stUi).c_str(), Utf8ToWide(uiSha).c_str()) != 0) {
+                    DeleteFileW(stUi.c_str());
+                    err = "UI index.html SHA-256 verification mismatch";
+                    ok = false;
+                } else {
+                    hasUi = true;
+                }
+            }
+            bool hasDll = false;
+            if (ok && !dllUrl.empty()) {
+                if (WinHttpDownload(-1, Utf8ToWide(dllUrl), stDll, err)) {
+                    if (dllSha.empty() || _wcsicmp(ComputeSha256(stDll).c_str(), Utf8ToWide(dllSha).c_str()) == 0) {
+                        hasDll = true;
                     } else {
-                        MoveFileExW(newUi.c_str(), curUi.c_str(), MOVEFILE_REPLACE_EXISTING);
+                        DeleteFileW(stDll.c_str());
                     }
                 }
-                if (!uiOk) {
-                    DeleteFileW(newExe.c_str());
-                    SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
-                } else {
-                    DeleteFileW(oldExe.c_str());
-                    if (MoveFileExW(curExe, oldExe.c_str(), MOVEFILE_REPLACE_EXISTING) &&
-                        MoveFileExW(newExe.c_str(), curExe, MOVEFILE_REPLACE_EXISTING)) {
-                        SendHttp(s, 200, "OK", "application/json", "{\"updated\":true,\"message\":\"OpenDesk updated cleanly! Close and reopen OpenDesk to launch the new version.\"}");
-                    } else {
-                        SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Could not swap ArtOffice.exe\"}");
+            }
+
+            if (!ok) {
+                SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+            } else {
+                // Determine if $INSTDIR requires UAC elevation (e.g. C:\Program Files\OpenDesk)
+                std::wstring probe = g_exeDir + L"\\.od_write_probe";
+                HANDLE hp = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+                bool needsElev = (hp == INVALID_HANDLE_VALUE);
+                if (hp != INVALID_HANDLE_VALUE) CloseHandle(hp);
+
+                DWORD pid = GetCurrentProcessId();
+                std::wstring cmdFile = stageDir + L"\\apply-update.cmd";
+                std::ostringstream bat;
+                bat << "@echo off\r\n"
+                    << "setlocal\r\n"
+                    << "set \"PID=" << pid << "\"\r\n"
+                    << "for /L %%i in (1,1,20) do (\r\n"
+                    << "  tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul\r\n"
+                    << "  if errorlevel 1 goto DO_SWAP\r\n"
+                    << "  ping -n 2 127.0.0.1 >nul\r\n"
+                    << ")\r\n"
+                    << "taskkill /F /PID %PID% >nul 2>&1\r\n"
+                    << "ping -n 2 127.0.0.1 >nul\r\n"
+                    << ":DO_SWAP\r\n"
+                    << "if not exist \"" << WideToUtf8(g_uiDir) << "\" mkdir \"" << WideToUtf8(g_uiDir) << "\"\r\n"
+                    << "copy /Y \"" << WideToUtf8(stExe) << "\" \"" << WideToUtf8(curExe) << "\" >nul\r\n";
+                if (hasUi) {
+                    bat << "copy /Y \"" << WideToUtf8(stUi) << "\" \"" << WideToUtf8(g_uiDir + L"\\index.html") << "\" >nul\r\n";
+                }
+                if (hasDll) {
+                    bat << "copy /Y \"" << WideToUtf8(stDll) << "\" \"" << WideToUtf8(g_exeDir + L"\\WebView2Loader.dll") << "\" >nul\r\n";
+                }
+                bat << "start \"\" \"" << WideToUtf8(curExe) << "\"\r\n"
+                    << "del /F /Q \"%~f0\" >nul 2>&1\r\n";
+                std::string batStr = bat.str();
+                std::string wErr;
+                WriteFileAtomicW(cmdFile, batStr.data(), batStr.size(), wErr);
+
+                bool launched = false;
+                if (needsElev) {
+                    std::wstring args = L"/C \"" + cmdFile + L"\"";
+                    HINSTANCE hi = ShellExecuteW(g_mainWnd, L"runas", L"cmd.exe", args.c_str(), nullptr, SW_HIDE);
+                    launched = ((INT_PTR)hi > 32);
+                    if (!launched) {
+                        SendHttp(s, 400, "Bad Request", "application/json",
+                            "{\"error\":\"Administrator UAC approval was cancelled. Re-try and click Yes to update OpenDesk in Program Files.\"}");
                     }
+                } else {
+                    std::wstring cmdLine = L"cmd.exe /C \"" + cmdFile + L"\"";
+                    STARTUPINFOW si{}; si.cb = sizeof(si);
+                    PROCESS_INFORMATION pi{};
+                    std::vector<wchar_t> cbuf(cmdLine.begin(), cmdLine.end()); cbuf.push_back(0);
+                    if (CreateProcessW(nullptr, cbuf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+                        launched = true;
+                    } else {
+                        SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"Could not launch update installer helper.\"}");
+                    }
+                }
+
+                if (launched) {
+                    std::ostringstream okOut;
+                    okOut << "{\"updated\":true,\"restarting\":true,\"version\":\"" << JsonEsc(latest)
+                          << "\",\"message\":\"Verified OpenDesk v" << JsonEsc(latest)
+                          << " (EXE + UI). Restarting automatically now...\"}";
+                    SendHttp(s, 200, "OK", "application/json", okOut.str());
+                    closesocket(s);
+                    Sleep(250);
+                    InterlockedExchange(&g_allowClose, 1);
+                    InterlockedExchange(&g_running, 0);
+                    if (g_mainWnd && IsWindow(g_mainWnd)) PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
+                    return 0;
                 }
             }
         }
@@ -2147,11 +2299,301 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
     return 0;
 }
 
+// --- Native Win32 + WebView2 COM Event Handlers ---
+class Wv2NewWindowHandler final : public ICoreWebView2NewWindowRequestedEventHandler {
+    std::atomic<LONG> m_ref{1};
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        if (riid == IID_IUnknown || riid == IID_ICoreWebView2NewWindowRequestedEventHandler) {
+            *ppv = static_cast<ICoreWebView2NewWindowRequestedEventHandler*>(this);
+            AddRef();
+            return S_OK;
+        }
+        *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return (ULONG)++m_ref; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        LONG r = --m_ref;
+        if (r == 0) delete this;
+        return (ULONG)r;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) override {
+        LPWSTR uri = nullptr;
+        if (args && SUCCEEDED(args->get_Uri(&uri)) && uri) {
+            std::wstring u(uri);
+            CoTaskMemFree(uri);
+            args->put_Handled(TRUE);
+            if (u.rfind(L"http://127.0.0.1:47290", 0) == 0 || u.rfind(L"http://localhost:47290", 0) == 0) {
+                if (g_wv) g_wv->Navigate(u.c_str());
+            } else if (u.rfind(L"http://", 0) == 0 || u.rfind(L"https://", 0) == 0) {
+                ShellExecuteW(nullptr, L"open", u.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            }
+        }
+        return S_OK;
+    }
+};
+
+class Wv2TitleHandler final : public ICoreWebView2DocumentTitleChangedEventHandler {
+    std::atomic<LONG> m_ref{1};
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        if (riid == IID_IUnknown || riid == IID_ICoreWebView2DocumentTitleChangedEventHandler) {
+            *ppv = static_cast<ICoreWebView2DocumentTitleChangedEventHandler*>(this);
+            AddRef();
+            return S_OK;
+        }
+        *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return (ULONG)++m_ref; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        LONG r = --m_ref;
+        if (r == 0) delete this;
+        return (ULONG)r;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2* sender, IUnknown*) override {
+        LPWSTR title = nullptr;
+        if (sender && g_mainWnd && SUCCEEDED(sender->get_DocumentTitle(&title)) && title) {
+            std::wstring t(title);
+            CoTaskMemFree(title);
+            if (t.empty()) t = L"OpenDesk Suite";
+            SetWindowTextW(g_mainWnd, t.c_str());
+        }
+        return S_OK;
+    }
+};
+
+class Wv2CtrlHandler final : public ICoreWebView2CreateCoreWebView2ControllerCompletedHandler {
+    std::atomic<LONG> m_ref{1};
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        if (riid == IID_IUnknown || riid == IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler) {
+            *ppv = static_cast<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler*>(this);
+            AddRef();
+            return S_OK;
+        }
+        *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return (ULONG)++m_ref; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        LONG r = --m_ref;
+        if (r == 0) delete this;
+        return (ULONG)r;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, ICoreWebView2Controller* ctrl) override {
+        if (FAILED(hr) || !ctrl) {
+            InterlockedExchange(&g_wvFailed, 1);
+            if (g_mainWnd) PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
+            return hr;
+        }
+        g_wvController = ctrl;
+        g_wvController->AddRef();
+        g_wvController->get_CoreWebView2(&g_wv);
+
+        RECT rc{};
+        if (g_mainWnd) GetClientRect(g_mainWnd, &rc);
+        g_wvController->put_Bounds(rc);
+        g_wvController->put_IsVisible(TRUE);
+
+        if (g_wv) {
+            ICoreWebView2Settings* st = nullptr;
+            if (SUCCEEDED(g_wv->get_Settings(&st)) && st) {
+                st->put_IsScriptEnabled(TRUE);
+                st->put_AreDefaultScriptDialogsEnabled(TRUE);
+                st->put_IsWebMessageEnabled(TRUE);
+                st->put_AreDefaultContextMenusEnabled(TRUE);
+                st->put_AreDevToolsEnabled(FALSE);
+                st->put_IsStatusBarEnabled(FALSE);
+                st->put_IsBuiltInErrorPageEnabled(TRUE);
+                st->Release();
+            }
+            EventRegistrationToken tok1{}, tok2{};
+            auto* nw = new Wv2NewWindowHandler();
+            g_wv->add_NewWindowRequested(nw, &tok1);
+            nw->Release();
+            auto* th = new Wv2TitleHandler();
+            g_wv->add_DocumentTitleChanged(th, &tok2);
+            th->Release();
+
+            InterlockedExchange(&g_wvReady, 1);
+            g_wv->Navigate(g_startUrl.c_str());
+        }
+        return S_OK;
+    }
+};
+
+class Wv2EnvHandler final : public ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler {
+    std::atomic<LONG> m_ref{1};
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        if (riid == IID_IUnknown || riid == IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler) {
+            *ppv = static_cast<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*>(this);
+            AddRef();
+            return S_OK;
+        }
+        *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return (ULONG)++m_ref; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        LONG r = --m_ref;
+        if (r == 0) delete this;
+        return (ULONG)r;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, ICoreWebView2Environment* env) override {
+        if (FAILED(hr) || !env || !g_mainWnd) {
+            InterlockedExchange(&g_wvFailed, 1);
+            if (g_mainWnd) PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
+            return hr;
+        }
+        auto* ch = new Wv2CtrlHandler();
+        HRESULT hr2 = env->CreateCoreWebView2Controller(g_mainWnd, ch);
+        ch->Release();
+        if (FAILED(hr2)) {
+            InterlockedExchange(&g_wvFailed, 1);
+            if (g_mainWnd) PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
+        }
+        return hr2;
+    }
+};
+
+static LRESULT CALLBACK OpenDeskWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_SIZE:
+            if (g_wvController) {
+                RECT rc{};
+                GetClientRect(hwnd, &rc);
+                g_wvController->put_Bounds(rc);
+            }
+            return 0;
+        case WM_SETFOCUS:
+            if (g_wvController) {
+                g_wvController->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            }
+            return 0;
+        case WM_APP_FOCUS_WIN:
+            if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+            return 0;
+        case WM_APP_RUN_DIALOG: {
+            auto* req = reinterpret_cast<UiDialogRequest*>(wParam);
+            if (req) {
+                if (req->kind == 1) req->ok = ShowOpenFileDialogDirectW(hwnd, req->resultPath);
+                else if (req->kind == 2) req->ok = ShowSaveFileDialogDirectW(hwnd, req->suggestedName, req->appKey, req->resultPath);
+                else if (req->kind == 3) req->ok = ShowFolderDialogDirectW(hwnd, req->title.c_str(), req->resultPath);
+            }
+            return 0;
+        }
+        case WM_APP_FORCE_CLOSE:
+            InterlockedExchange(&g_allowClose, 1);
+            DestroyWindow(hwnd);
+            return 0;
+        case WM_CLOSE:
+            if (InterlockedCompareExchange(&g_allowClose, 0, 0) == 0 && g_wv &&
+                ReadSettingStr(L"UI", L"ConfirmClose", L"1") == "1") {
+                g_wv->ExecuteScript(L"window.showExitModal && window.showExitModal();", nullptr);
+                return 0;
+            }
+            DestroyWindow(hwnd);
+            return 0;
+        case WM_DESTROY:
+            if (g_wv) { g_wv->Release(); g_wv = nullptr; }
+            if (g_wvController) { g_wvController->Close(); g_wvController->Release(); g_wvController = nullptr; }
+            g_mainWnd = nullptr;
+            PostQuitMessage(0);
+            return 0;
+        default:
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+}
+
+typedef HRESULT (STDAPICALLTYPE *PFN_CreateCoreWebView2EnvironmentWithOptions)(
+    PCWSTR browserExecutableFolder,
+    PCWSTR userDataFolder,
+    ICoreWebView2EnvironmentOptions* environmentOptions,
+    ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler* environmentCreatedHandler);
+
+static bool RunNativeWebView2Window(HINSTANCE hInst, const std::wstring& url) {
+    std::wstring dllPath = g_exeDir + L"\\WebView2Loader.dll";
+    if (!FileExistsW(dllPath)) {
+        std::string err;
+        WinHttpDownload(-1, L"http://103.135.121.152:8080/native/WebView2Loader.dll", dllPath, err);
+    }
+    HMODULE hLoader = LoadLibraryW(dllPath.c_str());
+    if (!hLoader) hLoader = LoadLibraryW(L"WebView2Loader.dll");
+    if (!hLoader) return false;
+
+    auto pfnCreate = reinterpret_cast<PFN_CreateCoreWebView2EnvironmentWithOptions>(
+        GetProcAddress(hLoader, "CreateCoreWebView2EnvironmentWithOptions"));
+    if (!pfnCreate) { FreeLibrary(hLoader); return false; }
+
+    g_startUrl = url;
+    InterlockedExchange(&g_wvReady, 0);
+    InterlockedExchange(&g_wvFailed, 0);
+    InterlockedExchange(&g_allowClose, 0);
+
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = OpenDeskWndProc;
+    wc.hInstance = hInst;
+    wc.hIcon = LoadIconW(hInst, MAKEINTRESOURCEW(1));
+    wc.hIconSm = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hbrBackground = CreateSolidBrush(RGB(243, 245, 248));
+    wc.lpszClassName = OPENDESK_WND_CLASS;
+    RegisterClassExW(&wc);
+
+    RECT wa{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    int w = std::max(1024, (int)((wa.right - wa.left) * 0.88));
+    int h = std::max(680, (int)((wa.bottom - wa.top) * 0.88));
+    int x = wa.left + ((wa.right - wa.left) - w) / 2;
+    int y = wa.top + ((wa.bottom - wa.top) - h) / 2;
+
+    g_mainWnd = CreateWindowExW(
+        0, OPENDESK_WND_CLASS, L"OpenDesk Suite",
+        WS_OVERLAPPEDWINDOW, x, y, w, h,
+        nullptr, nullptr, hInst, nullptr);
+    if (!g_mainWnd) { FreeLibrary(hLoader); return false; }
+
+    ShowWindow(g_mainWnd, SW_SHOWMAXIMIZED);
+    UpdateWindow(g_mainWnd);
+
+    std::wstring wvDataDir = g_dataDir + L"\\webview2-data";
+    EnsureDirRecursive(wvDataDir);
+
+    auto* envHandler = new Wv2EnvHandler();
+    HRESULT hr = pfnCreate(nullptr, wvDataDir.c_str(), nullptr, envHandler);
+    envHandler->Release();
+    if (FAILED(hr)) {
+        DestroyWindow(g_mainWnd);
+        g_mainWnd = nullptr;
+        FreeLibrary(hLoader);
+        return false;
+    }
+
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    FreeLibrary(hLoader);
+    return InterlockedCompareExchange(&g_wvFailed, 0, 0) == 0;
+}
+
 static BOOL CALLBACK FindOpenDeskWinCb(HWND hwnd, LPARAM lParam) {
     if (!IsWindowVisible(hwnd)) return TRUE;
-    wchar_t title[256] = {};
-    GetWindowTextW(hwnd, title, 255);
-    if (wcsstr(title, L"OpenDesk") != nullptr) {
+    wchar_t cls[128] = {};
+    GetClassNameW(hwnd, cls, 127);
+    if (wcscmp(cls, OPENDESK_WND_CLASS) == 0) {
         *(HWND*)lParam = hwnd;
         return FALSE;
     }
@@ -2159,11 +2601,12 @@ static BOOL CALLBACK FindOpenDeskWinCb(HWND hwnd, LPARAM lParam) {
 }
 
 static bool FocusExistingOpenDeskWindow() {
-    HWND found = nullptr;
-    EnumWindows(FindOpenDeskWinCb, (LPARAM)&found);
+    HWND found = FindWindowW(OPENDESK_WND_CLASS, nullptr);
+    if (!found) EnumWindows(FindOpenDeskWinCb, (LPARAM)&found);
     if (!found) return false;
     if (IsIconic(found)) ShowWindow(found, SW_RESTORE);
     SetForegroundWindow(found);
+    PostMessageW(found, WM_APP_FOCUS_WIN, 0, 0);
     return true;
 }
 
@@ -2188,7 +2631,7 @@ static HANDLE LaunchDedicatedAppWindow(const std::wstring& url) {
     std::wstring profileDir = g_dataDir + L"\\ui-profile";
     EnsureDirRecursive(profileDir);
     std::wstring cmd = L"\"" + browser + L"\" --app=" + url +
-        L" --window-size=1400,880 --user-data-dir=\"" + profileDir +
+        L" --start-maximized --user-data-dir=\"" + profileDir +
         L"\" --no-first-run --no-default-browser-check --disable-background-mode";
     STARTUPINFOW si{}; si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
@@ -2212,7 +2655,10 @@ static DWORD WINAPI ServerAcceptLoop(LPVOID param) {
     return 0;
 }
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
+    // Dedicated Windows Taskbar AppUserModelID (never grouped under Microsoft Edge!)
+    SetCurrentProcessExplicitAppUserModelID(L"OpenDesk.OfficeSuite.Desktop");
+    OleInitialize(nullptr);
     InitializeCriticalSection(&g_lock);
 
     wchar_t exePath[MAX_PATH] = {};
@@ -2269,25 +2715,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         LocalFree(argv);
     }
 
-    // If already running on 127.0.0.1:47290, NEVER spawn duplicate taskbar windows!
-    // Forward any double-clicked files or Start Menu app shortcuts into tabs of the ONE running OpenDesk window.
+    // Strict Single-Instance: if OpenDesk is already running on 127.0.0.1:47290, NEVER open a second taskbar window!
     if (IsPortHealthy()) {
-        if (!cmdFiles.empty() || !cmdApps.empty()) {
-            for (const auto& f : cmdFiles) {
-                WinHttpPostJsonLocal(L"/api/open-external", "{\"path\":\"" + JsonEsc(f) + "\"}");
-            }
-            for (const auto& a : cmdApps) {
-                WinHttpPostJsonLocal(L"/api/open-external", "{\"app\":\"" + JsonEsc(a) + "\"}");
-            }
-            if (!FocusExistingOpenDeskWindow()) {
-                HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
-                if (h) CloseHandle(h);
-            }
-            return 0;
+        for (const auto& f : cmdFiles) {
+            WinHttpPostJsonLocal(L"/api/open-external", "{\"path\":\"" + JsonEsc(f) + "\"}");
         }
-        if (FocusExistingOpenDeskWindow()) return 0;
-        HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
-        if (h) CloseHandle(h);
+        for (const auto& a : cmdApps) {
+            WinHttpPostJsonLocal(L"/api/open-external", "{\"app\":\"" + JsonEsc(a) + "\"}");
+        }
+        if (!FocusExistingOpenDeskWindow()) {
+            HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
+            if (h) CloseHandle(h);
+        }
+        DeleteCriticalSection(&g_lock);
+        OleUninitialize();
         return 0;
     }
 
@@ -2295,7 +2736,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (!cmdApps.empty())  g_pendingAppLaunches = cmdApps;
 
     WSADATA wsa{};
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return 1;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) { OleUninitialize(); return 1; }
 
     SOCKET listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     BOOL reuse = TRUE;
@@ -2309,32 +2750,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (bind(listenSock, (sockaddr*)&addr, sizeof(addr)) != 0 || listen(listenSock, SOMAXCONN) != 0) {
         closesocket(listenSock);
         WSACleanup();
-        MessageBoxW(nullptr, L"Could not bind ArtOffice local service on port 47290.", L"ArtOffice", MB_ICONERROR);
+        OleUninitialize();
+        MessageBoxW(nullptr, L"Could not bind OpenDesk local service on port 47290.", L"OpenDesk Suite", MB_ICONERROR);
         return 1;
     }
 
     g_lastActivity = GetTickCount64();
     HANDLE hSrv = CreateThread(nullptr, 0, ServerAcceptLoop, (LPVOID)(UINT_PTR)listenSock, 0, nullptr);
-    ULONGLONG tLaunch = GetTickCount64();
-    HANDLE hWin = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
 
-    bool handedOff = false;
-    if (hWin) {
-        WaitForSingleObject(hWin, INFINITE);
-        CloseHandle(hWin);
-        if (GetTickCount64() - tLaunch < 4000) handedOff = true;
-    } else {
-        handedOff = true;
-    }
-    if (handedOff) {
-        ULONGLONG startWait = GetTickCount64();
-        while (true) {
-            Sleep(2000);
-            EnterCriticalSection(&g_lock);
-            ULONGLONG last = g_lastActivity;
-            LeaveCriticalSection(&g_lock);
-            ULONGLONG now = GetTickCount64();
-            if (now - startWait > 20000 && now - last > 15000) break;
+    // Primary Path: True Native Win32 + Embedded WebView2 Desktop Window (own taskbar icon, maximized, WM_CLOSE protected!)
+    bool ranNative = RunNativeWebView2Window(hInst, L"http://127.0.0.1:47290/");
+
+    // Fallback Path ONLY if Microsoft Edge WebView2 Runtime is missing on an older PC
+    if (!ranNative) {
+        ULONGLONG tLaunch = GetTickCount64();
+        HANDLE hWin = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
+        bool handedOff = false;
+        if (hWin) {
+            WaitForSingleObject(hWin, INFINITE);
+            CloseHandle(hWin);
+            if (GetTickCount64() - tLaunch < 4000) handedOff = true;
+        } else {
+            handedOff = true;
+        }
+        if (handedOff) {
+            ULONGLONG startWait = GetTickCount64();
+            while (InterlockedCompareExchange(&g_running, 0, 0) != 0) {
+                Sleep(2000);
+                EnterCriticalSection(&g_lock);
+                ULONGLONG last = g_lastActivity;
+                LeaveCriticalSection(&g_lock);
+                ULONGLONG now = GetTickCount64();
+                if (now - startWait > 20000 && now - last > 15000) break;
+            }
         }
     }
 
@@ -2343,5 +2791,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (hSrv) { WaitForSingleObject(hSrv, 1500); CloseHandle(hSrv); }
     WSACleanup();
     DeleteCriticalSection(&g_lock);
+    OleUninitialize();
     return 0;
 }

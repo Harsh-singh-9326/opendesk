@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+
+test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized startup, UI-thread dialogs, elevated auto-restart updater', () => {
+  const cpp = fs.readFileSync(path.join(root, 'native-win/ArtOfficeServer.cpp'), 'utf8');
+  const rc = fs.readFileSync(path.join(root, 'native-win/resource.rc'), 'utf8');
+  const manifest = fs.readFileSync(path.join(root, 'native-win/app.manifest'), 'utf8');
+
+  assert.match(cpp, /APP_VERSION_A\s*=\s*"4\.0\.0"/);
+  assert.match(cpp, /SetCurrentProcessExplicitAppUserModelID\(L"OpenDesk\.OfficeSuite\.Desktop"\)/);
+  assert.match(cpp, /RunNativeWebView2Window/);
+  assert.match(cpp, /SW_SHOWMAXIMIZED/);
+  assert.match(cpp, /case WM_CLOSE:/);
+  assert.match(cpp, /window\.showExitModal && window\.showExitModal\(\)/);
+  assert.match(cpp, /WM_APP_RUN_DIALOG/);
+  assert.match(cpp, /ShowOpenFileDialogDirectW\(hwnd,/);
+  assert.match(cpp, /apply-update\.cmd/);
+  assert.match(cpp, /ShellExecuteW\(g_mainWnd,\s*L"runas"/);
+  assert.match(cpp, /WebView2Loader\.dll/);
+
+  assert.match(rc, /1 24 "app\.manifest"/);
+  assert.match(rc, /FILEVERSION\s+4,0,0,0/);
+  assert.match(manifest, /Microsoft\.Windows\.Common-Controls/);
+  assert.match(manifest, /PerMonitorV2/);
+  assert.match(manifest, /8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a/);
+});
+
+test('v4.0 UI: zero-blink setup patching, Terms I-Agree screen, 22 languages + RTL, enterprise tabbed Settings, clean Help & Legal', () => {
+  const html = fs.readFileSync(path.join(root, 'native-win/ui/index.html'), 'utf8');
+
+  // Zero-blink in-place patching
+  assert.match(html, /if \(ov\.dataset\.mounted !== '1'\)/);
+  assert.match(html, /if \(tab\.pane\.dataset\.dlMounted !== '1'\)/);
+  assert.match(html, /window\.showExitModal = showExitModal;/);
+
+  // Dedicated Terms onboarding with checkbox gate
+  assert.match(html, /function showTermsOnboarding/);
+  assert.match(html, /id="chk-terms-agree"/);
+  assert.match(html, /id="btn-terms-accept" disabled/);
+
+  // 22 Languages including Indian & Global + RTL (Arabic & Urdu)
+  for (const code of ['en','hi','bn','mr','te','ta','gu','kn','ml','pa','ur','es','fr','de','pt','ar','zh','ja','ko','ru','id','tr']) {
+    assert.ok(html.includes(`code: '${code}'`), `Missing language ${code}`);
+  }
+  assert.match(html, /code: 'ur'.*dir: 'rtl'/);
+  assert.match(html, /code: 'ar'.*dir: 'rtl'/);
+
+  // Enterprise tabbed Settings + Keyboard Shortcuts in Settings (not in Help & Legal)
+  assert.match(html, /class="settings-shell"/);
+  assert.match(html, /\['shortcuts',\s*I\.check,\s*'Keyboard Shortcuts'\]/);
+  const helpPart = html.slice(html.indexOf("} else if (state.sec === 'help') {"));
+  assert.ok(!helpPart.includes('Keyboard Shortcuts &amp; Workflow'), 'Keyboard Shortcuts should not clutter Help & Legal');
+
+  // Drag-and-Drop + Fallback File Input
+  assert.match(html, /id="drop-overlay"/);
+  assert.match(html, /id="od-fallback-file-input"/);
+  assert.match(html, /async function openInMemoryFile/);
+});
+
+test('v4.0 Installers bundle WebView2Loader.dll and embed Windows VERSIONINFO metadata', () => {
+  for (const nsi of ['installer/windows/ArtOfficeOnlineSetup.nsi', 'installer/windows/OpenDeskOfflineSetup.nsi']) {
+    const src = fs.readFileSync(path.join(root, nsi), 'utf8');
+    assert.match(src, /!define PRODUCT_VERSION "4\.0\.0"/, `${nsi} version mismatch`);
+    assert.match(src, /File "\.\.\/\.\.\/native-win\/webview2\/WebView2Loader\.dll"/, `${nsi} missing WebView2Loader.dll`);
+    assert.match(src, /VIProductVersion "4\.0\.0\.0"/, `${nsi} missing VIProductVersion`);
+    assert.match(src, /VIAddVersionKey "CompanyName"/, `${nsi} missing CompanyName`);
+  }
+});

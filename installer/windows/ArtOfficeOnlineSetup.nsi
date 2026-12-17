@@ -9,7 +9,7 @@
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 
-Name "OpenDesk Suite 3.6.0"
+Name "OpenDesk Suite 4.0.0"
 OutFile "../../dist/OpenDesk-Setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\OpenDesk"
@@ -18,9 +18,17 @@ SetCompressor /SOLID lzma
 
 !define PRODUCT_NAME "OpenDesk"
 !define PRODUCT_PUBLISHER "OpenDesk Contributors"
-!define PRODUCT_VERSION "3.6.0"
+!define PRODUCT_VERSION "4.0.0"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenDesk"
 !define LEGACY_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtOffice"
+
+VIProductVersion "4.0.0.0"
+VIAddVersionKey "ProductName" "OpenDesk Suite"
+VIAddVersionKey "CompanyName" "OpenDesk Contributors"
+VIAddVersionKey "LegalCopyright" "Apache-2.0 — OpenDesk Contributors (Proudly Made in India)"
+VIAddVersionKey "FileDescription" "OpenDesk Suite v4.0.0 Lightweight Online Installer"
+VIAddVersionKey "FileVersion" "4.0.0.0"
+VIAddVersionKey "ProductVersion" "4.0.0"
 
 !define MUI_ICON "artoffice.ico"
 !define MUI_UNICON "artoffice.ico"
@@ -30,7 +38,7 @@ SetCompressor /SOLID lzma
 !define MUI_HEADERIMAGE_BITMAP "wizard-header.bmp"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v3.6.0"
+!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.0.0"
 !define MUI_WELCOMEPAGE_TEXT "Install or upgrade OpenDesk — Free & Open-Source Alternative to WPS Office (Proudly Made in India):$\r$\n$\r$\n• Unified Word, Excel, Presentation & PDF (+ Local OCR) in one fast native desktop app$\r$\n• Choose All Users (Program Files) or Current User Only, plus custom install folder$\r$\n• 100% Free, Local-First, Zero Ads, Zero Subscriptions, Zero Mandatory Paid AI$\r$\n• Smart In-Place Upgrade preserves all your documents, backups & settings"
 
 ; Installer Pages (WPS-Style Flow)
@@ -184,6 +192,7 @@ Section "OpenDesk Native Desktop Suite (Required)" SecCore
 
   SetOutPath "$INSTDIR"
   File "../../dist/ArtOffice.exe"
+  File "../../native-win/webview2/WebView2Loader.dll"
   File "artoffice.ico"
   File "../../docs/THIRD_PARTY_LICENSES.md"
   SetOutPath "$INSTDIR\ui"

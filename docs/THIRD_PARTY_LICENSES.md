@@ -27,3 +27,10 @@ Zero GPL, LGPL, AGPL, ad SDK, analytics SDK, or paid AI API dependencies are pre
 ## 3. Upstream Third-Party Asset Notices (When Distributing Native Rust Craft Binaries)
 
 If native compiled binaries from `extracted/{wordcraft,gridcraft,deckcraft,pdfcraft}` are bundled alongside ArtOffice, distributors must include each repository's verbatim `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, and `ATTRIBUTION.md` files (covering OFL-1.1 bundled fonts, ISC/MIT Lucide icons, BSD-3-Clause Foxit/Adobe CMap resources, CC0-1.0 ICC profiles, MPL-2.0 `symphonia`, and Unicode-3.0 CLDR/ICU4X data).
+
+---
+
+### Microsoft Edge WebView2 SDK (`WebView2Loader.dll`, v1.0.2903.40)
+- **Copyright:** Copyright (C) Microsoft Corporation. All rights reserved.
+- **License:** Microsoft WebView2 SDK Redistributable License (BSD-style; full license text preserved in `native-win/webview2/LICENSE.txt`).
+- **Usage:** Embedded native Chromium desktop host window for Windows 10/11 inside `ArtOffice.exe`.

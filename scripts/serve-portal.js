@@ -149,7 +149,7 @@ async function renderDownloadPage(reqHost) {
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenDesk v3.6.0 — Free &amp; Open-Source Alternative to WPS Office · Made in India</title>
+<title>OpenDesk v4.0.0 — Free &amp; Open-Source Alternative to WPS Office · Made in India</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/opendesk-logo.png">
 <style>
@@ -173,7 +173,7 @@ async function renderDownloadPage(reqHost) {
     <div style="display:flex;align-items:center;gap:14px;">
       <img src="/opendesk-logo.png" alt="OpenDesk" width="56" height="56" style="display:block;flex-shrink:0;filter:drop-shadow(0 6px 14px rgba(27,101,216,.24));">
       <div>
-        <h1 style="margin:0;font-size:21px;">OpenDesk Suite v3.6.0 — Free &amp; Open-Source Alternative to WPS Office</h1>
+        <h1 style="margin:0;font-size:21px;">OpenDesk Suite v4.0.0 — Free &amp; Open-Source Alternative to WPS Office</h1>
         <p style="margin:4px 0 0;color:#475467;font-size:13px;">Proudly Made in India · Word, Excel, Presentation &amp; PDF (+ Local OCR) · Zero Ads · Zero Subscriptions · Zero Mandatory Paid AI</p>
         <div style="color:#475467;font-size:13px;">Apache-2.0 · Default App Manager · Hindi &amp; Arabic RTL · WCAG 2.2 AA · Self-Hosted Enterprise Server (2FA/SSO/RBAC/Audit/Sync/WOPI)</div>
       </div>
@@ -185,8 +185,8 @@ async function renderDownloadPage(reqHost) {
   </div>
 
   <div class="grid">
-    ${card('OpenDesk-Setup.exe', 'OpenDesk v3.6.0 Lightweight Online Installer (.exe)', 'Recommended · ~730 KB · Security Hardened + All Shortcuts', 'All Users / Current User installer with working Start Menu shortcuts (Word, Excel, Presentation, PDF), full shell & iframe keyboard shortcuts (Ctrl+W/Tab/1..4/N/O/S/Q/Esc), localhost CSRF/exec hardening, modern IFileOpenDialog, direct blank Word editor & flagship logo!', '')}
-    ${card('OpenDesk-Offline-Setup.exe', 'OpenDesk v3.6.0 Full Offline Installer (.exe)', 'Air-Gapped · All 4 Apps Bundled · v3.6.0', 'Complete standalone offline v3.6.0 installer with all 4 engines bundled, working Start Menu & keyboard shortcuts, localhost CSRF/exec hardening, modern IFileOpenDialog, direct blank Word editor & flagship logo—zero internet required!', '')}
+    ${card('OpenDesk-Setup.exe', 'OpenDesk v4.0.0 Lightweight Online Installer (.exe)', 'Recommended · ~810 KB · Native Win32 + WebView2 Desktop Window', 'True single-instance Native Win32 + WebView2 desktop window (own taskbar icon, full-screen maximized startup, WM_CLOSE close confirmation, zero-blink engine setup, UI-thread File Open + Drag-and-Drop, UAC/auto-restart self-updater, 22 Indian & Global languages, serious tabbed Settings)!', '')}
+    ${card('OpenDesk-Offline-Setup.exe', 'OpenDesk v4.0.0 Full Offline Installer (.exe)', 'Air-Gapped · All 4 Apps Bundled · v4.0.0', 'Complete standalone offline v4.0.0 installer with Native Win32 + WebView2 window, all 4 Rust engines bundled, 22 Indian & Global languages, zero-blink UI, drag-and-drop, and auto-restarting updater—zero internet required!', '')}
     ${card('artoffice_1.0.0_amd64.deb', 'Ubuntu / Debian Native Installer (.deb)', 'Linux x86_64 ELF Binary', 'Compiled native Linux launcher (/usr/bin/artoffice) + /opt/artoffice + Applications Menu & MIME integration.', 'sudo dpkg -i artoffice_1.0.0_amd64.deb && artoffice')}
   </div>
 </div>
@@ -210,20 +210,28 @@ const portal = http.createServer(async (req, res) => {
     if (p === '/native/version.json') {
       const exePath = path.join(distDir, 'ArtOffice.exe');
       const uiPath = path.join(root, 'native-win', 'ui', 'index.html');
+      const dllPath = path.join(root, 'native-win', 'webview2', 'WebView2Loader.dll');
       const hash = fsSync.existsSync(exePath) ? crypto.createHash('sha256').update(await fs.readFile(exePath)).digest('hex') : '';
       const uiHash = fsSync.existsSync(uiPath) ? crypto.createHash('sha256').update(await fs.readFile(uiPath)).digest('hex') : '';
+      const dllHash = fsSync.existsSync(dllPath) ? crypto.createHash('sha256').update(await fs.readFile(dllPath)).digest('hex') : '';
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
-        version: '3.6.0',
+        version: '4.0.0',
         exeUrl: 'http://103.135.121.152:8080/native/ArtOffice.exe',
         sha256: hash,
         uiUrl: 'http://103.135.121.152:8080/native/ui/index.html',
-        uiSha256: uiHash
+        uiSha256: uiHash,
+        webview2DllUrl: 'http://103.135.121.152:8080/native/WebView2Loader.dll',
+        webview2DllSha256: dllHash
       }, null, 2));
       return;
     }
     if (p === '/native/ArtOffice.exe') {
       const full = path.join(distDir, 'ArtOffice.exe');
+      if (fsSync.existsSync(full)) { streamFile(res, full, 'application/octet-stream'); return; }
+    }
+    if (p === '/native/WebView2Loader.dll') {
+      const full = path.join(root, 'native-win', 'webview2', 'WebView2Loader.dll');
       if (fsSync.existsSync(full)) { streamFile(res, full, 'application/octet-stream'); return; }
     }
     if (p === '/opendesk-logo.png' || p === '/native/ui/opendesk-logo.png') {
