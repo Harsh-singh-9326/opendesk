@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "channels": {
+    "stable": {
+      "manifestUrl": "http://103.135.121.152:8080/cdn/channels/stable/manifest.json",
+      "signatureUrl": "http://103.135.121.152:8080/cdn/channels/stable/manifest.json.sig",
+      "description": "Recommended production builds verified against the full compatibility suite."
+    },
+    "beta": {
+      "manifestUrl": "http://103.135.121.152:8080/cdn/channels/beta/manifest.json",
+      "signatureUrl": "http://103.135.121.152:8080/cdn/channels/beta/manifest.json.sig",
+      "description": "Pre-release builds with early access to editor improvements."
+    }
+  },
+  "distributionNotes": {
+    "hostingModel": "Static CDN / Object Storage (Cloudflare R2, Backblaze B2, GitHub Releases, or self-hosted NGINX). Zero dynamic backend required.",
+    "estimatedCost": "Near-zero to ~$5/month for thousands of monthly installs via free-egress static CDN.",
+    "verification": "Ed25519 manifest signature + per-component SHA-256 verification before atomic swap."
+  }
+}

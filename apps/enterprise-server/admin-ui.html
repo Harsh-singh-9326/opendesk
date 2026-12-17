@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenDesk Enterprise Admin Dashboard</title>
+<style>
+  :root { --bg:#f3f5f8; --card:#fff; --border:#dfe4ed; --text:#161b26; --muted:#667085; --brand:#1b65d8; --ok:#16794b; --err:#c92a2a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",Inter,sans-serif; background:var(--bg); color:var(--text); font-size:13.5px; }
+  header { background:#161b26; color:#fff; padding:14px 24px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+  .wrap { max-width:1180px; margin:22px auto; padding:0 18px; display:flex; flex-direction:column; gap:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:18px; }
+  .kpi { font-size:24px; font-weight:700; margin-top:4px; }
+  .btn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:6px; border:1px solid #c6cfdd; background:#fff; color:var(--text); font-weight:600; font-size:12.5px; cursor:pointer; text-decoration:none; }
+  .btn-p { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .inp, select { height:32px; padding:0 9px; border:1px solid #c6cfdd; border-radius:6px; font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--border); }
+  th { font-size:11px; text-transform:uppercase; color:var(--muted); background:#f8f9fc; }
+  .pill { font-size:11px; font-weight:600; padding:2px 8px; border-radius:10px; background:#e9f1fe; color:var(--brand); }
+  .pill-ok { background:#e7f5ee; color:var(--ok); }
+  .pill-err { background:#fdecec; color:var(--err); }
+  code { background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11.5px; }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <svg width="26" height="26" viewBox="0 0 24 24"><rect x="2" y="3" width="11" height="14" rx="2.5" fill="#4B8EFF"/><rect x="11" y="7" width="11" height="14" rx="2.5" fill="#2FB876" opacity=".92"/><path d="M13 11h7v2h-7zm0 4h5v2h-5z" fill="#fff"/></svg>
+    <div><strong>OpenDesk Enterprise Admin Console</strong> <span style="opacity:.7;font-size:12px;">v3.1.0 · Self-Hosted</span></div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <a class="btn" href="/api/v1/openapi.yaml" target="_blank">OpenAPI 3.1 Spec</a>
+    <a class="btn" href="/api/v1/sso/saml/metadata" target="_blank">SAML 2.0 Metadata</a>
+    <a class="btn" href="/metrics" target="_blank">Prometheus /metrics</a>
+    <button class="btn" id="btn-logout" style="display:none;">Sign Out</button>
+  </div>
+</header>
+
+<div class="wrap" id="auth-view">
+  <div class="card" style="max-width:440px;margin:30px auto;width:100%;display:flex;flex-direction:column;gap:10px;">
+    <h2 style="margin:0;">Enterprise Admin Sign In</h2>
+    <div style="color:var(--muted);font-size:12.5px;">First registered account automatically receives the <code>admin</code> role. Supports RFC 6238 TOTP 2FA.</div>
+    <input class="inp" id="a-email" placeholder="admin@company.com" type="email">
+    <input class="inp" id="a-pass" placeholder="Password (min 8 chars)" type="password">
+    <input class="inp" id="a-totp" placeholder="6-digit TOTP code (if 2FA enabled)">
+    <div id="a-err" style="color:var(--err);font-size:12px;"></div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-p" id="btn-login" style="flex:1;justify-content:center;">Sign In</button>
+      <button class="btn" id="btn-reg" style="flex:1;justify-content:center;">Create Account</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap" id="dash-view" style="display:none;">
+  <div class="grid" id="kpis"></div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+      <h3 style="margin:0;">Users &amp; Role-Based Access Control (RBAC)</h3>
+      <button class="btn" id="btn-2fa-setup">Enable / View My TOTP 2FA</button>
+    </div>
+    <div id="totp-box" style="display:none;background:#f8f9fc;border:1px solid var(--border);padding:12px;border-radius:8px;margin-bottom:12px;font-size:12.5px;"></div>
+    <table><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>2FA</th><th>Action</th></tr></thead><tbody id="tbl-users"></tbody></table>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 10px;">Enterprise Identity Providers (SSO: OIDC / SAML 2.0 / LDAP-AD)</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:12px;">
+      <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">OIDC Issuer URL</label><input class="inp" id="idp-oidc" style="width:100%;" placeholder="https://sso.company.com/realms/opendesk"></div>
+      <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">SAML 2.0 Entity ID</label><input class="inp" id="idp-saml" style="width:100%;" placeholder="urn:opendesk:enterprise"></div>
+      <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">LDAP / Active Directory URL</label><input class="inp" id="idp-ldap" style="width:100%;" placeholder="ldaps://ad.company.local:636"></div>
+    </div>
+    <button class="btn btn-p" id="btn-save-idp">Save Identity Provider Config</button>
+    <span id="idp-msg" style="margin-left:10px;font-size:12px;color:var(--ok);"></span>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+      <h3 style="margin:0;">Tamper-Evident Audit Log (SHA-256 Hash Chain)</h3>
+      <div>
+        <button class="btn btn-p" id="btn-verify-chain">Verify Hash Chain Integrity</button>
+        <span id="chain-res" style="margin-left:8px;font-size:12px;font-weight:600;"></span>
+      </div>
+    </div>
+    <table><thead><tr><th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Resource</th><th>Entry Hash</th></tr></thead><tbody id="tbl-audit"></tbody></table>
+  </div>
+</div>
+
+<script>
+let token = localStorage.getItem('opendesk_admin_token') || '';
+async function api(url, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  if (opts.body && typeof opts.body === 'object') { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.body); }
+  const r = await fetch(url, { ...opts, headers });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+async function loadDashboard() {
+  try {
+    const ov = await api('/api/v1/admin/overview');
+    document.getElementById('auth-view').style.display = 'none';
+    document.getElementById('dash-view').style.display = 'flex';
+    document.getElementById('btn-logout').style.display = 'inline-flex';
+    document.getElementById('kpis').innerHTML = `
+      <div class="card"><div style="color:var(--muted);font-size:12px;">Registered Users</div><div class="kpi">${ov.usersCount}</div></div>
+      <div class="card"><div style="color:var(--muted);font-size:12px;">Synced Documents</div><div class="kpi">${ov.docsCount}</div></div>
+      <div class="card"><div style="color:var(--muted);font-size:12px;">Audit Log Entries</div><div class="kpi">${ov.auditCount}</div></div>
+      <div class="card"><div style="color:var(--muted);font-size:12px;">Installed Plugins</div><div class="kpi">${ov.pluginsCount}</div></div>
+    `;
+    document.getElementById('idp-oidc').value = ov.idp?.oidcIssuer || '';
+    document.getElementById('idp-saml').value = ov.idp?.samlEntityId || '';
+    document.getElementById('idp-ldap').value = ov.idp?.ldapUrl || '';
+
+    const users = await api('/api/v1/admin/users');
+    document.getElementById('tbl-users').innerHTML = users.users.map(u => `
+      <tr>
+        <td>${u.email}</td><td>${u.displayName}</td>
+        <td><span class="pill">${u.role}</span></td>
+        <td><span class="pill ${u.totpEnabled ? 'pill-ok' : ''}">${u.totpEnabled ? '2FA Active' : 'Off'}</span></td>
+        <td>
+          <select onchange="changeRole('${u.email}', this.value)">
+            ${['admin','editor','viewer','auditor'].map(r => `<option value="${r}" ${u.role===r?'selected':''}>${r}</option>`).join('')}
+          </select>
+        </td>
+      </tr>
+    `).join('');
+
+    const audit = await api('/api/v1/audit/logs?limit=25');
+    document.getElementById('tbl-audit').innerHTML = audit.entries.map(e => `
+      <tr>
+        <td>${e.timestamp.replace('T',' ').slice(0,19)}</td>
+        <td>${e.actor}</td><td><span class="pill">${e.role}</span></td>
+        <td><strong>${e.action}</strong></td><td>${e.resource || '-'}</td>
+        <td><code>${e.entryHash.slice(0,14)}…</code></td>
+      </tr>
+    `).join('');
+  } catch (e) {
+    token = ''; localStorage.removeItem('opendesk_admin_token');
+    document.getElementById('auth-view').style.display = 'block';
+    document.getElementById('dash-view').style.display = 'none';
+  }
+}
+
+window.changeRole = async (email, role) => {
+  await api('/api/v1/admin/users/role', { method: 'POST', body: { email, role } });
+  loadDashboard();
+};
+
+document.getElementById('btn-login').onclick = async () => {
+  try {
+    const r = await api('/api/v1/auth/login', { method: 'POST', body: { email: document.getElementById('a-email').value, password: document.getElementById('a-pass').value, totpCode: document.getElementById('a-totp').value } });
+    token = r.token; localStorage.setItem('opendesk_admin_token', token); loadDashboard();
+  } catch (e) { document.getElementById('a-err').textContent = e.message; }
+};
+document.getElementById('btn-reg').onclick = async () => {
+  try {
+    const r = await api('/api/v1/auth/register', { method: 'POST', body: { email: document.getElementById('a-email').value, password: document.getElementById('a-pass').value } });
+    token = r.token; localStorage.setItem('opendesk_admin_token', token); loadDashboard();
+  } catch (e) { document.getElementById('a-err').textContent = e.message; }
+};
+document.getElementById('btn-logout').onclick = () => { token = ''; localStorage.removeItem('opendesk_admin_token'); location.reload(); };
+document.getElementById('btn-save-idp').onclick = async () => {
+  await api('/api/v1/admin/identity-providers', { method: 'POST', body: { oidcIssuer: document.getElementById('idp-oidc').value, samlEntityId: document.getElementById('idp-saml').value, ldapUrl: document.getElementById('idp-ldap').value } });
+  document.getElementById('idp-msg').textContent = 'Saved ✓';
+  loadDashboard();
+};
+document.getElementById('btn-verify-chain').onclick = async () => {
+  const r = await api('/api/v1/audit/verify');
+  const el = document.getElementById('chain-res');
+  el.style.color = r.valid ? 'var(--ok)' : 'var(--err)';
+  el.textContent = r.valid ? `Verified Intact ✓ (${r.entries} entries)` : `TAMPER DETECTED at entry #${r.brokenAt}: ${r.reason}`;
+};
+document.getElementById('btn-2fa-setup').onclick = async () => {
+  const r = await api('/api/v1/auth/2fa/enroll', { method: 'POST', body: {} });
+  const box = document.getElementById('totp-box');
+  box.style.display = 'block';
+  box.innerHTML = `<strong>TOTP Secret:</strong> <code>${r.secret}</code><br><strong>URI:</strong> <code>${r.otpauthUri}</code><div style="margin-top:8px;display:flex;gap:6px;"><input class="inp" id="totp-conf" placeholder="Enter 6-digit code"><button class="btn btn-p" id="btn-totp-conf">Verify &amp; Activate 2FA</button></div>`;
+  document.getElementById('btn-totp-conf').onclick = async () => {
+    await api('/api/v1/auth/2fa/verify', { method: 'POST', body: { code: document.getElementById('totp-conf').value } });
+    box.innerHTML = '<strong style="color:var(--ok);">TOTP 2FA Activated ✓</strong>';
+    loadDashboard();
+  };
+};
+
+if (token) loadDashboard();
+</script>
+</body>
+</html>

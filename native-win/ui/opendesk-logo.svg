@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="od-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2572EB"/>
+      <stop offset="100%" stop-color="#0E3C9E"/>
+    </linearGradient>
+    <linearGradient id="od-sheen" x1="12" y1="8" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#od-bg)"/>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#od-sheen)"/>
+  <rect x="4.75" y="4.75" width="54.5" height="54.5" rx="13.25" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+  <rect x="22" y="13" width="28" height="33" rx="4.5" fill="#A3D4FF" fill-opacity="0.88"/>
+  <path d="M15 20.5A4.5 4.5 0 0 1 19.5 16H35l9 9v21.5A4.5 4.5 0 0 1 39.5 51h-20A4.5 4.5 0 0 1 15 46.5v-26Z" fill="#FFFFFF"/>
+  <path d="M35 16v6a3 3 0 0 0 3 3h6l-9-9Z" fill="#CFE2FF"/>
+  <rect x="20" y="26" width="15" height="3.6" rx="1.8" fill="#1B65D8"/>
+  <rect x="20" y="31.5" width="17.5" height="3.6" rx="1.8" fill="#16794B"/>
+  <rect x="20" y="37" width="16" height="3.6" rx="1.8" fill="#D24726"/>
+  <rect x="20" y="42.5" width="11.5" height="3.6" rx="1.8" fill="#C92A2A"/>
+  <circle cx="36" cy="44.3" r="2.3" fill="#16794B"/>
+</svg>

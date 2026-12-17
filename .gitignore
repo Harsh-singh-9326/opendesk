@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build outputs & large compiled installers / WASM artifacts (>100 MB exceeds GitHub file limit)
+dist/
+bundled-modules/
+craft-web/
+*.exe
+*.deb
+*.msi
+*.zip
+*.wasm
+*.res
+*.o
+*.log
+
+# Local runtime / user data
+.data/
+.staging/
+*.tmp
+.DS_Store
+Thumbs.db

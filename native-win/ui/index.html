@@ -1,0 +1,2783 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenDesk Suite</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" href="/opendesk-logo.png">
+<style>
+:root, [data-theme="light"] {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --sidebar: #f8f9fc;
+  --topbar: #eef1f6;
+  --subtle: #eef1f6;
+  --hover: #e6ebf3;
+  --row-hover: #f6f8fc;
+  --border: #dfe4ed;
+  --border-s: #c6cfdd;
+  --text: #161b26;
+  --text2: #475467;
+  --muted: #667085;
+  --brand: #1b65d8;
+  --brand-h: #1552b3;
+  --brand-s: #e9f1fe;
+  --word: #1b65d8; --word-s: #e9f1fe;
+  --grid: #16794b; --grid-s: #e7f5ee;
+  --deck: #d24726; --deck-s: #fdeee9;
+  --pdf:  #c92a2a; --pdf-s:  #fdecec;
+  --ok: #157a4b; --ok-s: #e7f5ee;
+  --warn: #b54708; --warn-s: #fef3e6;
+  --err: #c92a2a; --err-s: #fdecec;
+  --star: #e09100;
+  --shadow-sm: 0 1px 2px rgba(16,24,40,.05);
+  --shadow: 0 4px 14px rgba(16,24,40,.08);
+  --shadow-lg: 0 18px 44px rgba(16,24,40,.18);
+}
+[data-theme="dark"] {
+  --bg: #11151d;
+  --surface: #181d27;
+  --sidebar: #141821;
+  --topbar: #0e1219;
+  --subtle: #202736;
+  --hover: #283145;
+  --row-hover: #1e2432;
+  --border: #262f42;
+  --border-s: #37435c;
+  --text: #f0f3f8;
+  --text2: #b8c2d4;
+  --muted: #8290a8;
+  --brand: #4b8eff;
+  --brand-h: #69a1ff;
+  --brand-s: rgba(75,142,255,.16);
+  --word: #4b8eff; --word-s: rgba(75,142,255,.16);
+  --grid: #2fb876; --grid-s: rgba(47,184,118,.16);
+  --deck: #f0764a; --deck-s: rgba(240,118,74,.16);
+  --pdf:  #f05c5c; --pdf-s:  rgba(240,92,92,.16);
+  --ok: #34c77f; --ok-s: rgba(52,199,127,.14);
+  --warn: #f59e0b; --warn-s: rgba(245,158,11,.14);
+  --err: #f26464; --err-s: rgba(242,100,100,.14);
+  --star: #f5b324;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.35);
+  --shadow: 0 6px 18px rgba(0,0,0,.45);
+  --shadow-lg: 0 20px 50px rgba(0,0,0,.65);
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; width: 100%; overflow: hidden;
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, sans-serif;
+  font-size: 13px; color: var(--text); background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font-family: inherit; }
+svg { display: inline-block; flex-shrink: 0; }
+
+.shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+
+/* === WPS-Style Top Unified Tab Bar === */
+.topbar {
+  height: 42px; background: var(--topbar); border-bottom: 1px solid var(--border);
+  display: flex; align-items: flex-end; padding: 0 10px; gap: 4px; user-select: none; flex-shrink: 0;
+}
+.home-tab {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px;
+  border: 1px solid transparent; border-bottom: none; border-radius: 7px 7px 0 0;
+  background: transparent; color: var(--text2); font-weight: 700; font-size: 13px; cursor: pointer;
+}
+.home-tab:hover { background: var(--hover); color: var(--text); }
+.home-tab.active {
+  background: var(--surface); color: var(--text); border-color: var(--border);
+  position: relative; top: 1px; height: 35px;
+}
+.tabs-strip {
+  flex: 1; display: flex; align-items: flex-end; gap: 3px; overflow-x: auto; min-width: 0; height: 100%;
+  scrollbar-width: none;
+}
+.tabs-strip::-webkit-scrollbar { display: none; }
+.doc-tab {
+  display: inline-flex; align-items: center; gap: 7px; height: 33px; max-width: 220px; min-width: 118px;
+  padding: 0 8px 0 10px; border: 1px solid transparent; border-bottom: none; border-radius: 7px 7px 0 0;
+  background: transparent; color: var(--text2); font-size: 12.5px; cursor: pointer; position: relative;
+}
+.doc-tab:hover { background: var(--hover); color: var(--text); }
+.doc-tab.active {
+  background: var(--surface); color: var(--text); font-weight: 600; border-color: var(--border);
+  top: 1px; height: 35px; border-top-width: 2px;
+}
+.doc-tab.active[data-app="word"] { border-top-color: var(--word); }
+.doc-tab.active[data-app="grid"] { border-top-color: var(--grid); }
+.doc-tab.active[data-app="deck"] { border-top-color: var(--deck); }
+.doc-tab.active[data-app="pdf"]  { border-top-color: var(--pdf); }
+.doc-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.dirty-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--deck); flex-shrink: 0; }
+.tab-close {
+  width: 18px; height: 18px; border: none; border-radius: 4px; background: transparent; color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; opacity: .7;
+}
+.tab-close:hover { background: var(--hover); color: var(--text); opacity: 1; }
+.new-tab-btn {
+  width: 28px; height: 28px; margin-bottom: 4px; border: none; border-radius: 6px;
+  background: transparent; color: var(--text2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.new-tab-btn:hover { background: var(--hover); color: var(--text); }
+
+.topbar-right { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; flex-shrink: 0; }
+.global-search {
+  display: flex; align-items: center; gap: 6px; height: 28px; width: 215px; padding: 0 9px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--muted);
+}
+.global-search:focus-within { border-color: var(--brand); }
+.global-search input {
+  border: none; outline: none; background: transparent; color: var(--text); font-size: 12px; width: 100%;
+}
+.pill-status {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px;
+  border-radius: 6px; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text2); font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.pill-status:hover { background: var(--subtle); color: var(--text); }
+.dot-ok { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.icon-btn {
+  width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.icon-btn:hover { background: var(--subtle); color: var(--text); }
+
+/* === Main Area === */
+.main { flex: 1; display: flex; min-height: 0; overflow: hidden; position: relative; background: var(--surface); }
+.home-layout { display: flex; flex: 1; min-height: 0; width: 100%; }
+
+/* === WPS Left Navigation Sidebar === */
+.sidebar {
+  width: 224px; background: var(--sidebar); border-right: 1px solid var(--border);
+  padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; overflow-y: auto;
+}
+.cta-row { display: flex; gap: 6px; margin-bottom: 10px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 6px; border: 1px solid var(--border-s); background: var(--surface); color: var(--text);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 100ms, border-color 100ms;
+}
+.btn:hover:not(:disabled) { background: var(--subtle); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-p { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn-p:hover:not(:disabled) { background: var(--brand-h); border-color: var(--brand-h); }
+.btn-sm { height: 27px; padding: 0 9px; font-size: 12px; }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--text2); }
+.btn-ghost:hover:not(:disabled) { background: var(--subtle); color: var(--text); }
+.btn-danger { color: var(--err); border-color: var(--border); }
+.btn-danger:hover:not(:disabled) { background: var(--err-s); border-color: var(--err); }
+
+.nav-sec {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); padding: 12px 10px 4px;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 10px;
+  border: none; border-radius: 6px; background: transparent; color: var(--text2);
+  font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; width: 100%;
+}
+.nav-item:hover { background: var(--hover); color: var(--text); }
+.nav-item.active { background: var(--brand-s); color: var(--brand); font-weight: 600; }
+.nav-badge {
+  margin-left: auto; font-size: 11px; font-weight: 600; padding: 1px 6px;
+  border-radius: 10px; background: var(--subtle); color: var(--muted);
+}
+.nav-item.active .nav-badge { background: rgba(27,101,216,.14); color: var(--brand); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; margin-left: auto; }
+.status-dot.ready { background: var(--ok); }
+.status-dot.pending { background: var(--border-s); }
+
+/* === Content Workspace === */
+.workspace { flex: 1; overflow-y: auto; background: var(--bg); padding: 22px 28px; min-width: 0; }
+.ws-inner { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+.ws-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ws-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+.ws-sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+
+/* === WPS Compact Quick-Create Bar === */
+.quick-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 980px) { .quick-strip { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); } }
+.quick-tile {
+  display: flex; align-items: center; gap: 11px; padding: 12px 13px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 9px;
+  cursor: pointer; text-align: left; transition: border-color 120ms, box-shadow 120ms, transform 100ms;
+  box-shadow: var(--shadow-sm);
+}
+.quick-tile:hover { border-color: var(--border-s); box-shadow: var(--shadow); transform: translateY(-1px); }
+.quick-tile-title { font-weight: 600; font-size: 13px; color: var(--text); }
+.quick-tile-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+/* === App SVG Badges === */
+.app-badge {
+  width: 34px; height: 34px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font-weight: 800; font-size: 14px; flex-shrink: 0; letter-spacing: -.02em;
+}
+.app-badge-sm { width: 24px; height: 24px; border-radius: 5px; font-size: 10.5px; }
+.app-badge-xs { width: 17px; height: 17px; border-radius: 4px; font-size: 9px; }
+.bg-word { background: var(--word); }
+.bg-grid { background: var(--grid); }
+.bg-deck { background: var(--deck); }
+.bg-pdf  { background: var(--pdf); }
+.bg-open { background: var(--subtle); color: var(--text2); border: 1px solid var(--border); }
+
+/* === Template Cards (WPS Wireframe Previews) === */
+.sec-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sec-h { margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 12px; }
+.tpl-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+  cursor: pointer; text-align: left; display: flex; flex-direction: column; padding: 0;
+  transition: border-color 120ms, box-shadow 120ms, transform 100ms; box-shadow: var(--shadow-sm);
+}
+.tpl-card:hover { border-color: var(--brand); box-shadow: var(--shadow); transform: translateY(-1px); }
+.tpl-thumb {
+  height: 92px; padding: 12px 14px; background: var(--subtle); border-bottom: 1px solid var(--border);
+  display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden;
+}
+.tpl-sheet {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px;
+  height: 100%; display: flex; flex-direction: column; gap: 5px; box-shadow: var(--shadow-sm);
+}
+.tpl-line { height: 5px; border-radius: 3px; background: var(--border); }
+.tpl-line.accent-word { background: var(--word); width: 58%; height: 6px; }
+.tpl-line.accent-grid { background: var(--grid); width: 100%; height: 8px; }
+.tpl-line.accent-deck { background: var(--deck); width: 65%; height: 7px; }
+.tpl-meta { padding: 10px 12px; display: flex; align-items: center; gap: 9px; }
+.tpl-name { font-weight: 600; font-size: 12.5px; color: var(--text); }
+.tpl-cat { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+/* === Enterprise Data Panel & Document Table === */
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow-sm); overflow: hidden;
+}
+.panel-bar {
+  padding: 10px 14px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.seg-tabs { display: inline-flex; background: var(--subtle); padding: 2px; border-radius: 7px; gap: 2px; }
+.seg-btn {
+  border: none; background: transparent; color: var(--text2); padding: 5px 12px;
+  border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.seg-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.filter-pills { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.pill {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text2);
+  padding: 4px 10px; border-radius: 14px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.pill:hover { background: var(--subtle); color: var(--text); }
+.pill.active { background: var(--brand-s); border-color: var(--brand); color: var(--brand); }
+
+.doc-table { width: 100%; border-collapse: collapse; }
+.doc-table th {
+  text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted); padding: 9px 14px; border-bottom: 1px solid var(--border); background: var(--sidebar);
+}
+.doc-table td {
+  padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; font-size: 12.5px;
+}
+.doc-table tr:last-child td { border-bottom: none; }
+.doc-table tbody tr { cursor: pointer; transition: background 80ms; }
+.doc-table tbody tr:hover { background: var(--row-hover); }
+.file-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.file-name { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+.file-dir { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+.row-actions { display: inline-flex; align-items: center; gap: 3px; }
+.row-act {
+  width: 26px; height: 26px; border: none; border-radius: 5px; background: transparent;
+  color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.row-act:hover { background: var(--hover); color: var(--text); }
+.row-act.starred { color: var(--star); }
+
+.empty-state {
+  padding: 42px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.empty-ico {
+  width: 44px; height: 44px; border-radius: 10px; background: var(--subtle); color: var(--muted);
+  display: flex; align-items: center; justify-content: center; margin-bottom: 4px;
+}
+
+/* === KPI Strip (Backup & System) === */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.kpi-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 14px 16px;
+  box-shadow: var(--shadow-sm);
+}
+.kpi-lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; color: var(--text); }
+.kpi-sub { font-size: 11.5px; color: var(--text2); margin-top: 3px; }
+
+/* === Editor Tab Pane (Real Rust Engine Container) === */
+.tab-pane { flex: 1; display: none; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+.tab-pane.active { display: flex; }
+.doc-ctx-bar {
+  height: 34px; background: var(--sidebar); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 10px;
+  font-size: 12px; flex-shrink: 0;
+}
+.doc-ctx-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.doc-ctx-path { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 480px; }
+.ctx-pill {
+  font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px;
+  background: var(--ok-s); color: var(--ok); flex-shrink: 0;
+}
+.ctx-pill.unsaved { background: var(--warn-s); color: var(--warn); }
+.doc-frame-wrap { flex: 1; position: relative; min-height: 0; width: 100%; }
+.doc-frame-wrap iframe { width: 100%; height: 100%; border: none; display: block; }
+
+/* === In-Tab Module Setup Progress === */
+.dl-center { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 28px; background: var(--bg); }
+.dl-box {
+  width: min(490px, 92vw); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 26px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 13px;
+}
+.bar-bg { height: 8px; background: var(--subtle); border-radius: 6px; overflow: hidden; }
+.bar-fg { height: 100%; width: 0%; background: var(--brand); transition: width 180ms ease; }
+
+/* === Cards, Settings, Diagnostics === */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; box-shadow: var(--shadow-sm); }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.setting-row:last-child { border-bottom: none; padding-bottom: 0; }
+.setting-row:first-child { padding-top: 0; }
+.field-input {
+  height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-s);
+  background: var(--surface); color: var(--text); font-size: 12.5px;
+}
+.code-pill {
+  font-family: Consolas, "Cascadia Mono", monospace; font-size: 11.5px;
+  background: var(--subtle); padding: 2px 6px; border-radius: 4px; color: var(--text2); word-break: break-all;
+}
+
+/* === Bottom Enterprise Status Bar === */
+.statusbar {
+  height: 26px; background: var(--surface); border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+  font-size: 11.5px; color: var(--muted); flex-shrink: 0;
+}
+
+/* === Modal & Toast === */
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(10,15,25,.52);
+  display: flex; align-items: center; justify-content: center; z-index: 1000;
+}
+.modal {
+  background: var(--surface); border: 1px solid var(--border-s); border-radius: 11px;
+  width: min(620px, 92vw); max-height: 84vh; display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+.modal-h {
+  padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 15px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.modal-b { padding: 16px 18px; overflow-y: auto; font-size: 13px; line-height: 1.55; color: var(--text2); }
+.modal-f {
+  padding: 12px 18px; border-top: 1px solid var(--border); background: var(--sidebar);
+  display: flex; justify-content: flex-end; gap: 8px;
+}
+.toast-host { position: fixed; right: 16px; bottom: 36px; display: flex; flex-direction: column; gap: 8px; z-index: 1200; pointer-events: none; }
+.toast {
+  background: var(--text); color: var(--surface); padding: 9px 14px; border-radius: 7px;
+  font-size: 12.5px; font-weight: 500; box-shadow: var(--shadow); pointer-events: auto;
+  display: flex; align-items: center; gap: 8px; max-width: 380px;
+}
+
+/* === WPS-Style First-Launch Setup & Loading Overlay === */
+.setup-overlay {
+  position: fixed; inset: 0; background: var(--bg); z-index: 900;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.setup-card {
+  width: min(680px, 95vw); max-height: 92vh; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow-lg); padding: 28px 30px; display: flex; flex-direction: column; gap: 18px;
+}
+.setup-comp-row {
+  display: flex; align-items: center; gap: 12px; padding: 11px 13px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--sidebar);
+}
+.setup-comp-row.checked { border-color: var(--brand); background: var(--surface); }
+.field-select {
+  height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-s);
+  background: var(--surface); color: var(--text); font-size: 12.5px;
+}
+
+/* === WCAG 2.2 AA Focus, Skip Link & High-Contrast Theme === */
+.skip-link {
+  position: fixed; top: -48px; left: 10px; z-index: 2000; padding: 8px 14px;
+  background: var(--brand); color: #fff; font-weight: 700; border-radius: 6px; text-decoration: none;
+}
+.skip-link:focus { top: 8px; }
+:focus-visible { outline: 2.5px solid var(--brand); outline-offset: 2px; }
+[data-contrast="high"] {
+  --border: #111827; --border-s: #000000; --muted: #1f2937; --text: #000000; --text2: #111827;
+}
+[data-theme="dark"][data-contrast="high"] {
+  --bg: #000000; --surface: #0b0e14; --sidebar: #05070a; --topbar: #000000;
+  --border: #94a3b8; --border-s: #ffffff; --text: #ffffff; --text2: #f1f5f9; --muted: #cbd5e1;
+}
+
+/* === Status Bar Zoom Controls === */
+.zoom-ctrl { display: inline-flex; align-items: center; gap: 4px; }
+.zoom-btn {
+  width: 20px; height: 20px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--surface); color: var(--text); cursor: pointer; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; font-size: 12px;
+}
+.zoom-btn:hover { background: var(--subtle); }
+
+/* === Responsive Mobile / Phone Bottom Toolbar === */
+.mobile-nav {
+  display: none; height: 56px; background: var(--surface); border-top: 1px solid var(--border);
+  align-items: center; justify-content: space-around; flex-shrink: 0; padding: 0 4px;
+}
+.mobile-nav button {
+  flex: 1; height: 48px; border: none; background: transparent; color: var(--text2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: 8px;
+}
+.mobile-nav button.active { color: var(--brand); background: var(--brand-s); }
+@media (max-width: 768px) {
+  .sidebar { display: none; }
+  .global-search { display: none; }
+  .workspace { padding: 14px 14px; }
+  .mobile-nav { display: flex; }
+  .statusbar { display: none; }
+}
+
+/* === Enterprise Motion & Polish Animations (WCAG prefers-reduced-motion aware) === */
+@keyframes odSpin { to { transform: rotate(360deg); } }
+@keyframes odPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.06); opacity: .9; } }
+@keyframes odFloat { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+@keyframes odShimmer {
+  0% { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+@keyframes odViewIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes odTabIn {
+  from { opacity: 0; transform: translateY(6px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes odModalIn {
+  from { opacity: 0; transform: scale(.94) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes odToastIn {
+  from { opacity: 0; transform: translateY(12px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes odPopIn {
+  0% { transform: scale(.55); opacity: 0; }
+  70% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes odIndeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+.ws-inner { animation: odViewIn 240ms cubic-bezier(.16,1,.3,1); }
+.doc-tab { animation: odTabIn 180ms cubic-bezier(.16,1,.3,1); transition: background 120ms, color 120ms, border-color 120ms; }
+.modal-bg { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.modal { animation: odModalIn 210ms cubic-bezier(.16,1,.3,1); }
+.toast { animation: odToastIn 220ms cubic-bezier(.16,1,.3,1); }
+.quick-tile { transition: border-color 150ms, box-shadow 180ms, transform 160ms cubic-bezier(.16,1,.3,1); }
+.quick-tile:hover { border-color: var(--brand); box-shadow: 0 8px 22px rgba(27,101,216,.13); transform: translateY(-2px); }
+.quick-tile:active { transform: translateY(0px) scale(.99); }
+.tpl-card { transition: border-color 150ms, box-shadow 180ms, transform 160ms cubic-bezier(.16,1,.3,1); }
+.tpl-card:hover { border-color: var(--brand); box-shadow: 0 8px 22px rgba(27,101,216,.12); transform: translateY(-2px); }
+.nav-item { transition: background 120ms, color 120ms, transform 120ms; }
+.nav-item:active { transform: scale(.985); }
+.nav-running-pill {
+  margin-left: auto; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 10px;
+  background: var(--brand-s); color: var(--brand); letter-spacing: .02em;
+}
+
+/* Shimmer Progress Bars */
+.bar-fg.shimmer {
+  background-image: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.35) 50%, rgba(255,255,255,0) 100%);
+  background-size: 200% 100%;
+  animation: odShimmer 1.5s linear infinite;
+}
+
+/* Animated Enterprise Splash Screen */
+.splash-screen {
+  position: fixed; inset: 0; z-index: 2500;
+  background: radial-gradient(circle at 30% 20%, rgba(37,114,235,.14), transparent 55%),
+              radial-gradient(circle at 75% 80%, rgba(22,121,75,.10), transparent 55%),
+              var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  transition: opacity 380ms cubic-bezier(.16,1,.3,1), transform 380ms cubic-bezier(.16,1,.3,1);
+}
+.splash-screen.hide { opacity: 0; transform: scale(1.035); pointer-events: none; }
+.splash-emblem {
+  position: relative; width: 96px; height: 96px; display: flex; align-items: center; justify-content: center;
+}
+.splash-ring {
+  position: absolute; inset: -6px; border-radius: 50%;
+  border: 2.5px solid transparent; border-top-color: var(--brand); border-right-color: var(--grid);
+  animation: odSpin 1.15s cubic-bezier(.5,.1,.5,.9) infinite;
+}
+.splash-logo-wrap { animation: odFloat 2.4s ease-in-out infinite; filter: drop-shadow(0 12px 24px rgba(27,101,216,.24)); }
+.splash-track {
+  width: 220px; height: 4px; background: var(--border); border-radius: 4px; overflow: hidden; position: relative;
+}
+.splash-bar {
+  position: absolute; inset: 0; width: 42%; border-radius: 4px;
+  background: linear-gradient(90deg, var(--word), var(--grid), var(--deck));
+  animation: odIndeterminate 1.2s ease-in-out infinite;
+}
+
+/* WPS Setup Screen Animated Orbital Ring & Cards */
+.setup-overlay {
+  background: radial-gradient(circle at 20% 15%, rgba(37,114,235,.12), transparent 52%),
+              radial-gradient(circle at 82% 85%, rgba(22,121,75,.10), transparent 50%),
+              var(--bg);
+}
+.setup-card { animation: odModalIn 280ms cubic-bezier(.16,1,.3,1); }
+.setup-orbit { position: relative; width: 76px; height: 76px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.setup-orbit svg.ring-svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.setup-orbit .ring-track { fill: none; stroke: var(--border); stroke-width: 4.5; }
+.setup-orbit .ring-fill { fill: none; stroke: var(--brand); stroke-width: 4.5; stroke-linecap: round; transition: stroke-dashoffset 320ms cubic-bezier(.16,1,.3,1); }
+.setup-orbit.busy .ring-glow { animation: odSpin 2.2s linear infinite; }
+.setup-comp-row { transition: border-color 160ms, background 160ms, transform 160ms; }
+.setup-comp-row.active-dl { border-color: var(--brand); background: var(--surface); box-shadow: 0 4px 14px rgba(27,101,216,.10); }
+.setup-check-pop { display: inline-flex; color: var(--ok); animation: odPopIn 320ms cubic-bezier(.16,1,.3,1); }
+
+/* In-Tab Engine Loader Overlay (Fades out smoothly on :ready) */
+.engine-loader {
+  position: absolute; inset: 0; z-index: 20;
+  background: radial-gradient(circle at 50% 38%, rgba(37,114,235,.07), transparent 60%), var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  transition: opacity 280ms ease;
+}
+.engine-loader.done { opacity: 0; pointer-events: none; }
+.engine-loader-badge { position: relative; width: 68px; height: 68px; display: flex; align-items: center; justify-content: center; }
+.engine-loader-ring {
+  position: absolute; inset: -5px; border-radius: 50%;
+  border: 2.5px solid var(--border); border-top-color: var(--brand);
+  animation: odSpin .95s linear infinite;
+}
+.engine-loader-bar { width: 230px; height: 5px; background: var(--border); border-radius: 5px; overflow: hidden; position: relative; }
+.engine-loader-bar::after {
+  content: ""; position: absolute; inset: 0; width: 40%; border-radius: 5px;
+  background: var(--brand); animation: odIndeterminate 1.15s ease-in-out infinite;
+}
+
+.india-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text2);
+  font-size: 11px; font-weight: 700; letter-spacing: .01em;
+}
+.india-flag {
+  display: inline-flex; flex-direction: column; width: 15px; height: 11px; border-radius: 2px;
+  overflow: hidden; border: 1px solid rgba(0,0,0,.14); flex-shrink: 0;
+}
+.india-flag i { display: block; flex: 1; }
+.about-hero {
+  background: linear-gradient(135deg, rgba(27,101,216,.08), rgba(19,136,8,.07) 55%, rgba(255,153,51,.09));
+  border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px;
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#home-content">Skip to main workspace</a>
+<!-- Animated Enterprise Boot Splash Screen -->
+<div class="splash-screen" id="splash-screen" aria-hidden="true">
+  <div class="splash-emblem">
+    <div class="splash-ring"></div>
+    <div class="splash-logo-wrap">
+      <img src="/opendesk-logo.png" alt="OpenDesk" width="80" height="80" style="display:block;border-radius:18px;">
+    </div>
+  </div>
+  <div style="text-align:center;">
+    <div style="font-size:20px;font-weight:800;letter-spacing:-.02em;color:var(--text);">OpenDesk Suite</div>
+    <div id="splash-sub" style="font-size:12.5px;color:var(--muted);margin-top:3px;">Free &amp; Open-Source Alternative to WPS Office · Proudly Made in India</div>
+  </div>
+  <div class="splash-track"><div class="splash-bar"></div></div>
+  <div class="india-pill" style="margin-top:2px;">
+    <span class="india-flag" aria-hidden="true"><i style="background:#FF9933;"></i><i style="background:#FFFFFF;"></i><i style="background:#138808;"></i></span>
+    <span>Proudly Made in India · 100% Free &amp; Open Source</span>
+  </div>
+</div>
+<div class="shell">
+  <!-- OpenDesk Unified Tab Strip (WCAG 2.2 AA Landmarks) -->
+  <header class="topbar" role="banner">
+    <button class="home-tab active" id="btn-home" title="OpenDesk Home" aria-label="OpenDesk Home">
+      <img src="/opendesk-logo.png" alt="" width="22" height="22" style="display:block;flex-shrink:0;" aria-hidden="true">
+      <span id="lbl-brand-home">OpenDesk</span>
+    </button>
+    <div class="tabs-strip" id="tabs" role="tablist" aria-label="Open documents"></div>
+    <button class="new-tab-btn" id="btn-new-tab" title="Create New Document (Ctrl+N)" aria-label="Create New Document"></button>
+    <div class="topbar-right">
+      <div class="global-search" title="Search Recent, Starred &amp; Templates (Ctrl+K)">
+        <span id="ico-search-top" aria-hidden="true"></span>
+        <input id="global-search-input" type="text" aria-label="Search documents and templates" placeholder="Search files &amp; templates... (Ctrl+K)">
+      </div>
+      <button class="pill-status" id="btn-defaults-pill" title="Default Apps &amp; File Associations" style="display:inline-flex;">
+        <span id="defaults-pill-txt">Default Apps</span>
+      </button>
+      <button class="pill-status" id="btn-backup-pill" title="Backup &amp; Recovery Center">
+        <span class="dot-ok"></span>
+        <span id="backup-pill-txt">Protected</span>
+      </button>
+      <select class="field-select" id="sel-lang-top" aria-label="Interface language" title="Language (English / Hindi / Arabic RTL)" style="height:28px;padding:0 6px;font-size:11.5px;">
+        <option value="en">EN</option>
+        <option value="hi">हिन्दी</option>
+        <option value="ar">العربية</option>
+      </select>
+      <button class="icon-btn" id="btn-theme" title="Switch Light / Dark Theme" aria-label="Switch Light or Dark Theme"></button>
+    </div>
+  </header>
+
+  <main class="main" id="main" role="main">
+    <div class="home-layout" id="home-view">
+      <!-- OpenDesk Left Navigation Sidebar -->
+      <aside class="sidebar" role="navigation" aria-label="Workspace navigation">
+        <div class="cta-row">
+          <button class="btn btn-p" id="btn-create-new" style="flex:1;"></button>
+          <button class="btn" id="btn-open-file" title="Open Local File (Ctrl+O)"></button>
+        </div>
+
+        <button class="nav-item active" data-sec="home" id="nav-home"></button>
+        <button class="nav-item" data-sec="recent" id="nav-recent"></button>
+        <button class="nav-item" data-sec="starred" id="nav-starred"></button>
+        <button class="nav-item" data-sec="templates" id="nav-templates"></button>
+
+        <div class="nav-sec" id="nav-sec-apps">Office Applications</div>
+        <button class="nav-item" data-open-app="word" id="nav-app-word"></button>
+        <button class="nav-item" data-open-app="grid" id="nav-app-grid"></button>
+        <button class="nav-item" data-open-app="deck" id="nav-app-deck"></button>
+        <button class="nav-item" data-open-app="pdf"  id="nav-app-pdf"></button>
+
+        <div class="nav-sec" id="nav-sec-sys">Protection &amp; System</div>
+        <button class="nav-item" data-sec="backups" id="nav-backups"></button>
+        <button class="nav-item" data-sec="defaults" id="nav-defaults"></button>
+        <button class="nav-item" data-sec="enterprise" id="nav-enterprise"></button>
+        <button class="nav-item" data-sec="updates" id="nav-updates"></button>
+        <button class="nav-item" data-sec="settings" id="nav-settings"></button>
+        <button class="nav-item" data-sec="help" id="nav-help"></button>
+      </aside>
+
+      <section class="workspace" tabindex="-1">
+        <div class="ws-inner" id="home-content"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Responsive Phone Bottom Toolbar (visible on <= 768px screens) -->
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button id="mob-home" class="active"></button>
+    <button id="mob-new"></button>
+    <button id="mob-open"></button>
+    <button id="mob-backups"></button>
+    <button id="mob-settings"></button>
+  </nav>
+
+  <footer class="statusbar" role="contentinfo">
+    <span id="status-left">OpenDesk v3.3.0 · Free Open-Source Alternative to WPS Office</span>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button class="india-pill" id="btn-about-pill" style="cursor:pointer;height:20px;padding:0 8px;font-size:10.5px;" title="About OpenDesk — Proudly Made in India">
+        <span class="india-flag" style="width:12px;height:9px;" aria-hidden="true"><i style="background:#FF9933;"></i><i style="background:#FFFFFF;"></i><i style="background:#138808;"></i></span>
+        <span>Proudly Made in India · Zero Ads · Zero Paid AI</span>
+      </button>
+      <div class="zoom-ctrl" aria-label="Workspace zoom">
+        <button class="zoom-btn" id="btn-zoom-out" title="Zoom Out">−</button>
+        <button class="zoom-btn" id="btn-zoom-reset" style="width:auto;padding:0 6px;font-weight:600;" title="Reset Zoom to 100%">100%</button>
+        <button class="zoom-btn" id="btn-zoom-in" title="Zoom In">+</button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<div class="toast-host" id="toast-host" role="status" aria-live="polite"></div>
+<div class="setup-overlay" id="setup-overlay" style="display:none;"></div>
+
+<script>
+// === Crisp Enterprise Vector Icon Library (Zero Emojis) ===
+const I = {
+  home: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>`,
+  clock: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+  star: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  starFill: `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  grid: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`,
+  folder: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+  plus: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+  shield: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+  download: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+  settings: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>`,
+  help: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+  sun: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
+  moon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+  x: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  restore: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`,
+  trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>`,
+  ext: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
+  refresh: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+  copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`
+};
+
+// === Internationalization Catalog (English, Hindi हिन्दी, Arabic العربية RTL) ===
+const I18N = {
+  en: {
+    dir: 'ltr', brand: 'OpenDesk', home: 'Home', newBtn: 'New', openBtn: 'Open',
+    recent: 'Recent', starred: 'Starred', templates: 'Templates',
+    officeApps: 'Office Applications', protectionSys: 'Protection & System',
+    backups: 'Backup & Restore', defaultApps: 'Default Apps', enterprise: 'Enterprise & Plugins', updates: 'Apps & Updates',
+    settings: 'Settings', help: 'Help & Legal', protected: 'Protected',
+    searchPlaceholder: 'Search files & templates... (Ctrl+K)',
+    goodMorning: 'Good morning', goodAfternoon: 'Good afternoon', goodEvening: 'Good evening',
+    startTemplate: 'Start from a Template', openLocalFile: 'Open Local File',
+    backupNow: 'Back Up Now', word: 'Word', excel: 'Excel', presentation: 'Presentation', pdf: 'PDF',
+    defaultAppsTitle: 'Default Apps & File Associations',
+    defaultAppsSub: 'Choose which office file formats open with OpenDesk by default in Windows File Explorer.'
+  },
+  hi: {
+    dir: 'ltr', brand: 'OpenDesk', home: 'होम', newBtn: 'नया', openBtn: 'खोलें',
+    recent: 'हाल की फ़ाइलें', starred: 'पसंदीदा', templates: 'टेम्पलेट्स',
+    officeApps: 'ऑफ़िस ऐप्स', protectionSys: 'सुरक्षा और सिस्टम',
+    backups: 'बैकअप और रीस्टोर', defaultApps: 'डिफ़ॉल्ट ऐप्स', enterprise: 'एंटरप्राइज़ और प्लगइन', updates: 'ऐप्स और अपडेट',
+    settings: 'सेटिंग्स', help: 'सहायता और कानूनी', protected: 'सुरक्षित',
+    searchPlaceholder: 'फ़ाइलें और टेम्पलेट खोजें... (Ctrl+K)',
+    goodMorning: 'सुप्रभात', goodAfternoon: 'नमस्कार', goodEvening: 'शुभ संध्या',
+    startTemplate: 'टेम्पलेट से शुरू करें', openLocalFile: 'लोकल फ़ाइल खोलें',
+    backupNow: 'अभी बैकअप लें', word: 'Word (डॉक्यूमेंट)', excel: 'Excel (शीट)', presentation: 'Presentation (स्लाइड्स)', pdf: 'PDF',
+    defaultAppsTitle: 'डिफ़ॉल्ट ऐप्स और फ़ाइल एसोसिएशन',
+    defaultAppsSub: 'चुनें कि कौन से फ़ाइल फ़ॉर्मेट डिफ़ॉल्ट रूप से OpenDesk में खुलें।'
+  },
+  ar: {
+    dir: 'rtl', brand: 'OpenDesk', home: 'الرئيسية', newBtn: 'جديد', openBtn: 'فتح',
+    recent: 'الأخيرة', starred: 'المفضلة', templates: 'القوالب',
+    officeApps: 'تطبيقات المكتب', protectionSys: 'الحماية والنظام',
+    backups: 'النسخ الاحتياطي', defaultApps: 'التطبيقات الافتراضية', enterprise: 'المؤسسات والإضافات', updates: 'التطبيقات والتحديثات',
+    settings: 'الإعدادات', help: 'المساعدة والقانونية', protected: 'محمي',
+    searchPlaceholder: 'ابحث في الملفات والقوالب... (Ctrl+K)',
+    goodMorning: 'صباح الخير', goodAfternoon: 'مساء الخير', goodEvening: 'مساء النور',
+    startTemplate: 'ابدأ من قالب', openLocalFile: 'فتح ملف محلي',
+    backupNow: 'نسخ احتياطي الآن', word: 'Word (مستندات)', excel: 'Excel (جداول)', presentation: 'Presentation (عروض)', pdf: 'PDF',
+    defaultAppsTitle: 'التطبيقات الافتراضية وارتباطات الملفات',
+    defaultAppsSub: 'اختر تنسيقات الملفات التي تفتح افتراضياً في OpenDesk.'
+  }
+};
+function t(k) {
+  const lang = state.status?.lang || 'en';
+  return (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+}
+
+const APP_META = {
+  word: { name: 'Word',         short: 'Word',         code: 'W',   prefix: 'wordcraft', color: 'var(--word)', bg: 'bg-word', label: 'Word Document' },
+  grid: { name: 'Excel',        short: 'Excel',        code: 'X',   prefix: 'gridcraft', color: 'var(--grid)', bg: 'bg-grid', label: 'Excel Sheet' },
+  deck: { name: 'Presentation', short: 'Presentation', code: 'P',   prefix: 'deckcraft', color: 'var(--deck)', bg: 'bg-deck', label: 'Presentation' },
+  pdf:  { name: 'PDF',          short: 'PDF',          code: 'PDF', prefix: 'pdfcraft',  color: 'var(--pdf)',  bg: 'bg-pdf',  label: 'PDF' }
+};
+
+function appBadge(key, size = '') {
+  const px = size === 'app-badge-xs' ? 17 : (size === 'app-badge-sm' ? 24 : 34);
+  if (key === 'word') {
+    return `<svg width="${px}" height="${px}" viewBox="0 0 120 120" style="flex-shrink:0;" aria-label="OpenDesk Word"><rect x="4" y="4" width="112" height="112" rx="26" fill="#1B65D8"/><path fill="#FFF" d="M30 24h40l20 20v52H30z"/><path fill="#B8D2FA" d="M70 24v20h20z"/><path fill="#1B65D8" d="M40 54h40v7H40zm0 13h40v7H40zm0 13h26v7H40z"/></svg>`;
+  }
+  if (key === 'grid') {
+    return `<svg width="${px}" height="${px}" viewBox="0 0 120 120" style="flex-shrink:0;" aria-label="OpenDesk Excel"><rect x="4" y="4" width="112" height="112" rx="26" fill="#16794B"/><rect x="24" y="26" width="72" height="68" rx="8" fill="#FFF"/><rect x="24" y="26" width="72" height="16" rx="6" fill="#D2EEE0"/><path fill="#16794B" d="M24 41h72v3H24zm0 18h72v3H24zm0 18h72v3H24zm23-36h3v53h-3zm24 0h3v53h-3z"/></svg>`;
+  }
+  if (key === 'deck') {
+    return `<svg width="${px}" height="${px}" viewBox="0 0 120 120" style="flex-shrink:0;" aria-label="OpenDesk Presentation"><rect x="4" y="4" width="112" height="112" rx="26" fill="#D24726"/><rect x="20" y="28" width="80" height="52" rx="7" fill="#FFF"/><rect x="56" y="80" width="8" height="12" fill="#FFF"/><rect x="40" y="89" width="40" height="7" rx="3" fill="#FFF"/><rect x="30" y="39" width="28" height="6" rx="2" fill="#D24726"/><rect x="30" y="51" width="22" height="5" rx="2" fill="#E59580"/><rect x="68" y="55" width="7" height="15" fill="#E59580"/><rect x="78" y="46" width="7" height="24" fill="#D24726"/><rect x="88" y="37" width="7" height="33" fill="#A83216"/></svg>`;
+  }
+  return `<svg width="${px}" height="${px}" viewBox="0 0 120 120" style="flex-shrink:0;" aria-label="OpenDesk PDF"><rect x="4" y="4" width="112" height="112" rx="26" fill="#C92A2A"/><path fill="#FFF" d="M34 25h34l18 18v52H34z"/><path fill="#F3B4B4" d="M68 25v18h18z"/><path fill="#C92A2A" d="M44 56h32v7H44zm0 14h22v7H44z"/></svg>`;
+}
+
+// === Real Working Enterprise Templates (Loaded directly into the Rust Engines!) ===
+const TEMPLATES = [
+  {
+    id: 'proposal', app: 'word', category: 'Business', title: 'Executive Project Proposal',
+    fileName: 'Executive_Proposal.html',
+    content: `<!doctype html><html><body><h1>Executive Project Proposal</h1><p><strong>Prepared by:</strong> Operations &amp; Strategy Team &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toISOString().slice(0,10)}</p><h2>1. Executive Summary</h2><p>This proposal outlines the scope, architecture, timeline, and expected return on investment for the upcoming Q3 modernization initiative.</p><h2>2. Objectives &amp; Key Results</h2><ul><li>Reduce operational turnaround time by 35% through standardized workflows.</li><li>Maintain 100% local-first data privacy and enterprise audit compliance.</li><li>Deliver measurable ROI within two quarters of rollout.</li></ul><h2>3. Delivery Milestones</h2><table border="1" cellpadding="6"><tr><th>Phase</th><th>Deliverable</th><th>Target Window</th><th>Owner</th></tr><tr><td>Phase 1</td><td>Discovery &amp; Architecture Sign-off</td><td>Weeks 1–2</td><td>Architecture Lead</td></tr><tr><td>Phase 2</td><td>Core Implementation &amp; QA</td><td>Weeks 3–6</td><td>Engineering</td></tr><tr><td>Phase 3</td><td>Production Rollout &amp; Training</td><td>Weeks 7–8</td><td>Operations</td></tr></table><h2>4. Approval</h2><p>Stakeholder Signature: ___________________________ &nbsp;&nbsp; Date: ______________</p></body></html>`
+  },
+  {
+    id: 'budget', app: 'grid', category: 'Finance', title: 'Annual Department Budget',
+    fileName: 'Department_Budget.csv',
+    content: `Category,Q1 Planned,Q2 Planned,Q3 Planned,Q4 Planned,Annual Total\nPersonnel & Training,42000,42000,45000,45000,=SUM(B2:E2)\nInfrastructure & Hardware,12500,8000,9500,7000,=SUM(B3:E3)\nSoftware & Security,4800,4800,4800,4800,=SUM(B4:E4)\nMarketing & Events,9000,11500,10000,14000,=SUM(B5:E5)\nTravel & Operations,3200,3500,3000,4200,=SUM(B6:E6)\nContingency Reserve,2500,2500,2500,2500,=SUM(B7:E7)\nTOTAL BUDGET,=SUM(B2:B7),=SUM(C2:C7),=SUM(D2:D7),=SUM(E2:E7),=SUM(F2:F7)\n`
+  },
+  {
+    id: 'pitch', app: 'deck', category: 'Strategy', title: 'Quarterly Strategy Pitch Deck',
+    fileName: 'Quarterly_Strategy_Deck.md',
+    content: `# Quarterly Strategy Review\n- Enterprise Performance & Roadmap\n- Prepared by Leadership Team\n\n# Executive Highlights\n- Revenue grew 24% quarter-over-quarter\n- Customer retention reached 96.4%\n- Zero critical security incidents across all deployments\n\n# Key Initiatives Delivered\n- Unified desktop productivity rollout\n- Automated local backup & recovery compliance\n- Customer onboarding cycle cut from 14 days to 4 days\n\n# Next Quarter Priorities\n- Expand regional partner network\n- Launch self-service enterprise reporting\n- Target 99.95% workflow reliability\n\n# Budget & Resource Allocation\n- 55% Product & Engineering\n- 25% Customer Success & Support\n- 20% Growth & Partnerships\n\n# Decisions Needed Today\n- Approve Q4 hiring plan (4 roles)\n- Confirm regional launch date\n`
+  },
+  {
+    id: 'resume', app: 'word', category: 'Career', title: 'Modern Professional Resume',
+    fileName: 'Professional_Resume.html',
+    content: `<!doctype html><html><body><h1>Jordan Taylor</h1><p>Senior Product &amp; Operations Manager &nbsp;|&nbsp; jordan.taylor@example.com &nbsp;|&nbsp; +1 (555) 014-8920 &nbsp;|&nbsp; Chicago, IL</p><h2>Professional Summary</h2><p>Results-driven manager with 8+ years leading cross-functional enterprise deliveries, process automation, and client success initiatives.</p><h2>Experience</h2><h3>Lead Operations Manager — Northstar Systems (2022 – Present)</h3><ul><li>Directed a 14-person operations team delivering 99.2% on-time client SLA adherence.</li><li>Consolidated four legacy workflows into a single standard operating framework, saving $210K annually.</li></ul><h3>Business Analyst — Horizon Group (2018 – 2022)</h3><ul><li>Built quarterly financial forecasting models and executive KPI dashboards for senior leadership.</li><li>Led vendor audits and compliance readiness for ISO 27001 certification.</li></ul><h2>Education &amp; Skills</h2><p><strong>B.S. Business Administration</strong> — University of Illinois</p><p><strong>Core Skills:</strong> Project Governance, Financial Modeling, Stakeholder Management, Enterprise QA, Process Design</p></body></html>`
+  },
+  {
+    id: 'minutes', app: 'word', category: 'Meetings', title: 'Executive Meeting Minutes',
+    fileName: 'Meeting_Minutes.html',
+    content: `<!doctype html><html><body><h1>Meeting Minutes</h1><p><strong>Meeting Title:</strong> Weekly Operations Sync &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toISOString().slice(0,10)}<br><strong>Attendees:</strong> Project Lead, Engineering Lead, QA Lead, Operations</p><h2>Agenda &amp; Discussion</h2><ol><li><strong>Release Readiness:</strong> Reviewed final verification checklist and installer sign-off.</li><li><strong>Customer Feedback:</strong> Prioritized UI polish, document recovery, and template library enhancements.</li></ol><h2>Action Items</h2><table border="1" cellpadding="6"><tr><th>Action Item</th><th>Owner</th><th>Due Date</th><th>Status</th></tr><tr><td>Finalize release notes &amp; QA report</td><td>QA Lead</td><td>Friday</td><td>In Progress</td></tr><tr><td>Distribute installer package</td><td>Operations</td><td>Monday</td><td>Scheduled</td></tr></table></body></html>`
+  },
+  {
+    id: 'invoice', app: 'grid', category: 'Finance', title: 'Client Invoice Calculator',
+    fileName: 'Client_Invoice.csv',
+    content: `Item Description,Quantity,Unit Price,Line Total\nArchitecture & Discovery Consultation,12,150,=B2*C2\nDesktop Integration Engineering,28,165,=B3*C3\nQuality Assurance & Compatibility Audit,10,125,=B4*C4\nDocumentation & Staff Handover,6,110,=B5*C5\nSubtotal,,,=SUM(D2:D5)\nTax (8%),,,=D6*0.08\nTOTAL DUE,,,=D6+D7\n`
+  },
+  {
+    id: 'tracker', app: 'grid', category: 'Projects', title: 'Project Milestone Tracker',
+    fileName: 'Project_Tracker.csv',
+    content: `Task ID,Milestone,Owner,Start Date,Due Date,Completion %,Status\nT-101,Requirements Sign-Off,Product,2026-01-05,2026-01-12,100,Completed\nT-102,Core Architecture Build,Engineering,2026-01-13,2026-02-02,100,Completed\nT-103,Enterprise UI Polish,Design,2026-02-03,2026-02-18,85,In Progress\nT-104,Security & Compatibility QA,QA Lead,2026-02-19,2026-03-01,40,In Progress\nT-105,Production Release,DevOps,2026-03-02,2026-03-05,0,Scheduled\nAVERAGE PROGRESS,,,,,=AVERAGE(F2:F6),\n`
+  },
+  {
+    id: 'letter', app: 'word', category: 'Business', title: 'Formal Business Letter',
+    fileName: 'Business_Letter.html',
+    content: `<!doctype html><html><body><p><strong>OpenDesk Enterprise Solutions</strong><br>100 Commerce Plaza, Suite 400</p><p>${new Date().toISOString().slice(0,10)}</p><p>Dear Valued Partner,</p><p>Thank you for your continued collaboration over the past quarter. We are pleased to confirm that all scheduled deliverables have passed internal verification and are ready for review.</p><p>Please let us know if you would like to schedule a brief walkthrough with your team next week.</p><p>Sincerely,<br><strong>Management Team</strong></p></body></html>`
+  },
+  {
+    id: 'launch', app: 'deck', category: 'Marketing', title: 'Product Launch Presentation',
+    fileName: 'Product_Launch_Deck.md',
+    content: `# Product Launch Overview\n- Introducing our next-generation unified workspace\n- Built for speed, reliability, and total data privacy\n\n# The Problem We Solve\n- Fragmented tools slow down everyday teams\n- Heavy cloud subscriptions lock up local documents\n- Complex installers frustrate non-technical users\n\n# Our Solution\n- One unified desktop suite for Docs, Sheets, Slides, and PDF\n- Instant local performance with zero mandatory accounts\n- Automatic local backups and 1-click file recovery\n\n# Rollout Timeline\n- Week 1: Internal pilot & verification\n- Week 2: Organization-wide rollout\n- Week 4: Feedback & continuous optimization\n`
+  }
+];
+
+const LEGAL = {
+  terms: `OpenDesk Suite — End-User Terms & Conditions (Apache-2.0)
+
+1. Free & Open-Source License: OpenDesk is open-source software licensed under the Apache License 2.0, integrating MIT OR Apache-2.0 Rust document engines. Free for personal, academic, commercial, and enterprise use with zero subscription fees.
+2. Local-First Data Ownership: All documents, recent history, and local backup snapshots stay exclusively on your device. OpenDesk never silently uploads files and never requires an account to edit files.
+3. Zero Ads, Telemetry, or Mandatory Paid AI: No advertisements, no tracking SDKs, and no mandatory paid AI API keys.
+4. Cryptographic Verification: All downloaded offline office engines and suite self-updates are SHA-256 verified using native Windows BCrypt before installation.
+5. Warranty Disclaimer: Software is provided "AS IS" without warranty under the Apache-2.0 license.`,
+  privacy: `OpenDesk Privacy & Security Policy
+
+• 100% Local-First Execution: Pure 64-bit native C++ host + compiled Rust office engines running locally inside one unified window.
+• Atomic File Safety: Saves use write-to-temp + atomic rename (MoveFileExW) to prevent file corruption, with automatic local versioned backup snapshots.
+• Zero Telemetry & Zero Ads: No analytics, no tracking beacons, no forced sign-in.
+• Optional Cloud Backup: Disabled by default. Documents remain strictly on your local drives unless you explicitly sign in and enable encrypted cloud backup.
+• Accessibility & Localization: Built to WCAG 2.2 AA standards with English, Hindi, and Arabic (RTL) support.`,
+  licenses: `Open-Source Licenses & Attribution (Apache-2.0 / MIT)
+
+OpenDesk (Apache-2.0) integrates the following MIT OR Apache-2.0 open-source Rust engines:
+• OpenDesk Word (powered by open-source WordCraft v0.21.0 engine) — Copyright (c) 2026 ArtCraft Team & WordCraft contributors (MIT OR Apache-2.0)
+• OpenDesk Excel (powered by open-source GridCraft v0.20.0 engine) — Copyright (c) 2026 ArtCraft Team & GridCraft contributors (MIT OR Apache-2.0)
+• OpenDesk Presentation (powered by open-source DeckCraft v0.20.0 engine) — Copyright (c) 2026 ArtCraft Team & DeckCraft contributors (MIT OR Apache-2.0)
+• OpenDesk PDF (powered by open-source PdfCraft v0.23.2 engine) — Copyright (c) 2026 ArtCraft Team & PdfCraft contributors (MIT OR Apache-2.0)
+
+Trademark Notice: Proprietary WPS and ArtCraft brand logos/assets are excluded. OpenDesk uses original geometric icons.`
+};
+
+// === Application State ===
+const state = {
+  status: null,
+  recent: [],
+  backups: { backupDir: '', autoBackupOnSave: true, lastBackupAt: '', totalBytes: 0, snapshots: [] },
+  cloud: { signedIn: false, usedBytes: 0, quotaBytes: 524288000, items: [] },
+  associations: { groups: [] },
+  sec: 'home',          // home | recent | starred | templates | backups | defaults | updates | settings | help
+  homeListMode: 'recent', // recent | starred
+  backupTab: 'local',   // local | cloud
+  cloudAuthMode: 'signup', // signup | login
+  filterApp: 'all',     // all | word | grid | deck | pdf
+  tplFilter: 'all',     // all | word | grid | deck
+  search: '',
+  tabs: [],
+  activeTab: null,
+  poll: null,
+  setupVisible: false,
+  setupDownloading: false,
+  setupSelected: { word: true, grid: true, deck: true, pdf: true },
+  allowDirectClose: false
+};
+
+// === Helpers ===
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function fmtBytes(b) {
+  if (!b || b < 0) return '0 B';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  if (b < 1073741824) return (b / 1048576).toFixed(2) + ' MB';
+  return (b / 1073741824).toFixed(2) + ' GB';
+}
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return t('goodMorning');
+  if (h < 18) return t('goodAfternoon');
+  return t('goodEvening');
+}
+function toast(msg, actions = []) {
+  const host = document.getElementById('toast-host');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.style.flexWrap = 'wrap';
+  const span = document.createElement('span');
+  span.textContent = msg;
+  el.appendChild(span);
+  if (actions && actions.length) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:inline-flex;gap:6px;margin-left:4px;';
+    actions.forEach(a => {
+      const b = document.createElement('button');
+      b.textContent = a.label;
+      b.style.cssText = 'border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.14);color:inherit;border-radius:5px;padding:3px 8px;font-size:11.5px;font-weight:600;cursor:pointer;';
+      b.onclick = () => { a.onClick(); el.remove(); };
+      row.appendChild(b);
+    });
+    el.appendChild(row);
+  }
+  host.appendChild(el);
+  const ttl = actions && actions.length ? 8500 : 3400;
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 250ms'; setTimeout(() => el.remove(), 260); }, ttl);
+}
+
+async function api(url, body = null) {
+  const r = await fetch(url, body !== null ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  } : {});
+  return r.json();
+}
+
+function showModal(title, contentHtmlOrText, buttons = [{ label: 'Close', primary: true }], isHtml = false) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><div class="modal-h"><span>${esc(title)}</span><button class="tab-close" data-x>${I.x}</button></div><div class="modal-b"></div><div class="modal-f"></div></div>`;
+  const bodyEl = bg.querySelector('.modal-b');
+  if (isHtml) bodyEl.innerHTML = contentHtmlOrText;
+  else { bodyEl.style.whiteSpace = 'pre-wrap'; bodyEl.textContent = contentHtmlOrText; }
+  const foot = bg.querySelector('.modal-f');
+  const close = () => bg.remove();
+  bg.querySelector('[data-x]').onclick = close;
+  bg.onclick = (e) => { if (e.target === bg) close(); };
+  buttons.forEach(b => {
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + (b.primary ? 'btn-p' : '');
+    btn.textContent = b.label;
+    btn.onclick = async () => { if (b.onClick) await b.onClick(bg); close(); };
+    foot.appendChild(btn);
+  });
+  document.body.appendChild(bg);
+}
+
+function setTheme(tMode) {
+  document.documentElement.setAttribute('data-theme', tMode);
+  document.getElementById('btn-theme').innerHTML = tMode === 'dark' ? I.sun : I.moon;
+}
+
+function applyAccessibilityAndLocale() {
+  const s = state.status;
+  if (!s) return;
+  const lang = s.lang || 'en';
+  document.documentElement.lang = lang;
+  document.documentElement.dir = (I18N[lang] || I18N.en).dir;
+  document.documentElement.setAttribute('data-contrast', s.highContrast ? 'high' : 'normal');
+  const zoom = Number(s.uiZoom || 100);
+  document.documentElement.style.fontSize = (13 * zoom / 100).toFixed(2) + 'px';
+  const zr = document.getElementById('btn-zoom-reset');
+  if (zr) zr.textContent = zoom + '%';
+  const sl = document.getElementById('sel-lang-top');
+  if (sl) sl.value = lang;
+}
+
+// === Data Sync ===
+async function loadAllData() {
+  const [st, rec, bk, assoc] = await Promise.all([
+    api('/api/status'),
+    api('/api/recent'),
+    api('/api/backups'),
+    api('/api/associations').catch(() => ({ groups: [] }))
+  ]);
+  state.status = st;
+  state.recent = rec.items || [];
+  state.backups = bk;
+  state.associations = assoc || { groups: [] };
+  if (st.cloudSignedIn) {
+    try { state.cloud = await api('/api/cloud/list'); } catch {}
+  } else {
+    state.cloud = { signedIn: false, usedBytes: 0, quotaBytes: 524288000, items: [] };
+  }
+  applyAccessibilityAndLocale();
+  updateSidebarAndChrome();
+  if (st.pendingOpens && st.pendingOpens.length) {
+    for (const p of st.pendingOpens) openLocalFilePath(p);
+  }
+}
+
+function detectAppFromPath(p) {
+  const m = String(p || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+  const ext = m ? m[1] : '';
+  if (['xlsx','xls','csv','tsv','ods','gridcraft'].includes(ext)) return 'grid';
+  if (['pptx','ppt','potx','ppsx','odp','deckcraft'].includes(ext)) return 'deck';
+  if (ext === 'pdf') return 'pdf';
+  return 'word';
+}
+
+function baseName(p) {
+  return String(p || '').split(/[\\/]/).pop() || 'Untitled';
+}
+
+async function pushPayloadToTab(tab) {
+  if (!tab.iframe || !tab.iframe.contentWindow) return;
+  const prefix = APP_META[tab.key].prefix;
+  if (tab.filePath && tab.needsLoadFile) {
+    tab.needsLoadFile = false;
+    try {
+      const res = await fetch('/api/file/read', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: tab.filePath })
+      });
+      if (!res.ok) throw new Error('File could not be read from disk');
+      const bytes = await res.arrayBuffer();
+      tab.iframe.contentWindow.postMessage({ type: `${prefix}:open`, name: baseName(tab.filePath), bytes }, location.origin, [bytes]);
+      tab.title = baseName(tab.filePath);
+      tab.dirty = false;
+      updateTabCtxBar(tab);
+      renderTabs();
+    } catch (err) {
+      toast('Could not open file: ' + err.message);
+    }
+  } else if (tab.templateData) {
+    const tpl = tab.templateData;
+    tab.templateData = null;
+    const bytes = new TextEncoder().encode(tpl.content).buffer;
+    tab.iframe.contentWindow.postMessage({ type: `${prefix}:open`, name: tpl.fileName, bytes }, location.origin, [bytes]);
+    tab.title = tpl.title;
+    renderTabs();
+    updateTabCtxBar(tab);
+  }
+}
+
+function hideEngineLoader(tab) {
+  if (tab.slowTimer) { clearTimeout(tab.slowTimer); tab.slowTimer = null; }
+  const ov = tab.pane.querySelector('.engine-loader');
+  if (ov) {
+    ov.classList.add('done');
+    setTimeout(() => ov.remove(), 300);
+  }
+}
+
+// === Two-Way craft-web-host (?host=parent) Bridge ===
+window.addEventListener('message', async (e) => {
+  if (e.origin !== location.origin || !e.data || typeof e.data.type !== 'string') return;
+  const tab = state.tabs.find(t => t.iframe && t.iframe.contentWindow === e.source);
+  if (!tab) return;
+  const prefix = APP_META[tab.key].prefix;
+
+  if (e.data.type === `${prefix}:ready`) {
+    tab.ready = true;
+    tab.failedError = null;
+    hideEngineLoader(tab);
+    updateTabCtxBar(tab);
+    await pushPayloadToTab(tab);
+  } else if (e.data.type === `${prefix}:dirty`) {
+    tab.dirty = !!e.data.dirty;
+    renderTabs();
+    updateTabCtxBar(tab);
+  } else if (e.data.type === `${prefix}:failed`) {
+    if (!tab.usedWebgl && tab.key !== 'pdf') {
+      toast(`${APP_META[tab.key].name}: WebGPU unavailable — switching to WebGL2 Compatibility Mode…`);
+      tab.loadedIframe = false;
+      tab.ready = false;
+      mountRealRustIframe(tab, true);
+      return;
+    }
+    hideEngineLoader(tab);
+    toast(`${APP_META[tab.key].name} graphics error: ${e.data.error || 'WebGPU/WebGL error'}`);
+    tab.failedError = e.data.error || 'Graphics backend error';
+    updateTabCtxBar(tab);
+  } else if (e.data.type === `${prefix}:save`) {
+    const suggestedName = e.data.name || tab.title;
+    const isExport = !!e.data.export;
+    const isSaveAs = !!e.data.saveAs || isExport;
+    const bytes = e.data.bytes;
+    let destPath = null;
+    let becomesDocFile = false;
+
+    const sameAsCurrent = !isExport && tab.filePath && baseName(tab.filePath).toLowerCase() === suggestedName.toLowerCase();
+    if (!isSaveAs && sameAsCurrent) {
+      destPath = tab.filePath;
+      becomesDocFile = true;
+    } else {
+      const dlg = await api('/api/dialog/save', { suggestedName, appKey: detectAppFromPath(suggestedName) || tab.key });
+      if (dlg.cancelled || !dlg.path) return;
+      destPath = dlg.path;
+      becomesDocFile = !isExport && (isSaveAs || !tab.filePath);
+    }
+
+    try {
+      const res = await fetch(`/api/file/write?path=${encodeURIComponent(destPath)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes
+      });
+      const out = await res.json();
+      if (!res.ok || !out.saved) throw new Error(out.error || 'Write failed');
+      if (becomesDocFile) {
+        tab.filePath = out.path;
+        tab.title = out.name;
+        tab.dirty = false;
+      }
+      renderTabs();
+      updateTabCtxBar(tab);
+      const savedPath = out.path;
+      const savedApp = detectAppFromPath(savedPath);
+      toast(`${isExport ? 'Exported' : 'Saved'} ${out.name}${out.backedUp ? ' (Backed up)' : ''}`, [
+        { label: 'Open File', onClick: () => openLocalFilePath(savedPath, savedApp) },
+        { label: 'Default App', onClick: () => api('/api/file/open-default', { path: savedPath }) },
+        { label: 'Folder', onClick: () => api('/api/file/reveal', { path: savedPath }) }
+      ]);
+      await loadAllData();
+    } catch (err) {
+      toast('Save failed: ' + err.message);
+    }
+  }
+});
+
+// === Tab Management ===
+function renderTabs() {
+  document.getElementById('btn-home').classList.toggle('active', state.activeTab === null);
+  const el = document.getElementById('tabs');
+  el.innerHTML = state.tabs.map(t => `
+    <div class="doc-tab ${t.id === state.activeTab ? 'active' : ''}" data-app="${t.key}" data-tid="${t.id}" title="${esc(t.filePath || t.title)}">
+      ${appBadge(t.key, 'app-badge-xs')}
+      <span class="doc-tab-title">${esc(t.title)}</span>
+      ${t.dirty ? `<span class="dirty-dot" title="Unsaved changes"></span>` : ''}
+      <button class="tab-close" data-close="${t.id}" title="Close Tab">${I.x}</button>
+    </div>
+  `).join('');
+}
+
+function activateTab(tid) {
+  state.activeTab = tid;
+  document.getElementById('home-view').style.display = tid === null ? 'flex' : 'none';
+  for (const t of state.tabs) t.pane.classList.toggle('active', t.id === tid);
+  renderTabs();
+  if (tid === null) renderHome();
+}
+
+function closeTab(id) {
+  const idx = state.tabs.findIndex(t => t.id === id);
+  if (idx < 0) return;
+  const tab = state.tabs[idx];
+  const doClose = () => {
+    if (tab.slowTimer) { clearTimeout(tab.slowTimer); tab.slowTimer = null; }
+    tab.pane.remove();
+    state.tabs.splice(idx, 1);
+    activateTab(state.tabs[Math.max(0, idx - 1)]?.id ?? null);
+    updateSidebarAndChrome();
+  };
+  if (tab.dirty) {
+    showModal('Unsaved Changes', `"${tab.title}" has unsaved changes. Press Ctrl+S inside the editor first if you want to save them, or close anyway.`, [
+      { label: 'Cancel' },
+      { label: 'Close Without Saving', primary: true, onClick: doClose }
+    ]);
+  } else {
+    doClose();
+  }
+}
+
+function updateTabCtxBar(tab) {
+  const bar = tab.pane.querySelector('.doc-ctx-bar');
+  if (!bar) return;
+  const recItem = tab.filePath ? state.recent.find(r => r.path.toLowerCase() === tab.filePath.toLowerCase()) : null;
+  const pinned = recItem?.pinned;
+  bar.innerHTML = `
+    <div class="doc-ctx-left">
+      ${appBadge(tab.key, 'app-badge-xs')}
+      <strong>${esc(tab.title)}</strong>
+      <span class="ctx-pill ${tab.dirty ? 'unsaved' : ''}">${tab.dirty ? 'Unsaved changes' : (tab.filePath ? 'Saved locally' : 'New draft')}</span>
+      ${tab.filePath ? `<span class="doc-ctx-path" title="${esc(tab.filePath)}">${esc(tab.filePath)}</span>` : `<span class="doc-ctx-path">Use File → Save or Ctrl+S to save directly to your PC</span>`}
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+      ${tab.failedError ? `<button class="btn btn-sm btn-p" data-webgl-retry>Retry in WebGL2 Mode</button>` : ''}
+      ${tab.filePath ? `
+        <button class="btn btn-sm btn-ghost" data-pin-tab title="${pinned ? 'Unpin' : 'Star / Pin file'}">${pinned ? I.starFill : I.star} ${pinned ? 'Starred' : 'Star'}</button>
+        <button class="btn btn-sm btn-ghost" data-bk-tab title="Create Backup Snapshot Now">${I.shield} Back Up</button>
+        <button class="btn btn-sm btn-ghost" data-rev-tab title="Show in File Explorer">${I.ext} Folder</button>
+      ` : ''}
+    </div>
+  `;
+  bar.querySelector('[data-webgl-retry]')?.addEventListener('click', () => {
+    tab.failedError = null;
+    tab.loadedIframe = false;
+    mountRealRustIframe(tab, true);
+  });
+  bar.querySelector('[data-pin-tab]')?.addEventListener('click', async () => {
+    await togglePin(tab.filePath);
+    updateTabCtxBar(tab);
+  });
+  bar.querySelector('[data-bk-tab]')?.addEventListener('click', () => runBackupSingle(tab.filePath));
+  bar.querySelector('[data-rev-tab]')?.addEventListener('click', () => api('/api/file/reveal', { path: tab.filePath }));
+}
+
+function mountRealRustIframe(tab, forceWebgl = false) {
+  if (tab.loadedIframe) return;
+  tab.loadedIframe = true;
+  // Default to universal GPU WebGL2 (ANGLE D3D11) so Windows laptops never stall in WebGPU adapter init
+  const gpuPref = state.status?.gpuMode || 'webgl';
+  const useWebgl = forceWebgl || gpuPref !== 'webgpu';
+  tab.usedWebgl = useWebgl;
+  const author = state.status?.authorName ? `&author=${encodeURIComponent(state.status.authorName)}` : '';
+  const extra = (useWebgl && tab.key !== 'pdf' ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '3.4.0')}`;
+  tab.pane.innerHTML = `
+    <div class="doc-ctx-bar"></div>
+    <div class="doc-frame-wrap">
+      <div class="engine-loader">
+        <div class="engine-loader-badge">
+          <div class="engine-loader-ring" style="border-top-color:${APP_META[tab.key].color};"></div>
+          <div style="animation:odFloat 2.2s ease-in-out infinite;">${appBadge(tab.key)}</div>
+        </div>
+        <div style="text-align:center;">
+          <strong style="font-size:15px;">Starting OpenDesk ${APP_META[tab.key].name}…</strong>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">Loading offline Rust engine locally (${useWebgl ? 'GPU WebGL2' : 'Experimental WebGPU'})</div>
+        </div>
+        <div class="engine-loader-bar"></div>
+        <div class="engine-slow-hint" style="display:none;margin-top:6px;text-align:center;">
+          <button class="btn btn-sm" data-dismiss-loader>Show Workspace</button>
+          <button class="btn btn-sm" data-reload-eng style="margin-left:6px;">Reload Engine</button>
+        </div>
+      </div>
+      <iframe src="${src}" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen title="${esc(tab.title)}"></iframe>
+    </div>
+  `;
+  tab.iframe = tab.pane.querySelector('iframe');
+  tab.pane.querySelector('[data-dismiss-loader]')?.addEventListener('click', () => hideEngineLoader(tab));
+  tab.pane.querySelector('[data-reload-eng]')?.addEventListener('click', () => {
+    tab.loadedIframe = false; tab.ready = false; mountRealRustIframe(tab, true);
+  });
+  if (tab.slowTimer) clearTimeout(tab.slowTimer);
+  tab.slowTimer = setTimeout(() => {
+    if (tab.ready) return;
+    if (!useWebgl && tab.key !== 'pdf') {
+      // WebGPU stalled — automatically switch to fast WebGL2!
+      tab.loadedIframe = false; tab.ready = false;
+      mountRealRustIframe(tab, true);
+      return;
+    }
+    const h = tab.pane.querySelector('.engine-slow-hint');
+    if (h) h.style.display = 'block';
+    // Safety release: never trap user behind opaque loader if canvas is already painting
+    setTimeout(() => { if (!tab.ready) hideEngineLoader(tab); }, 6000);
+  }, 6000);
+  updateTabCtxBar(tab);
+}
+
+function renderTabDownloader(tab, mod) {
+  const err = mod.phase === 'error';
+  tab.pane.innerHTML = `
+    <div class="dl-center">
+      <div class="dl-box" style="animation:odModalIn 240ms cubic-bezier(.16,1,.3,1);">
+        <div style="display:flex;align-items:center;gap:12px;">
+          ${appBadge(mod.key)}
+          <div>
+            <strong style="font-size:15.5px;">Installing OpenDesk ${mod.name} v${mod.version}</strong>
+            <div style="font-size:12px;color:var(--muted);">One-time SHA-256 verified Rust engine download (~${mod.sizeMB} MB) — 100% offline afterward</div>
+          </div>
+        </div>
+        <div class="bar-bg"><div class="bar-fg ${!err ? 'shimmer' : ''}" style="width:${mod.percent}%;background-color:${err ? 'var(--err)' : APP_META[mod.key].color};"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:${err ? 'var(--err)' : 'var(--text2)'};">
+          <span>${esc(mod.message || 'Connecting...')}</span>
+          <strong>${mod.percent}%</strong>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          ${err
+            ? `<button class="btn btn-p" onclick="startInstall('${mod.key}')">Retry Download</button>`
+            : `<button class="btn" onclick="api('/api/cancel',{key:'${mod.key}'})">Cancel</button>`}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function openAppTab(key, opts = {}) {
+  const mod = state.status.modules.find(m => m.key === key);
+  if (!mod) return;
+
+  // 1. If the exact same local file is already open, focus that tab immediately
+  if (opts.filePath) {
+    const sameFile = state.tabs.find(t => t.filePath && t.filePath.toLowerCase() === opts.filePath.toLowerCase());
+    if (sameFile) { activateTab(sameFile.id); return; }
+  }
+
+  // 2. Smart Single-Instance Reuse: never spawn duplicate 120 MB app tabs unless explicitly requested (forceNew)
+  if (!opts.forceNew) {
+    if (!opts.filePath && !opts.templateData) {
+      const running = state.tabs.find(t => t.key === key);
+      if (running) {
+        try { localStorage.setItem('opendesk_last_app', key); } catch {}
+        activateTab(running.id);
+        return;
+      }
+    } else {
+      // Opening a file or template: reuse an existing clean tab (or any running PDF tab, which has its own inner tabs)
+      const reusable = state.tabs.find(t => t.key === key && (key === 'pdf' || (!t.dirty && !t.filePath)));
+      if (reusable) {
+        if (opts.filePath) {
+          reusable.filePath = opts.filePath;
+          reusable.needsLoadFile = true;
+          reusable.title = baseName(opts.filePath);
+        } else if (opts.templateData) {
+          reusable.templateData = opts.templateData;
+          reusable.title = opts.templateData.title;
+        }
+        activateTab(reusable.id);
+        if (reusable.ready) pushPayloadToTab(reusable);
+        renderTabs();
+        updateTabCtxBar(reusable);
+        return;
+      }
+    }
+  }
+
+  const id = 'tab_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  const pane = document.createElement('div');
+  pane.className = 'tab-pane';
+  document.getElementById('main').appendChild(pane);
+
+  const title = opts.filePath ? baseName(opts.filePath)
+    : (opts.templateData ? opts.templateData.title : `OpenDesk ${APP_META[key].name}`);
+
+  const tab = {
+    id, key, title, pane,
+    filePath: opts.filePath || null,
+    needsLoadFile: !!opts.filePath,
+    templateData: opts.templateData || null,
+    loadedIframe: false, iframe: null, ready: false, dirty: false, failedError: null, usedWebgl: false, slowTimer: null
+  };
+  state.tabs.push(tab);
+  try { localStorage.setItem('opendesk_last_app', key); } catch {}
+
+  if (mod.installed) {
+    mountRealRustIframe(tab);
+  } else {
+    renderTabDownloader(tab, mod);
+    startInstall(key);
+  }
+  activateTab(id);
+  updateSidebarAndChrome();
+}
+
+async function openLocalFileDialog() {
+  const r = await api('/api/dialog/open', {});
+  if (r.cancelled || !r.path) return;
+  await loadAllData();
+  openAppTab(r.appKey || detectAppFromPath(r.path), { filePath: r.path });
+}
+
+function openLocalFilePath(filePath, appKey = null) {
+  openAppTab(appKey || detectAppFromPath(filePath), { filePath });
+}
+
+function openTemplate(tplId) {
+  const tpl = TEMPLATES.find(t => t.id === tplId);
+  if (!tpl) return;
+  openAppTab(tpl.app, { templateData: tpl });
+}
+
+function showCreateNewModal() {
+  const html = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+      ${['word','grid','deck','pdf'].map(k => `
+        <button class="quick-tile" data-mk="${k}" style="width:100%;">
+          ${appBadge(k)}
+          <div><div class="quick-tile-title">Blank ${APP_META[k].label}</div><div class="quick-tile-sub">${APP_META[k].name}</div></div>
+        </button>
+      `).join('')}
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
+      <span style="font-size:12px;color:var(--muted);">Or open an existing document or choose from templates</span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-sm" data-go-tpl>${I.grid} Browse Templates</button>
+        <button class="btn btn-sm btn-p" data-go-open>${I.folder} Open Local File</button>
+      </div>
+    </div>
+  `;
+  showModal('Create New', html, [{ label: 'Cancel' }], true);
+  const m = document.querySelector('.modal-bg:last-of-type');
+  m.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { m.remove(); openAppTab(b.dataset.mk, { forceNew: true }); });
+  m.querySelector('[data-go-tpl]').onclick = () => { m.remove(); state.sec = 'templates'; activateTab(null); };
+  m.querySelector('[data-go-open]').onclick = () => { m.remove(); openLocalFileDialog(); };
+}
+
+// === Module Downloads ===
+async function startInstall(key) {
+  state.status = await api('/api/install', { key });
+  refreshAllViews();
+  ensurePolling();
+}
+
+function ensurePolling() {
+  if (state.poll) return;
+  state.poll = setInterval(async () => {
+    try {
+      state.status = await api('/api/status');
+      refreshAllViews();
+      const anyActive = state.status.modules.some(m => ['downloading', 'verifying', 'extracting'].includes(m.phase));
+      if (!anyActive) { clearInterval(state.poll); state.poll = null; }
+    } catch {}
+  }, 500);
+}
+
+function refreshAllViews() {
+  updateSidebarAndChrome();
+  for (const tab of state.tabs) {
+    const mod = state.status.modules.find(m => m.key === tab.key);
+    if (!mod) continue;
+    if (mod.installed && !tab.loadedIframe) mountRealRustIframe(tab);
+    else if (!tab.loadedIframe) renderTabDownloader(tab, mod);
+  }
+  if (state.setupVisible) renderSetupOverlay();
+  if (state.activeTab === null) renderHome();
+}
+
+// === WPS-Style First-Launch Loading & Auto-Component Downloader Screen ===
+async function openSetupWizard(autoStart = false) {
+  state.setupVisible = true;
+  state.setupDownloading = false;
+  for (const m of state.status.modules) state.setupSelected[m.key] = true;
+  renderSetupOverlay();
+  if (autoStart) {
+    const pending = state.status.modules.filter(m => !m.installed || m.outdated);
+    if (pending.length > 0 && !state.status.offlineMode) {
+      state.setupDownloading = true;
+      for (const m of pending) {
+        state.status = await api('/api/install', { key: m.key });
+      }
+      ensurePolling();
+      renderSetupOverlay();
+    }
+  }
+}
+
+function closeSetupWizard(markDone = true) {
+  state.setupVisible = false;
+  state.setupDownloading = false;
+  document.getElementById('setup-overlay').style.display = 'none';
+  if (markDone && !state.status.firstSetupDone) {
+    api('/api/settings', { firstSetupDone: '1' }).then(st => { state.status = st; renderHome(); }).catch(() => {});
+  } else {
+    renderHome();
+  }
+}
+
+function renderSetupOverlay() {
+  const ov = document.getElementById('setup-overlay');
+  if (!state.setupVisible || !state.status) { ov.style.display = 'none'; return; }
+  ov.style.display = 'flex';
+  const mods = state.status.modules;
+  const chosen = mods.filter(m => state.setupSelected[m.key]);
+  const toInstall = chosen.filter(m => !m.installed || m.outdated);
+  const totalMB = toInstall.reduce((a, m) => a + m.sizeMB, 0);
+
+  const anyActive = mods.some(m => ['downloading', 'verifying', 'extracting'].includes(m.phase));
+  const anyError  = mods.some(m => state.setupSelected[m.key] && m.phase === 'error');
+  const allChosenInstalled = chosen.length > 0 && chosen.every(m => m.installed && !m.outdated);
+
+  if (state.setupDownloading && !anyActive && !anyError && allChosenInstalled) {
+    toast('All selected OpenDesk engines installed and ready offline!');
+    closeSetupWizard(true);
+    return;
+  }
+
+  let overallPct = 0;
+  let totalSpeed = 0;
+  if (chosen.length) {
+    overallPct = Math.round(chosen.reduce((a, m) => a + ((m.installed && !m.outdated) ? 100 : (m.percent || 0)), 0) / chosen.length);
+    totalSpeed = chosen.reduce((a, m) => a + (m.phase === 'downloading' ? (m.speedMBs || 0) : 0), 0);
+  }
+  const circ = 2 * Math.PI * 33;
+  const dashOffset = circ * (1 - overallPct / 100);
+
+  ov.innerHTML = `
+    <div class="setup-card">
+      <div style="display:flex;align-items:center;gap:16px;">
+        <div class="setup-orbit ${state.setupDownloading && anyActive ? 'busy' : ''}">
+          <svg class="ring-svg" width="76" height="76" viewBox="0 0 76 76">
+            <circle class="ring-track" cx="38" cy="38" r="33"/>
+            <circle class="ring-fill" cx="38" cy="38" r="33" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"/>
+          </svg>
+          <img src="/opendesk-logo.png" alt="OpenDesk" width="50" height="50" style="position:relative;z-index:2;display:block;filter:drop-shadow(0 4px 10px rgba(27,101,216,.24));">
+        </div>
+        <div style="flex:1;">
+          <h1 style="margin:0;font-size:19.5px;letter-spacing:-.01em;">${state.setupDownloading ? 'Setting Up OpenDesk Engines…' : 'Set Up Your OpenDesk Suite'}</h1>
+          <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
+            ${state.setupDownloading
+              ? 'Downloading SHA-256 verified offline Rust packages directly to your PC. Once complete, everything runs 100% offline.'
+              : 'Choose which offline office engines to install or upgrade now. Zero sign-up required — all documents stay locally on your PC.'}
+          </div>
+        </div>
+      </div>
+
+      ${state.setupDownloading ? `
+        <div style="background:var(--subtle);padding:14px 16px;border-radius:10px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Overall Setup Progress</strong>
+            <span style="font-size:12.5px;color:var(--text2);">${totalSpeed > 0 ? totalSpeed.toFixed(1) + ' MB/s · ' : ''}<strong>${overallPct}%</strong></span>
+          </div>
+          <div class="bar-bg" style="height:10px;"><div class="bar-fg ${!anyError ? 'shimmer' : ''}" style="width:${overallPct}%;background-color:${anyError ? 'var(--err)' : 'var(--brand)'};"></div></div>
+        </div>
+      ` : ''}
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${mods.map(m => {
+          const checked = !!state.setupSelected[m.key];
+          const busy = ['downloading', 'verifying', 'extracting'].includes(m.phase);
+          const readyFresh = m.installed && !m.outdated;
+          return `<div class="setup-comp-row ${checked ? 'checked' : ''} ${busy ? 'active-dl' : ''}">
+            ${!state.setupDownloading ? `<input type="checkbox" data-setup-chk="${m.key}" ${checked ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--brand);cursor:pointer;">` : ''}
+            ${appBadge(m.key, 'app-badge-sm')}
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong>OpenDesk ${m.name} <span style="font-weight:400;font-size:12px;color:var(--muted);">v${m.version} (${m.sizeMB} MB)</span></strong>
+                <span style="font-size:11.5px;font-weight:600;color:${readyFresh ? 'var(--ok)' : (m.phase === 'error' ? 'var(--err)' : 'var(--brand)')};">
+                  ${readyFresh ? `<span class="setup-check-pop">Ready Offline ✓</span>` : (busy ? `${m.percent}% · ${m.phase}` : (m.phase === 'error' ? 'Error' : (m.outdated ? 'Upgrade Ready (v3.2 Fix)' : (checked ? 'Selected' : 'Skipped'))))}
+                </span>
+              </div>
+              <div style="font-size:11.5px;color:var(--text2);margin-top:2px;">${esc(busy || m.phase === 'error' ? m.message : m.desc)}</div>
+              ${busy || m.phase === 'error' ? `<div class="bar-bg" style="margin-top:6px;height:6px;"><div class="bar-fg ${m.phase !== 'error' ? 'shimmer' : ''}" style="width:${m.percent}%;background-color:${m.phase === 'error' ? 'var(--err)' : APP_META[m.key].color};"></div></div>` : ''}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid var(--border);gap:10px;flex-wrap:wrap;">
+        <span style="font-size:12px;color:var(--muted);">BCrypt SHA-256 verified · Works 100% offline after setup</span>
+        <div style="display:flex;gap:8px;">
+          ${state.setupDownloading ? `
+            ${anyError ? `<button class="btn btn-p" id="btn-setup-retry">Retry Failed</button>` : ''}
+            <button class="btn" id="btn-setup-cancel">Cancel &amp; Continue to Home</button>
+          ` : `
+            <button class="btn" id="btn-setup-skip">Skip for Now</button>
+            <button class="btn btn-p" id="btn-setup-start" ${toInstall.length === 0 ? 'disabled' : ''}>${I.download} Download &amp; Install (${totalMB} MB)</button>
+          `}
+        </div>
+      </div>
+    </div>
+  `;
+
+  ov.querySelectorAll('[data-setup-chk]').forEach(cb => {
+    cb.onchange = () => { state.setupSelected[cb.dataset.setupChk] = cb.checked; renderSetupOverlay(); };
+  });
+  ov.querySelector('#btn-setup-skip')?.addEventListener('click', () => closeSetupWizard(true));
+  ov.querySelector('#btn-setup-cancel')?.addEventListener('click', async () => {
+    await api('/api/cancel', { key: 'all' });
+    closeSetupWizard(true);
+  });
+  const startSelected = async () => {
+    state.setupDownloading = true;
+    for (const m of state.status.modules) {
+      if (state.setupSelected[m.key] && (!m.installed || m.outdated)) {
+        state.status = await api('/api/install', { key: m.key });
+      }
+    }
+    ensurePolling();
+    renderSetupOverlay();
+  };
+  ov.querySelector('#btn-setup-start')?.addEventListener('click', startSelected);
+  ov.querySelector('#btn-setup-retry')?.addEventListener('click', startSelected);
+}
+
+// === Recent, Starred, Backup Actions ===
+async function togglePin(filePath) {
+  const r = await api('/api/recent/pin', { path: filePath });
+  state.recent = r.items || [];
+  updateSidebarAndChrome();
+  if (state.activeTab === null) renderHome();
+}
+async function removeRecent(filePath) {
+  const r = await api('/api/recent/remove', { path: filePath });
+  state.recent = r.items || [];
+  updateSidebarAndChrome();
+  if (state.activeTab === null) renderHome();
+}
+async function clearUnpinnedRecent() {
+  const r = await api('/api/recent/clear', {});
+  state.recent = r.items || [];
+  toast('Cleared unpinned recent items');
+  updateSidebarAndChrome();
+  renderHome();
+}
+async function runBackupAll() {
+  const r = await api('/api/backups/run', {});
+  state.backups = r.state || state.backups;
+  toast(r.backedUp > 0 ? `Backed up ${r.backedUp} document(s) locally` : 'No recent local documents found to back up yet');
+  await loadAllData();
+  if (state.activeTab === null) renderHome();
+}
+async function runBackupSingle(filePath) {
+  const r = await api('/api/backups/run', { path: filePath });
+  state.backups = r.state || state.backups;
+  toast(r.backedUp > 0 ? `Snapshot created for ${baseName(filePath)}` : 'Could not create backup snapshot');
+  await loadAllData();
+  if (state.activeTab === null) renderHome();
+}
+async function restoreSnapshot(id, chooseDestination = false) {
+  const r = await api('/api/backups/restore', { id, chooseDestination });
+  if (r.cancelled) return;
+  if (r.restored) {
+    toast(`Restored ${r.name}`);
+    await loadAllData();
+    renderHome();
+  } else {
+    toast(r.error || 'Restore failed');
+  }
+}
+async function deleteSnapshot(id) {
+  state.backups = await api('/api/backups/delete', { id });
+  toast('Backup snapshot deleted');
+  await loadAllData();
+  renderHome();
+}
+
+// === Sidebar & Chrome Rendering ===
+function updateSidebarAndChrome() {
+  const s = state.status;
+  if (!s) return;
+  const starredCount = state.recent.filter(r => r.pinned).length;
+  const missingMods = s.modules.filter(m => !m.installed).length;
+  const snapCount = state.backups.snapshots?.length || 0;
+
+  document.getElementById('btn-new-tab').innerHTML = I.plus;
+  document.getElementById('ico-search-top').innerHTML = I.search;
+  document.getElementById('global-search-input').placeholder = t('searchPlaceholder');
+  document.getElementById('lbl-brand-home').textContent = t('brand');
+  document.getElementById('defaults-pill-txt').textContent = t('defaultApps');
+  document.getElementById('btn-create-new').innerHTML = `${I.plus}<span>${t('newBtn')}</span>`;
+  document.getElementById('btn-open-file').innerHTML = `${I.folder}<span>${t('openBtn')}</span>`;
+  document.getElementById('backup-pill-txt').textContent = snapCount > 0 ? `${snapCount} ${t('backups').split(' ')[0]}` : t('protected');
+
+  document.getElementById('nav-home').innerHTML = `${I.home}<span>${t('home')}</span>`;
+  document.getElementById('nav-recent').innerHTML = `${I.clock}<span>${t('recent')}</span>${state.recent.length ? `<span class="nav-badge">${state.recent.length}</span>` : ''}`;
+  document.getElementById('nav-starred').innerHTML = `${I.star}<span>${t('starred')}</span>${starredCount ? `<span class="nav-badge">${starredCount}</span>` : ''}`;
+  document.getElementById('nav-templates').innerHTML = `${I.grid}<span>${t('templates')}</span>`;
+  document.getElementById('nav-sec-apps').textContent = t('officeApps');
+  document.getElementById('nav-sec-sys').textContent = t('protectionSys');
+
+  const appLabels = { word: t('word'), grid: t('excel'), deck: t('presentation'), pdf: t('pdf') };
+  for (const k of ['word','grid','deck','pdf']) {
+    const mod = s.modules.find(m => m.key === k);
+    const isRunning = state.tabs.some(tb => tb.key === k);
+    document.getElementById(`nav-app-${k}`).innerHTML =
+      `${appBadge(k, 'app-badge-xs')}<span>${appLabels[k]}</span>${isRunning ? `<span class="nav-running-pill">Open</span>` : `<span class="status-dot ${mod?.installed ? 'ready' : 'pending'}" title="${mod?.installed ? 'Ready Offline' : 'Click to Download'}"></span>`}`;
+  }
+
+  const defCount = (state.associations.groups || []).filter(g => g.registered).length;
+  document.getElementById('nav-backups').innerHTML = `${I.shield}<span>${t('backups')}</span>${snapCount ? `<span class="nav-badge">${snapCount}</span>` : ''}`;
+  document.getElementById('nav-defaults').innerHTML = `${I.check}<span>${t('defaultApps')}</span>${defCount ? `<span class="nav-badge">${defCount}/4</span>` : ''}`;
+  document.getElementById('nav-enterprise').innerHTML = `${I.grid}<span>${t('enterprise')}</span>`;
+  document.getElementById('nav-updates').innerHTML = `${I.download}<span>${t('updates')}</span>${missingMods ? `<span class="nav-badge">${missingMods}</span>` : ''}`;
+  document.getElementById('nav-settings').innerHTML = `${I.settings}<span>${t('settings')}</span>`;
+  document.getElementById('nav-help').innerHTML = `${I.help}<span>${t('help')}</span>`;
+
+  // Mobile Bottom Toolbar icons & active state
+  document.getElementById('mob-home').innerHTML = `${I.home}<span>${t('home')}</span>`;
+  document.getElementById('mob-new').innerHTML = `${I.plus}<span>${t('newBtn')}</span>`;
+  document.getElementById('mob-open').innerHTML = `${I.folder}<span>${t('openBtn')}</span>`;
+  document.getElementById('mob-backups').innerHTML = `${I.shield}<span>${t('backups').split(' ')[0]}</span>`;
+  document.getElementById('mob-settings').innerHTML = `${I.settings}<span>${t('settings')}</span>`;
+  document.getElementById('mob-home').classList.toggle('active', state.activeTab === null && state.sec === 'home');
+  document.getElementById('mob-backups').classList.toggle('active', state.activeTab === null && state.sec === 'backups');
+  document.getElementById('mob-settings').classList.toggle('active', state.activeTab === null && state.sec === 'settings');
+
+  document.querySelectorAll('.nav-item[data-sec]').forEach(n => n.classList.toggle('active', n.dataset.sec === state.sec));
+  document.getElementById('status-left').textContent = `OpenDesk v${s.version} · Native 64-bit C++ Host + Rust Engines · ${4 - missingMods}/4 Ready`;
+}
+
+// === Document Table Renderer (Shared by Home, Recent, Starred) ===
+function renderDocumentTable(mode) {
+  const q = state.search.trim().toLowerCase();
+  const rows = state.recent.filter(r => {
+    if (mode === 'starred' && !r.pinned) return false;
+    if (state.filterApp !== 'all' && r.appKey !== state.filterApp) return false;
+    if (q && !r.name.toLowerCase().includes(q) && !r.dir.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  if (!rows.length) {
+    const isStar = mode === 'starred';
+    return `<div class="empty-state">
+      <div class="empty-ico">${isStar ? I.star : I.folder}</div>
+      <strong>${isStar ? 'No starred documents yet' : (q ? 'No matching documents' : 'No recent documents yet')}</strong>
+      <div style="font-size:12.5px;color:var(--muted);max-width:420px;">
+        ${isStar
+          ? 'Click the star icon on any recent document to pin it here for instant one-click access.'
+          : 'Open an existing DOCX, XLSX, PPTX, or PDF file from your computer, or create a new document from a template.'}
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="btn btn-p btn-sm" onclick="openLocalFileDialog()">${I.folder} Open Local File</button>
+        <button class="btn btn-sm" onclick="showCreateNewModal()">${I.plus} Create Document</button>
+      </div>
+    </div>`;
+  }
+
+  return `<table class="doc-table">
+    <thead><tr><th>Document</th><th style="width:110px;">App</th><th style="width:155px;">Modified</th><th style="width:90px;">Size</th><th style="width:140px;text-align:right;">Actions</th></tr></thead>
+    <tbody>
+      ${rows.map(r => {
+        const m = APP_META[r.appKey] || APP_META.word;
+        return `<tr data-open-path="${esc(r.path)}" data-open-app="${r.appKey}">
+          <td>
+            <div class="file-cell">
+              ${appBadge(r.appKey, 'app-badge-sm')}
+              <div style="min-width:0;">
+                <div class="file-name">${esc(r.name)}${!r.exists ? ` <span style="color:var(--err);font-weight:500;">(Moved / Missing)</span>` : ''}</div>
+                <div class="file-dir">${esc(r.dir)}</div>
+              </div>
+            </div>
+          </td>
+          <td><span style="color:var(--text2);font-weight:500;">${m.short}</span></td>
+          <td style="color:var(--muted);">${esc(r.modified)}</td>
+          <td style="color:var(--muted);">${fmtBytes(r.size)}</td>
+          <td style="text-align:right;">
+            <div class="row-actions" onclick="event.stopPropagation()">
+              <button class="row-act ${r.pinned ? 'starred' : ''}" title="${r.pinned ? 'Unstar' : 'Star / Pin'}" data-act-pin="${esc(r.path)}">${r.pinned ? I.starFill : I.star}</button>
+              <button class="row-act" title="Create Backup Snapshot" data-act-bk="${esc(r.path)}">${I.shield}</button>
+              <button class="row-act" title="Show in File Explorer" data-act-rev="${esc(r.path)}">${I.ext}</button>
+              <button class="row-act" title="Remove from Recent" data-act-rm="${esc(r.path)}">${I.trash}</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('')}
+    </tbody>
+  </table>`;
+}
+
+function wireTableActions(container) {
+  container.querySelectorAll('tr[data-open-path]').forEach(tr => {
+    tr.onclick = () => openLocalFilePath(tr.dataset.openPath, tr.dataset.openApp);
+  });
+  container.querySelectorAll('[data-act-pin]').forEach(b => b.onclick = () => togglePin(b.dataset.actPin));
+  container.querySelectorAll('[data-act-bk]').forEach(b => b.onclick = () => runBackupSingle(b.dataset.actBk));
+  container.querySelectorAll('[data-act-rev]').forEach(b => b.onclick = () => api('/api/file/reveal', { path: b.dataset.actRev }));
+  container.querySelectorAll('[data-act-rm]').forEach(b => b.onclick = () => removeRecent(b.dataset.actRm));
+}
+
+function templateCardHtml(t) {
+  const wire = t.app === 'grid'
+    ? `<div class="tpl-line accent-grid"></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-top:4px;"><div class="tpl-line"></div><div class="tpl-line"></div><div class="tpl-line"></div><div class="tpl-line"></div><div class="tpl-line"></div><div class="tpl-line"></div></div>`
+    : t.app === 'deck'
+    ? `<div class="tpl-line accent-deck"></div><div style="display:flex;gap:6px;margin-top:6px;"><div style="flex:1;display:flex;flex-direction:column;gap:4px;"><div class="tpl-line"></div><div class="tpl-line" style="width:75%;"></div></div><div style="width:42px;height:28px;border-radius:3px;background:var(--deck-s);border:1px solid var(--border);"></div></div>`
+    : `<div class="tpl-line accent-word"></div><div class="tpl-line" style="width:92%;margin-top:3px;"></div><div class="tpl-line" style="width:84%;"></div><div class="tpl-line" style="width:66%;"></div>`;
+
+  return `<button class="tpl-card" onclick="openTemplate('${t.id}')">
+    <div class="tpl-thumb"><div class="tpl-sheet">${wire}</div></div>
+    <div class="tpl-meta">
+      ${appBadge(t.app, 'app-badge-sm')}
+      <div style="min-width:0;">
+        <div class="tpl-name">${esc(t.title)}</div>
+        <div class="tpl-cat">${APP_META[t.app].short} · ${t.category}</div>
+      </div>
+    </div>
+  </button>`;
+}
+
+// === Main Section Renderer ===
+function renderHome() {
+  const s = state.status;
+  if (!s) return;
+  updateSidebarAndChrome();
+  const c = document.getElementById('home-content');
+  const missing = s.modules.filter(m => !m.installed).length;
+
+  if (state.sec === 'home') {
+    const featured = TEMPLATES.slice(0, 4);
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h1 class="ws-title">${greeting()}</h1>
+            <span class="india-pill">
+              <span class="india-flag" aria-hidden="true"><i style="background:#FF9933;"></i><i style="background:#FFFFFF;"></i><i style="background:#138808;"></i></span>
+              <span>Proudly Made in India</span>
+            </span>
+          </div>
+          <div class="ws-sub">Free &amp; Open-Source Alternative to WPS Office · ${s.lastBackupAt ? `Last local backup: ${esc(s.lastBackupAt)}` : '100% Local-First · Zero Ads · Zero Paid AI'}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${missing > 0 ? `<button class="btn btn-p btn-sm" onclick="openSetupWizard()">${I.download} Set Up ${missing} Remaining App(s)</button>` : ''}
+          <button class="btn btn-sm" onclick="runBackupAll()">${I.shield} Back Up Now</button>
+          <button class="btn btn-sm" onclick="openLocalFileDialog()">${I.folder} Open File</button>
+        </div>
+      </div>
+
+      <!-- WPS Compact Quick-Create Strip -->
+      <div class="quick-strip">
+        ${['word','grid','deck','pdf'].map(k => {
+          const mod = s.modules.find(m => m.key === k);
+          const busy = mod && ['downloading','verifying','extracting'].includes(mod.phase);
+          return `<button class="quick-tile" onclick="openAppTab('${k}')">
+            ${appBadge(k)}
+            <div style="min-width:0;flex:1;">
+              <div class="quick-tile-title">${k === 'pdf' ? 'PDF' : (k === 'word' ? 'Word' : (k === 'grid' ? 'Excel' : 'Presentation'))}</div>
+              <div class="quick-tile-sub">${busy ? `Installing ${mod.percent}%...` : (mod?.bundled ? (k === 'word' ? 'New Document · Offline' : k === 'grid' ? 'New Spreadsheet · Offline' : k === 'deck' ? 'New Slides · Offline' : 'PDF Editor & OCR · Offline') : (mod?.installed ? `${APP_META[k].name} Ready` : `Setup ~${mod?.sizeMB} MB`))}</div>
+            </div>
+          </button>`;
+        }).join('')}
+        <button class="quick-tile" onclick="openLocalFileDialog()">
+          <span class="app-badge bg-open">${I.folder}</span>
+          <div>
+            <div class="quick-tile-title">Open Local File</div>
+            <div class="quick-tile-sub">DOCX, XLSX, PPTX, PDF</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Featured Enterprise Templates Strip -->
+      <div>
+        <div class="sec-bar">
+          <h2 class="sec-h">Start from a Template</h2>
+          <button class="btn btn-ghost btn-sm" onclick="state.sec='templates';renderHome();">All ${TEMPLATES.length} Templates →</button>
+        </div>
+        <div class="tpl-grid">${featured.map(templateCardHtml).join('')}</div>
+      </div>
+
+      <!-- Unified Recent & Starred Document Table -->
+      <div class="panel">
+        <div class="panel-bar">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="seg-tabs">
+              <button class="seg-btn ${state.homeListMode === 'recent' ? 'active' : ''}" onclick="state.homeListMode='recent';renderHome();">Recent (${state.recent.length})</button>
+              <button class="seg-btn ${state.homeListMode === 'starred' ? 'active' : ''}" onclick="state.homeListMode='starred';renderHome();">Starred (${state.recent.filter(r=>r.pinned).length})</button>
+            </div>
+            <div class="filter-pills">
+              ${[['all','All'],['word','Word'],['grid','Excel'],['deck','Presentation'],['pdf','PDF']].map(([k,lbl]) =>
+                `<button class="pill ${state.filterApp === k ? 'active' : ''}" onclick="state.filterApp='${k}';renderHome();">${lbl}</button>`
+              ).join('')}
+            </div>
+          </div>
+          ${state.recent.some(r => !r.pinned) ? `<button class="btn btn-ghost btn-sm" onclick="clearUnpinnedRecent()">Clear Unpinned</button>` : ''}
+        </div>
+        ${renderDocumentTable(state.homeListMode)}
+      </div>
+    `;
+    wireTableActions(c);
+
+  } else if (state.sec === 'recent' || state.sec === 'starred') {
+    const isStar = state.sec === 'starred';
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">${isStar ? 'Starred Documents' : 'Recent Documents'}</h1>
+          <div class="ws-sub">${isStar ? 'Pinned files for immediate one-click access across sessions.' : 'Documents opened, edited, or saved locally in OpenDesk.'}</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-sm" onclick="openLocalFileDialog()">${I.folder} Open Local File</button>
+          ${!isStar && state.recent.some(r => !r.pinned) ? `<button class="btn btn-sm" onclick="clearUnpinnedRecent()">Clear Unpinned</button>` : ''}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-bar">
+          <div class="filter-pills">
+            ${[['all','All'],['word','Word'],['grid','Excel'],['deck','Presentation'],['pdf','PDF']].map(([k,lbl]) =>
+              `<button class="pill ${state.filterApp === k ? 'active' : ''}" onclick="state.filterApp='${k}';renderHome();">${lbl}</button>`
+            ).join('')}
+          </div>
+          <span style="font-size:12px;color:var(--muted);">Click any row to open inside a tab</span>
+        </div>
+        ${renderDocumentTable(isStar ? 'starred' : 'recent')}
+      </div>
+    `;
+    wireTableActions(c);
+
+  } else if (state.sec === 'templates') {
+    const q = state.search.trim().toLowerCase();
+    const list = TEMPLATES.filter(t =>
+      (state.tplFilter === 'all' || t.app === state.tplFilter) &&
+      (!q || t.title.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
+    );
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">Enterprise Template Library</h1>
+          <div class="ws-sub">Ready-to-edit documents, formula spreadsheets, and presentation outlines loaded directly into the real Rust editors.</div>
+        </div>
+        <div class="filter-pills">
+          ${[['all','All Templates'],['word','Word'],['grid','Excel'],['deck','Presentation']].map(([k,lbl]) =>
+            `<button class="pill ${state.tplFilter === k ? 'active' : ''}" onclick="state.tplFilter='${k}';renderHome();">${lbl}</button>`
+          ).join('')}
+        </div>
+      </div>
+      <div class="tpl-grid">${list.map(templateCardHtml).join('')}</div>
+    `;
+
+  } else if (state.sec === 'backups') {
+    const bk = state.backups;
+    const snaps = bk.snapshots || [];
+    const cl = state.cloud || { signedIn: false, usedBytes: 0, quotaBytes: 524288000, items: [] };
+    const quotaPct = Math.min(100, Math.round(((cl.usedBytes || 0) / (cl.quotaBytes || 524288000)) * 100));
+
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">Backup, Version History &amp; Recovery</h1>
+          <div class="ws-sub">All editing stays 100% local with zero sign-up. Optional encrypted Cloud Backup is available only if you choose to enable it.</div>
+        </div>
+        <div class="seg-tabs">
+          <button class="seg-btn ${state.backupTab === 'local' ? 'active' : ''}" onclick="state.backupTab='local';renderHome();">Local Backups (${snaps.length})</button>
+          <button class="seg-btn ${state.backupTab === 'cloud' ? 'active' : ''}" onclick="state.backupTab='cloud';renderHome();">Optional Cloud Backup ${s.cloudSignedIn ? '· Signed In' : '· Off'}</button>
+        </div>
+      </div>
+
+      ${state.backupTab === 'local' ? `
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+          <button class="btn btn-sm" id="btn-pick-bk">${I.folder} Back Up Specific File…</button>
+          <button class="btn btn-sm" onclick="api('/api/backups/open-dir',{})">Open Backup Folder</button>
+          <button class="btn btn-sm" id="btn-chg-bkdir">Change Location</button>
+          <button class="btn btn-p btn-sm" onclick="runBackupAll()">${I.shield} Back Up All Recent Files</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-lbl">Tracked Local Files</div>
+            <div class="kpi-val">${state.recent.filter(r => r.exists).length}</div>
+            <div class="kpi-sub">Documents indexed in Recent &amp; Starred</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl">Local Snapshots</div>
+            <div class="kpi-val">${snaps.length} <span style="font-size:12px;color:var(--muted);font-weight:500;">/ ${s.backupRetention} max</span></div>
+            <div class="kpi-sub">BCrypt SHA-256 verified versions</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl">Local Backup Storage</div>
+            <div class="kpi-val">${fmtBytes(bk.totalBytes)}</div>
+            <div class="kpi-sub">${bk.lastBackupAt ? 'Last: ' + esc(bk.lastBackupAt) : 'No snapshots yet'}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl">Auto-Backup on Save</div>
+            <div class="kpi-val" style="color:${bk.autoBackupOnSave ? 'var(--ok)' : 'var(--muted)'};">${bk.autoBackupOnSave ? 'Enabled' : 'Paused'}</div>
+            <div class="kpi-sub"><button class="btn btn-sm" style="margin-top:4px;" id="btn-toggle-autobk">${bk.autoBackupOnSave ? 'Pause' : 'Enable'} Auto-Backup</button></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-bar">
+            <strong>Local Backup Snapshots &amp; 1-Click Restore</strong>
+            <span class="code-pill">${esc(bk.backupDir)}</span>
+          </div>
+          ${snaps.length ? `<table class="doc-table">
+            <thead><tr><th>Document</th><th style="width:145px;">Snapshot Time</th><th style="width:80px;">Size</th><th style="width:115px;">SHA-256</th><th style="width:295px;text-align:right;">Actions</th></tr></thead>
+            <tbody>
+              ${snaps.map(sn => `<tr>
+                <td>
+                  <div class="file-cell">
+                    ${appBadge(sn.appKey, 'app-badge-sm')}
+                    <div style="min-width:0;">
+                      <div class="file-name">${esc(sn.name)}</div>
+                      <div class="file-dir">${esc(sn.origPath)}</div>
+                    </div>
+                  </div>
+                </td>
+                <td style="color:var(--muted);">${esc(sn.timestamp)}</td>
+                <td style="color:var(--muted);">${fmtBytes(sn.size)}</td>
+                <td><span class="code-pill">${esc(sn.sha256)}…</span></td>
+                <td style="text-align:right;">
+                  <div style="display:inline-flex;gap:5px;">
+                    <button class="btn btn-sm btn-p" onclick="restoreSnapshot('${esc(sn.id)}', false)">${I.restore} Restore</button>
+                    <button class="btn btn-sm" onclick="restoreSnapshot('${esc(sn.id)}', true)">Restore As…</button>
+                    <button class="btn btn-sm" data-ver-snap="${esc(sn.id)}" title="Verify SHA-256 on disk">Verify</button>
+                    <button class="row-act" title="Delete Snapshot" onclick="deleteSnapshot('${esc(sn.id)}')">${I.trash}</button>
+                  </div>
+                </td>
+              </tr>`).join('')}
+            </tbody>
+          </table>` : `<div class="empty-state">
+            <div class="empty-ico">${I.shield}</div>
+            <strong>No local backup snapshots yet</strong>
+            <div style="font-size:12.5px;color:var(--muted);max-width:460px;">Every time you save a file in OpenDesk—or pick any file below—a SHA-256 verified recovery copy is stored right on your PC for instant 1-click restore.</div>
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <button class="btn btn-p btn-sm" onclick="runBackupAll()">${I.shield} Back Up Recent Files</button>
+              <button class="btn btn-sm" id="btn-pick-bk-empty">${I.folder} Pick Any File to Back Up</button>
+            </div>
+          </div>`}
+        </div>
+      ` : `
+        <!-- Optional Cloud Backup Tab (Never Forced · Disabled by Default) -->
+        ${!s.cloudSignedIn ? `
+          <div class="two-col">
+            <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h3 style="margin:0;font-size:15px;">${state.cloudAuthMode === 'signup' ? 'Create Optional Backup Account' : 'Sign In to Cloud Backup'}</h3>
+                <div class="seg-tabs">
+                  <button class="seg-btn ${state.cloudAuthMode === 'signup' ? 'active' : ''}" onclick="state.cloudAuthMode='signup';renderHome();">Sign Up</button>
+                  <button class="seg-btn ${state.cloudAuthMode === 'login' ? 'active' : ''}" onclick="state.cloudAuthMode='login';renderHome();">Sign In</button>
+                </div>
+              </div>
+              <div style="font-size:12px;color:var(--muted);line-height:1.5;">
+                100% optional. You never need an account to create, edit, or save Word, Excel, Presentation, or PDF files locally.
+              </div>
+              ${state.cloudAuthMode === 'signup' ? `
+                <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Display Name</label>
+                <input class="field-input" id="cl-name" placeholder="e.g. Alex Rivera" style="width:100%;"></div>
+              ` : ''}
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Email Address</label>
+              <input class="field-input" id="cl-email" type="email" placeholder="you@company.com" style="width:100%;"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password (min 6 characters)</label>
+              <input class="field-input" id="cl-pass" type="password" placeholder="••••••••" style="width:100%;"></div>
+              <div id="cl-auth-err" style="font-size:12px;color:var(--err);min-height:16px;"></div>
+              <button class="btn btn-p" id="btn-cl-submit">${state.cloudAuthMode === 'signup' ? 'Create Optional Cloud Backup Account' : 'Sign In to Cloud Backup'}</button>
+            </div>
+
+            <div class="card" style="display:flex;flex-direction:column;gap:10px;line-height:1.55;font-size:12.5px;color:var(--text2);">
+              <h3 style="margin:0;font-size:15px;color:var(--text);">How Optional Cloud Backup Works</h3>
+              <div><strong>• Disabled by Default:</strong> Nothing is ever uploaded unless you sign in here and explicitly click upload or enable auto-sync.</div>
+              <div><strong>• Pre-Upload Local Encryption:</strong> Files are encrypted locally on your PC using Windows BCrypt SHA-256 key derivation + MAC authentication before leaving your machine.</div>
+              <div><strong>• Transparent 500 MB Storage Quota:</strong> Clear storage meter with manual cleanup—no hidden fees and no false "unlimited storage" claims.</div>
+              <div><strong>• Instant Local Restore:</strong> Restore any cloud snapshot back to any folder on your PC via native Windows Save dialog.</div>
+            </div>
+          </div>
+        ` : `
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-lbl">Cloud Backup Account</div>
+              <div class="kpi-val" style="font-size:15px;margin-top:6px;">${esc(s.cloudName || s.cloudEmail)}</div>
+              <div class="kpi-sub">${esc(s.cloudEmail)}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Cloud Storage Quota (500 MB)</div>
+              <div class="kpi-val" style="font-size:16px;margin-top:6px;">${fmtBytes(cl.usedBytes || 0)} <span style="font-size:12px;color:var(--muted);font-weight:500;">(${quotaPct}%)</span></div>
+              <div class="bar-bg" style="margin-top:7px;"><div class="bar-fg" style="width:${quotaPct}%;background:var(--brand);"></div></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Pre-Upload Encryption</div>
+              <div class="kpi-val" style="font-size:16px;margin-top:6px;color:${s.cloudEncrypt ? 'var(--ok)' : 'var(--warn)'};">${s.cloudEncrypt ? 'Active (BCrypt MAC)' : 'Disabled'}</div>
+              <div class="kpi-sub"><button class="btn btn-sm" style="margin-top:4px;" id="btn-cl-enc">${s.cloudEncrypt ? 'Disable' : 'Enable'} Encryption</button></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Cloud Sync Policy</div>
+              <div style="margin-top:6px;">
+                <select class="field-select" id="sel-cl-sync" style="width:100%;">
+                  <option value="manual" ${s.cloudSyncMode === 'manual' ? 'selected' : ''}>Manual Upload Only (Recommended)</option>
+                  <option value="after_local" ${s.cloudSyncMode === 'after_local' ? 'selected' : ''}>Sync After Local Backup</option>
+                </select>
+              </div>
+              <div class="kpi-sub"><button class="btn btn-sm btn-danger" style="margin-top:6px;" id="btn-cl-logout">Sign Out &amp; Disable Cloud</button></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-bar">
+              <strong>Encrypted Cloud Backup Snapshots (${(cl.items || []).length})</strong>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-sm" id="btn-cl-refresh">${I.refresh} Refresh</button>
+                <button class="btn btn-p btn-sm" id="btn-cl-upload-all">${I.shield} Upload Recent Files to Cloud Now</button>
+              </div>
+            </div>
+            ${(cl.items || []).length ? `<table class="doc-table">
+              <thead><tr><th>Document</th><th style="width:155px;">Uploaded</th><th style="width:85px;">Size</th><th style="width:110px;">Security</th><th style="width:205px;text-align:right;">Actions</th></tr></thead>
+              <tbody>
+                ${(cl.items || []).map(it => `<tr>
+                  <td><div class="file-cell">${appBadge(it.appKey || 'word', 'app-badge-sm')}<div class="file-name">${esc(it.name)}</div></div></td>
+                  <td style="color:var(--muted);">${esc(it.uploadedAt)}</td>
+                  <td style="color:var(--muted);">${fmtBytes(it.size)}</td>
+                  <td><span class="ctx-pill">${it.encrypted ? 'Encrypted' : 'Standard'}</span></td>
+                  <td style="text-align:right;">
+                    <div style="display:inline-flex;gap:5px;">
+                      <button class="btn btn-sm btn-p" data-cl-rest="${esc(it.id)}" data-cl-name="${esc(it.name)}" data-cl-app="${esc(it.appKey || 'word')}">${I.restore} Restore</button>
+                      <button class="row-act" title="Delete Cloud Copy" data-cl-del="${esc(it.id)}">${I.trash}</button>
+                    </div>
+                  </td>
+                </tr>`).join('')}
+              </tbody>
+            </table>` : `<div class="empty-state">
+              <div class="empty-ico">${I.shield}</div>
+              <strong>No cloud snapshots uploaded yet</strong>
+              <div style="font-size:12.5px;color:var(--muted);max-width:420px;">Click "Upload Recent Files to Cloud Now" above to encrypt and store a backup copy in your optional 500 MB cloud vault.</div>
+            </div>`}
+          </div>
+        `}
+      `}
+    `;
+
+    // Wire Local Backup handlers
+    const pickAndBackup = async () => {
+      const r = await api('/api/backups/pick-and-backup', {});
+      if (r.cancelled) return;
+      if (r.backedUp) { toast(`Backed up ${r.name} locally`); await loadAllData(); renderHome(); }
+      else toast(r.error || 'Backup failed');
+    };
+    document.getElementById('btn-pick-bk')?.addEventListener('click', pickAndBackup);
+    document.getElementById('btn-pick-bk-empty')?.addEventListener('click', pickAndBackup);
+    document.getElementById('btn-chg-bkdir')?.addEventListener('click', async () => {
+      const r = await api('/api/dialog/folder', { target: 'backup' });
+      if (!r.cancelled && r.path) { toast('Backup folder updated'); await loadAllData(); renderHome(); }
+    });
+    document.getElementById('btn-toggle-autobk')?.addEventListener('click', async () => {
+      await api('/api/settings', { autoBackupOnSave: bk.autoBackupOnSave ? '0' : '1' });
+      await loadAllData(); renderHome();
+    });
+    c.querySelectorAll('[data-ver-snap]').forEach(btn => {
+      btn.onclick = async () => {
+        const r = await api('/api/backups/verify', { id: btn.dataset.verSnap });
+        toast(r.verified ? `Integrity Verified ✓ (SHA-256 ${r.sha256}…)` : 'WARNING: Snapshot checksum mismatch!');
+      };
+    });
+
+    // Wire Optional Cloud Backup handlers
+    document.getElementById('btn-cl-submit')?.addEventListener('click', async () => {
+      const errEl = document.getElementById('cl-auth-err');
+      const email = document.getElementById('cl-email').value.trim();
+      const password = document.getElementById('cl-pass').value;
+      const displayName = document.getElementById('cl-name')?.value.trim() || '';
+      if (!email || !email.includes('@')) { errEl.textContent = 'Enter a valid email address.'; return; }
+      if (password.length < 6) { errEl.textContent = 'Password must be at least 6 characters.'; return; }
+      errEl.textContent = 'Connecting…';
+      const ep = state.cloudAuthMode === 'signup' ? '/api/cloud/register' : '/api/cloud/login';
+      const r = await api(ep, { email, password, displayName });
+      if (r.token) {
+        toast('Optional Cloud Backup enabled');
+        await loadAllData(); renderHome();
+      } else {
+        errEl.textContent = r.error || 'Authentication failed.';
+      }
+    });
+    document.getElementById('btn-cl-logout')?.addEventListener('click', async () => {
+      await api('/api/cloud/logout', {});
+      toast('Signed out of Optional Cloud Backup (local files untouched)');
+      await loadAllData(); renderHome();
+    });
+    document.getElementById('btn-cl-enc')?.addEventListener('click', async () => {
+      await api('/api/cloud/config', { encrypt: s.cloudEncrypt ? '0' : '1' });
+      await loadAllData(); renderHome();
+    });
+    document.getElementById('sel-cl-sync')?.addEventListener('change', async (e) => {
+      await api('/api/cloud/config', { syncMode: e.target.value });
+      toast('Cloud sync policy saved'); await loadAllData();
+    });
+    document.getElementById('btn-cl-refresh')?.addEventListener('click', async () => {
+      await loadAllData(); renderHome(); toast('Cloud backup list refreshed');
+    });
+    document.getElementById('btn-cl-upload-all')?.addEventListener('click', async () => {
+      toast('Encrypting & uploading recent files…');
+      const r = await api('/api/cloud/upload', {});
+      if (r.uploaded > 0) toast(`Uploaded ${r.uploaded} ${r.encrypted ? 'encrypted ' : ''}file(s) to Cloud Backup`);
+      else toast(r.error || 'No recent local files found to upload yet');
+      await loadAllData(); renderHome();
+    });
+    c.querySelectorAll('[data-cl-rest]').forEach(btn => {
+      btn.onclick = async () => {
+        const r = await api('/api/cloud/restore', { id: btn.dataset.clRest, name: btn.dataset.clName, appKey: btn.dataset.clApp });
+        if (r.cancelled) return;
+        if (r.restored) { toast(`Decrypted & restored ${r.name}`); await loadAllData(); renderHome(); }
+        else toast(r.error || 'Cloud restore failed');
+      };
+    });
+    c.querySelectorAll('[data-cl-del]').forEach(btn => {
+      btn.onclick = async () => {
+        await api('/api/cloud/delete', { id: btn.dataset.clDel });
+        toast('Deleted cloud backup copy'); await loadAllData(); renderHome();
+      };
+    });
+
+  } else if (state.sec === 'defaults') {
+    const groups = state.associations?.groups || [];
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">${esc(t('defaultAppsTitle'))}</h1>
+          <div class="ws-sub">${esc(t('defaultAppsSub'))}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btn-win-defaults">${I.ext} Open Windows Default Apps</button>
+          <button class="btn btn-p btn-sm" id="btn-set-all-def">${I.check} Set OpenDesk Default for All</button>
+        </div>
+      </div>
+
+      <div class="card" style="background:var(--brand-s);border-color:var(--brand);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div style="font-size:12.5px;line-height:1.5;">
+          <strong>How Default Apps Work on Windows 10 &amp; 11:</strong> Clicking <strong>Enable Default</strong> registers OpenDesk's Word, Excel, Presentation, or PDF engine immediately in Windows Registry (<code>OpenWithProgids</code> + <code>RegisteredApplications</code>) and refreshes File Explorer. If Windows locks an extension with another app (like Edge for PDF), click <strong>Open Windows Default Apps</strong> to confirm OpenDesk with one click.
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${groups.map(g => `
+          <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+              ${appBadge(g.key)}
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:14.5px;">OpenDesk ${esc(g.name)}</strong>
+                  <span class="ctx-pill ${g.isSystemDefault ? '' : 'unsaved'}" style="${!g.isSystemDefault && g.registered ? 'background:var(--brand-s);color:var(--brand);' : ''}">
+                    ${g.isSystemDefault ? 'Active System Default ✓' : (g.registered ? 'Registered in Open With' : 'Not Registered')}
+                  </span>
+                </div>
+                <div style="font-size:12px;color:var(--text2);margin-top:4px;">
+                  Formats: ${g.extensions.map(e => `<span class="code-pill">${esc(e)}</span>`).join(' ')}
+                  &nbsp;·&nbsp; Current Windows handler: <span class="code-pill">${esc(g.currentHandler)}</span>
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-shrink:0;">
+              ${g.registered
+                ? `<button class="btn btn-sm btn-danger" data-assoc-key="${g.key}" data-assoc-en="0">Unregister</button>`
+                : `<button class="btn btn-sm btn-p" data-assoc-key="${g.key}" data-assoc-en="1">${I.check} Set as Default</button>`}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    document.getElementById('btn-win-defaults').onclick = () => api('/api/associations/open-windows-settings', {});
+    document.getElementById('btn-set-all-def').onclick = async () => {
+      state.associations = await api('/api/associations/set', { key: 'all', enable: true });
+      toast('Registered OpenDesk for Word, Excel, Presentation & PDF');
+      renderHome();
+    };
+    c.querySelectorAll('[data-assoc-key]').forEach(btn => {
+      btn.onclick = async () => {
+        const enable = btn.dataset.assocEn === '1';
+        state.associations = await api('/api/associations/set', { key: btn.dataset.assocKey, enable });
+        toast(enable ? `Registered OpenDesk for ${APP_META[btn.dataset.assocKey].name}` : `Unregistered ${APP_META[btn.dataset.assocKey].name} file association`);
+        renderHome();
+      };
+    });
+
+  } else if (state.sec === 'enterprise') {
+    const srvUrl = localStorage.getItem('opendesk_enterprise_url') || 'http://103.135.121.152:8082';
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">Enterprise Server, Governance &amp; Plugins</h1>
+          <div class="ws-sub">100% optional self-hosted capabilities (SSO/SAML/LDAP, TOTP 2FA, RBAC, Tamper-Evident Audit Logs, Sync/WOPI, Docker/K8s) + Local Plugin Sandbox.</div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+          <h3 style="margin:0;font-size:14.5px;">Self-Hosted OpenDesk Enterprise Server</h3>
+          <div style="font-size:12px;color:var(--muted);">Connect to your organization's self-hosted Docker/Kubernetes OpenDesk server for SSO, RBAC, Audit Logs, Sync &amp; Collabora WOPI co-editing.</div>
+          <div style="display:flex;gap:8px;">
+            <input class="field-input" id="inp-ent-url" value="${esc(srvUrl)}" style="flex:1;">
+            <button class="btn btn-p btn-sm" id="btn-ent-check">Test Connection</button>
+          </div>
+          <div id="ent-health-msg" style="font-size:12px;color:var(--text2);">Ready to test connection (local editing never requires a server).</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+            <a class="btn btn-sm" id="lnk-ent-admin" href="${esc(srvUrl)}/admin" target="_blank">${I.ext} Admin Dashboard</a>
+            <a class="btn btn-sm" id="lnk-ent-api" href="${esc(srvUrl)}/api/v1/openapi.yaml" target="_blank">OpenAPI 3.1 Spec</a>
+            <a class="btn btn-sm" id="lnk-ent-saml" href="${esc(srvUrl)}/api/v1/sso/saml/metadata" target="_blank">SAML 2.0 Metadata</a>
+            <a class="btn btn-sm" id="lnk-ent-met" href="${esc(srvUrl)}/metrics" target="_blank">Prometheus Metrics</a>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;font-size:14.5px;">Local Sandboxed Plugin: Readability &amp; Word Stats</h3>
+            <span class="ctx-pill">opendesk.word-stats v1.0.0</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);">Permissions: <code>document:read</code> <code>ui:toolbar</code> · Runs 100% locally with zero network access.</div>
+          <textarea id="plg-text" rows="4" class="field-input" style="height:auto;padding:8px;resize:vertical;width:100%;" placeholder="Paste any paragraph from your document here to analyze word count, reading time &amp; Flesch readability score..."></textarea>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-p btn-sm" id="btn-plg-run">Analyze Readability</button>
+            <span id="plg-out" style="font-size:12px;font-weight:600;color:var(--text2);"></span>
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById('btn-ent-check').onclick = async () => {
+      const url = document.getElementById('inp-ent-url').value.trim().replace(/\/+$/, '');
+      localStorage.setItem('opendesk_enterprise_url', url);
+      document.getElementById('lnk-ent-admin').href = url + '/admin';
+      document.getElementById('lnk-ent-api').href = url + '/api/v1/openapi.yaml';
+      document.getElementById('lnk-ent-saml').href = url + '/api/v1/sso/saml/metadata';
+      document.getElementById('lnk-ent-met').href = url + '/metrics';
+      const box = document.getElementById('ent-health-msg');
+      if (s.offlineMode) { box.textContent = 'Strict Offline Mode is active in Settings.'; return; }
+      box.textContent = 'Checking enterprise server…';
+      try {
+        const r = await fetch(url + '/api/v1/health');
+        const j = await r.json();
+        box.innerHTML = j.ok ? `<strong style="color:var(--ok);">Connected ✓</strong> OpenDesk Enterprise v${esc(j.version)} (uptime ${j.uptimeSec}s)` : 'Unexpected server response';
+      } catch {
+        box.innerHTML = `<span style="color:var(--err);">Server unreachable at ${esc(url)} (check Docker/server status).</span>`;
+      }
+    };
+    document.getElementById('btn-plg-run').onclick = () => {
+      const txt = document.getElementById('plg-text').value.trim();
+      const words = txt ? txt.split(/\s+/).filter(Boolean) : [];
+      const sents = txt ? txt.split(/[.!?]+/).filter(x => x.trim().length > 0) : [];
+      const syll = words.reduce((a, w) => {
+        const c = w.toLowerCase().replace(/[^a-z]/g, '');
+        if (!c) return a;
+        if (c.length <= 3) return a + 1;
+        const m = c.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '').match(/[aeiouy]{1,2}/g);
+        return a + (m ? m.length : 1);
+      }, 0);
+      const wc = words.length, sc = Math.max(1, sents.length);
+      const flesch = wc === 0 ? 100 : Math.max(0, Math.min(100, Math.round(206.835 - 1.015 * (wc / sc) - 84.6 * (syll / wc))));
+      document.getElementById('plg-out').textContent = `${wc} words · ${sents.length} sentences · ~${Math.max(1, Math.ceil(wc / 220))} min read · Flesch ${flesch}/100`;
+    };
+
+  } else if (state.sec === 'updates') {
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">App Center &amp; In-Place Self-Updater</h1>
+          <div class="ws-sub">Install, verify, or remove individual offline engines (Word, Excel, Presentation, PDF) and update OpenDesk in place.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" onclick="openSetupWizard()">Open Component Setup Wizard</button>
+          <button class="btn btn-sm" id="btn-chk-self">${I.refresh} Check Suite Update</button>
+          <button class="btn btn-p btn-sm" onclick="startInstall('all')">${I.download} Install All Engines</button>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong>OpenDesk Enterprise Host v${esc(s.version)}</strong>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">${esc(s.engine)}</div>
+          <div id="self-upd-msg" style="font-size:12.5px;color:var(--text2);margin-top:5px;">Click "Check Suite Update" to check for newer OpenDesk releases (updates both EXE and UI in place).</div>
+        </div>
+        <button class="btn btn-p btn-sm" id="btn-apply-self" style="display:none;">Update OpenDesk In Place</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${s.modules.map(m => {
+          const busy = ['downloading','verifying','extracting'].includes(m.phase);
+          return `<div class="card" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">
+                ${appBadge(m.key)}
+                <div style="min-width:0;">
+                  <div style="font-weight:700;font-size:14px;">${m.name} <span style="font-weight:500;font-size:12px;color:var(--muted);">v${m.version} · ${m.installed ? 'Ready Offline ✓' : `~${m.sizeMB} MB · SHA-256 Verified`}</span></div>
+                  <div style="font-size:12px;color:var(--text2);margin-top:2px;">${esc(m.desc)}</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-shrink:0;">
+                ${m.installed ? `<button class="btn btn-sm" onclick="openAppTab('${m.key}')">Open</button>` : ''}
+                ${busy
+                  ? `<button class="btn btn-sm" onclick="api('/api/cancel',{key:'${m.key}'})">Cancel (${m.percent}%)</button>`
+                  : `<button class="btn btn-sm ${m.installed ? '' : 'btn-p'}" onclick="startInstall('${m.key}')">${m.installed ? 'Repair / Re-verify' : 'Download & Install'}</button>`}
+                ${m.installed && !m.bundled ? `<button class="btn btn-sm btn-danger" data-rm-mod="${m.key}" title="Remove downloaded engine to free space">Remove</button>` : ''}
+              </div>
+            </div>
+            ${busy || m.phase === 'error' ? `<div class="bar-bg"><div class="bar-fg" style="width:${m.percent}%;background:${m.phase === 'error' ? 'var(--err)' : APP_META[m.key].color};"></div></div><div style="font-size:12px;color:${m.phase === 'error' ? 'var(--err)' : 'var(--muted)'};">${esc(m.message)}</div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+    `;
+    c.querySelectorAll('[data-rm-mod]').forEach(btn => {
+      btn.onclick = () => {
+        const k = btn.dataset.rmMod;
+        showModal(`Remove ${APP_META[k].name}?`, `This frees disk space by removing the downloaded ${APP_META[k].name} engine. Your personal documents are never deleted and you can re-download ${APP_META[k].name} anytime.`, [
+          { label: 'Keep Installed' },
+          { label: 'Remove Engine', primary: true, onClick: async () => {
+            state.status = await api('/api/module/remove', { key: k });
+            toast(`Removed ${APP_META[k].name} engine`);
+            renderHome();
+          }}
+        ]);
+      };
+    });
+    document.getElementById('btn-chk-self').onclick = async () => {
+      const box = document.getElementById('self-upd-msg');
+      if (s.offlineMode) { box.textContent = 'Strict Offline Mode is enabled in Settings. Disable it to check for updates.'; return; }
+      box.textContent = 'Checking release server...';
+      const r = await api('/api/self-update/check', {});
+      if (!r.reachable) box.textContent = r.message;
+      else if (r.updateAvailable) { box.innerHTML = `<strong>Update Available: v${esc(r.availableVersion)}</strong> (current: v${esc(r.currentVersion)})`; document.getElementById('btn-apply-self').style.display = 'inline-flex'; }
+      else box.innerHTML = `<strong>Up to date!</strong> Running latest OpenDesk v${esc(r.currentVersion)}.`;
+    };
+    document.getElementById('btn-apply-self').onclick = async () => {
+      const box = document.getElementById('self-upd-msg');
+      box.textContent = 'Downloading & BCrypt SHA-256 verifying update...';
+      const r = await api('/api/self-update/apply', {});
+      box.textContent = r.updated ? r.message : (r.error || 'Update failed.');
+    };
+
+  } else if (state.sec === 'settings') {
+    const defRegCount = (state.associations?.groups || []).filter(g => g.registered).length;
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">Settings</h1>
+          <div class="ws-sub">Focused, real office controls saved locally in settings.ini and applied immediately.</div>
+        </div>
+        <button class="btn btn-sm" id="btn-reset-set">Reset to Defaults</button>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3 style="margin:0 0 12px;font-size:14.5px;">General &amp; Startup</h3>
+          <div class="setting-row">
+            <div><strong>Theme &amp; Accessibility</strong><div style="font-size:12px;color:var(--muted);">Light, Dark, or WCAG 2.2 AA High-Contrast</div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-sm ${s.theme === 'light' ? 'btn-p' : ''}" onclick="changeTheme('light')">${I.sun} Light</button>
+              <button class="btn btn-sm ${s.theme === 'dark' ? 'btn-p' : ''}" onclick="changeTheme('dark')">${I.moon} Dark</button>
+              <button class="btn btn-sm ${s.highContrast ? 'btn-p' : ''}" id="btn-set-hc">High Contrast</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div><strong>Interface Language</strong><div style="font-size:12px;color:var(--muted);">English, Hindi (हिन्दी), or Arabic (العربية RTL)</div></div>
+            <select class="field-select" id="sel-set-lang">
+              <option value="en" ${s.lang === 'en' ? 'selected' : ''}>English (LTR)</option>
+              <option value="hi" ${s.lang === 'hi' ? 'selected' : ''}>हिन्दी — Hindi (LTR)</option>
+              <option value="ar" ${s.lang === 'ar' ? 'selected' : ''}>العربية — Arabic (RTL)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong>On Application Startup</strong><div style="font-size:12px;color:var(--muted);">Choose what opens first when launching OpenDesk</div></div>
+            <select class="field-select" id="sel-startup-mode">
+              <option value="home" ${(s.startupMode || 'home') === 'home' ? 'selected' : ''}>Open Home Hub</option>
+              <option value="resume" ${s.startupMode === 'resume' ? 'selected' : ''}>Resume Last Used App</option>
+              <option value="word" ${s.startupMode === 'word' ? 'selected' : ''}>Open Word Directly</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong>Confirm Before Closing Window</strong><div style="font-size:12px;color:var(--muted);">Prevents accidental closing when documents are open</div></div>
+            <button class="btn btn-sm ${s.confirmClose ? 'btn-p' : ''}" id="btn-set-confclose">${s.confirmClose ? 'Enabled' : 'Disabled'}</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 12px;font-size:14.5px;">Graphics &amp; Engine Performance</h3>
+          <div class="setting-row">
+            <div><strong>Rendering Backend</strong><div style="font-size:12px;color:var(--muted);">GPU WebGL2 (ANGLE Direct3D 11) is recommended for instant startup on all Windows GPUs</div></div>
+            <select class="field-select" id="sel-gpu-mode">
+              <option value="webgl" ${(s.gpuMode || 'webgl') !== 'webgpu' ? 'selected' : ''}>GPU WebGL2 (Recommended — Universal)</option>
+              <option value="webgpu" ${s.gpuMode === 'webgpu' ? 'selected' : ''}>Experimental WebGPU</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong>Workspace Interface Scale</strong><div style="font-size:12px;color:var(--muted);">Adjust UI text and control size (75%–150%)</div></div>
+            <select class="field-select" id="sel-ui-zoom">
+              ${[85, 90, 100, 110, 125, 140].map(z => `<option value="${z}" ${(s.uiZoom || 100) == z ? 'selected' : ''}>${z}%</option>`).join('')}
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong>Installed Office Engines</strong><div style="font-size:12px;color:var(--muted);">${s.modules.filter(m => m.installed).length}/4 engines ready offline (Word, Excel, Presentation, PDF)</div></div>
+            <button class="btn btn-sm" onclick="state.sec='updates';renderHome();">Manage &amp; Repair</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 12px;font-size:14.5px;">Documents &amp; Local Backup</h3>
+          <div class="setting-row">
+            <div><strong>Document Author Name</strong><div style="font-size:12px;color:var(--muted);">Used to sign comments and Track Changes</div></div>
+            <div style="display:flex;gap:6px;">
+              <input class="field-input" id="inp-author" value="${esc(s.authorName)}" placeholder="Your Name" style="width:155px;">
+              <button class="btn btn-sm" id="btn-save-author">Save</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div style="min-width:0;"><strong>Default Documents Folder</strong><div class="code-pill" style="margin-top:4px;">${esc(s.defaultSaveDir)}</div></div>
+            <button class="btn btn-sm" id="btn-br-save">Browse</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>Auto-Backup on Every Save</strong><div style="font-size:12px;color:var(--muted);">Creates a SHA-256 verified local snapshot on every save</div></div>
+            <button class="btn btn-sm ${s.autoBackupOnSave ? 'btn-p' : ''}" id="btn-set-autobk">${s.autoBackupOnSave ? 'Enabled' : 'Disabled'}</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>Snapshot Retention</strong><div style="font-size:12px;color:var(--muted);">Older local snapshots prune automatically</div></div>
+            <select class="field-select" id="sel-ret">
+              ${[25, 50, 100, 150].map(n => `<option value="${n}" ${s.backupRetention == n ? 'selected' : ''}>Keep ${n} snapshots</option>`).join('')}
+            </select>
+          </div>
+          <div class="setting-row">
+            <div style="min-width:0;"><strong>Local Backup Folder</strong><div class="code-pill" style="margin-top:4px;">${esc(s.backupDir)}</div></div>
+            <button class="btn btn-sm" id="btn-br-bk">Browse</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 12px;font-size:14.5px;">Default Apps, Privacy &amp; Data</h3>
+          <div class="setting-row">
+            <div><strong>Default File Associations</strong><div style="font-size:12px;color:var(--muted);">${defRegCount}/4 office engines registered in Windows File Explorer</div></div>
+            <button class="btn btn-sm btn-p" onclick="state.sec='defaults';renderHome();">Configure Defaults</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>Strict Offline Mode</strong><div style="font-size:12px;color:var(--muted);">Blocks update checks &amp; optional cloud requests completely</div></div>
+            <button class="btn btn-sm ${s.offlineMode ? 'btn-p' : ''}" id="btn-set-offline">${s.offlineMode ? 'Active' : 'Off'}</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>Optional Cloud Backup</strong><div style="font-size:12px;color:var(--muted);">${s.cloudSignedIn ? `Signed in as ${esc(s.cloudEmail)}` : 'Off (100% local-first · never required)'}</div></div>
+            <button class="btn btn-sm" onclick="state.sec='backups';state.backupTab='cloud';renderHome();">${s.cloudSignedIn ? 'Manage' : 'Configure'}</button>
+          </div>
+          <div class="setting-row">
+            <div style="min-width:0;"><strong>Local Data Directory</strong><div class="code-pill" style="margin-top:4px;">${esc(s.dataDir)}</div></div>
+            <button class="btn btn-sm" onclick="api('/api/open-data-dir',{})">Open</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById('btn-save-author').onclick = async () => {
+      await api('/api/settings', { authorName: document.getElementById('inp-author').value.trim() });
+      toast('Author name saved'); await loadAllData(); renderHome();
+    };
+    document.getElementById('btn-set-hc').onclick = async () => {
+      await api('/api/settings', { highContrast: s.highContrast ? '0' : '1' });
+      await loadAllData(); renderHome();
+    };
+    document.getElementById('sel-set-lang').onchange = async (e) => {
+      await api('/api/settings', { lang: e.target.value });
+      await loadAllData(); renderHome();
+    };
+    document.getElementById('sel-startup-mode').onchange = async (e) => {
+      await api('/api/settings', { startupMode: e.target.value });
+      toast('Startup behavior saved'); await loadAllData();
+    };
+    document.getElementById('sel-gpu-mode').onchange = async (e) => {
+      await api('/api/settings', { gpuMode: e.target.value });
+      toast(e.target.value === 'webgpu' ? 'Experimental WebGPU enabled for newly opened editors' : 'Universal GPU WebGL2 rendering active');
+      await loadAllData();
+    };
+    document.getElementById('sel-ui-zoom').onchange = async (e) => {
+      await setUiZoom(Number(e.target.value));
+    };
+    document.getElementById('btn-set-confclose').onclick = async () => {
+      await api('/api/settings', { confirmClose: s.confirmClose ? '0' : '1' });
+      await loadAllData(); renderHome();
+    };
+    document.getElementById('btn-set-autobk').onclick = async () => {
+      await api('/api/settings', { autoBackupOnSave: s.autoBackupOnSave ? '0' : '1' });
+      await loadAllData(); renderHome();
+    };
+    document.getElementById('sel-ret').onchange = async (e) => {
+      await api('/api/settings', { backupRetention: e.target.value });
+      toast(`Retention updated to ${e.target.value} snapshots`); await loadAllData();
+    };
+    document.getElementById('btn-set-offline').onclick = async () => {
+      await api('/api/settings', { offlineMode: s.offlineMode ? '0' : '1' });
+      toast(!s.offlineMode ? 'Strict Offline Mode enabled' : 'Strict Offline Mode disabled');
+      await loadAllData(); renderHome();
+    };
+    document.getElementById('btn-reset-set').onclick = async () => {
+      state.status = await api('/api/settings/reset', {});
+      setTheme(state.status.theme);
+      toast('Settings reset to defaults'); renderHome();
+    };
+    document.getElementById('btn-br-save').onclick = async () => {
+      const r = await api('/api/dialog/folder', { target: 'save' });
+      if (!r.cancelled && r.path) { toast('Default documents folder updated'); await loadAllData(); renderHome(); }
+    };
+    document.getElementById('btn-br-bk').onclick = async () => {
+      const r = await api('/api/dialog/folder', { target: 'backup' });
+      if (!r.cancelled && r.path) { toast('Backup folder updated'); await loadAllData(); renderHome(); }
+    };
+
+  } else if (state.sec === 'help') {
+    const diagText = `OpenDesk Suite v${s.version} (Proudly Made in India · Free & Open-Source Alternative to WPS Office)\nRuntime: ${s.engine}\nSystem Memory: ${s.ramGB} GB\nGraphics Mode: ${s.gpuMode || 'auto'}\nData Directory: ${s.dataDir}\nBackup Directory: ${s.backupDir}\nStrict Offline Mode: ${s.offlineMode ? 'Enabled' : 'Disabled'}\nOptional Cloud Backup: ${s.cloudSignedIn ? s.cloudEmail : 'Disabled (Local-First)'}\nInstalled Engines: ${s.modules.filter(m=>m.installed).map(m=>m.name+' v'+m.version).join(', ') || 'None'}\nRecent Files: ${state.recent.length} | Local Snapshots: ${state.backups.snapshots?.length || 0}`;
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">About OpenDesk, Help &amp; Legal</h1>
+          <div class="ws-sub">Free &amp; open-source alternative to WPS Office — proudly engineered in India for privacy-first productivity.</div>
+        </div>
+      </div>
+
+      <div class="about-hero">
+        <div style="display:flex;align-items:center;gap:16px;flex:1;min-width:260px;">
+          <img src="/opendesk-logo.png" alt="OpenDesk" width="62" height="62" style="flex-shrink:0;display:block;filter:drop-shadow(0 8px 16px rgba(27,101,216,.24));">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:17px;">OpenDesk Suite v${esc(s.version)}</strong>
+              <span class="india-pill">
+                <span class="india-flag" aria-hidden="true"><i style="background:#FF9933;"></i><i style="background:#FFFFFF;"></i><i style="background:#138808;"></i></span>
+                <span>Proudly Made in India</span>
+              </span>
+            </div>
+            <div style="font-size:12.5px;color:var(--text2);margin-top:5px;line-height:1.55;">
+              A <strong>100% Free &amp; Open-Source Alternative to WPS Office</strong> unifying Word, Excel, Presentation, and PDF (+ Local OCR) in one native desktop suite. Built for speed, privacy, and enterprise reliability — with <strong>zero subscriptions, zero ads, zero telemetry, and zero mandatory paid AI paywalls</strong> (ready for optional local/BYOK AI).
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" onclick="showModal('Terms & Conditions', LEGAL.terms)">Terms &amp; Conditions</button>
+          <button class="btn btn-sm" onclick="showModal('Privacy Policy', LEGAL.privacy)">Privacy Policy</button>
+          <button class="btn btn-sm" onclick="showModal('Open-Source Licenses', LEGAL.licenses)">Open-Source Licenses</button>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3 style="margin:0 0 10px;font-size:14.5px;">Keyboard Shortcuts &amp; Workflow</h3>
+          <div class="setting-row"><span>Open Local File Dialog</span><span class="code-pill">Ctrl + O</span></div>
+          <div class="setting-row"><span>Create New Document / Tab</span><span class="code-pill">Ctrl + N</span></div>
+          <div class="setting-row"><span>Focus Global Search</span><span class="code-pill">Ctrl + K</span></div>
+          <div class="setting-row"><span>Save Active Document (Atomic + Auto-Backup)</span><span class="code-pill">Ctrl + S</span></div>
+          <div class="setting-row"><span>Confirm &amp; Exit OpenDesk</span><span class="code-pill">Ctrl + Q</span></div>
+          <div class="setting-row"><span>File Explorer Double-Click</span><span class="code-pill">Opens directly in OpenDesk tab</span></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+            <h3 style="margin:0 0;font-size:14.5px;">System Diagnostics</h3>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm" id="btn-copy-diag">${I.copy} Copy</button>
+              <button class="btn btn-sm" id="btn-export-diag">${I.download} Export .txt</button>
+            </div>
+          </div>
+          <pre style="margin:0;background:var(--subtle);padding:12px;border-radius:7px;font-size:12px;line-height:1.55;overflow-x:auto;color:var(--text2);">${esc(diagText)}</pre>
+        </div>
+      </div>
+    `;
+    document.getElementById('btn-copy-diag').onclick = async () => {
+      try { await navigator.clipboard.writeText(diagText); toast('Diagnostics copied to clipboard'); }
+      catch { toast('Could not access clipboard'); }
+    };
+    document.getElementById('btn-export-diag').onclick = async () => {
+      const r = await api('/api/diagnostics/export', { content: diagText });
+      if (r.saved) toast('Diagnostic report exported');
+    };
+  }
+}
+
+async function changeTheme(t) {
+  setTheme(t);
+  state.status = await api('/api/settings', { theme: t });
+  renderHome();
+}
+
+// === Global Events & Keyboard Shortcuts ===
+document.getElementById('btn-home').onclick = () => activateTab(null);
+document.getElementById('btn-new-tab').onclick = showCreateNewModal;
+document.getElementById('btn-create-new').onclick = showCreateNewModal;
+document.getElementById('btn-open-file').onclick = openLocalFileDialog;
+document.getElementById('btn-defaults-pill').onclick = () => { state.sec = 'defaults'; activateTab(null); };
+document.getElementById('btn-backup-pill').onclick = () => { state.sec = 'backups'; activateTab(null); };
+document.getElementById('btn-about-pill')?.addEventListener('click', () => { state.sec = 'help'; activateTab(null); });
+document.getElementById('btn-theme').onclick = () => changeTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+document.getElementById('sel-lang-top').onchange = async (e) => {
+  await api('/api/settings', { lang: e.target.value });
+  await loadAllData();
+  renderHome();
+};
+
+// Status Bar Zoom Controls
+async function setUiZoom(next) {
+  const z = Math.max(75, Math.min(150, next));
+  await api('/api/settings', { uiZoom: String(z) });
+  await loadAllData();
+}
+document.getElementById('btn-zoom-out').onclick = () => setUiZoom((state.status?.uiZoom || 100) - 10);
+document.getElementById('btn-zoom-in').onclick = () => setUiZoom((state.status?.uiZoom || 100) + 10);
+document.getElementById('btn-zoom-reset').onclick = () => setUiZoom(100);
+
+// Mobile Bottom Toolbar Events
+document.getElementById('mob-home').onclick = () => { state.sec = 'home'; activateTab(null); };
+document.getElementById('mob-new').onclick = showCreateNewModal;
+document.getElementById('mob-open').onclick = openLocalFileDialog;
+document.getElementById('mob-backups').onclick = () => { state.sec = 'backups'; activateTab(null); };
+document.getElementById('mob-settings').onclick = () => { state.sec = 'settings'; activateTab(null); };
+
+document.getElementById('global-search-input').addEventListener('input', (e) => {
+  state.search = e.target.value;
+  if (state.activeTab !== null) activateTab(null);
+  else renderHome();
+});
+
+document.getElementById('tabs').onclick = (e) => {
+  const closeBtn = e.target.closest('[data-close]');
+  if (closeBtn) { closeTab(closeBtn.dataset.close); return; }
+  const tabEl = e.target.closest('[data-tid]');
+  if (tabEl) activateTab(tabEl.dataset.tid);
+};
+
+document.querySelectorAll('.nav-item[data-sec]').forEach(n => {
+  n.onclick = () => { state.sec = n.dataset.sec; activateTab(null); };
+});
+document.querySelectorAll('.nav-item[data-open-app]').forEach(n => {
+  n.onclick = () => openAppTab(n.dataset.openApp);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    const inp = document.getElementById('global-search-input');
+    inp.focus(); inp.select();
+  } else if (e.ctrlKey && e.key.toLowerCase() === 'o') {
+    e.preventDefault();
+    openLocalFileDialog();
+  } else if (e.ctrlKey && e.key.toLowerCase() === 'n') {
+    e.preventDefault();
+    showCreateNewModal();
+  } else if (e.ctrlKey && e.key.toLowerCase() === 'q') {
+    e.preventDefault();
+    const unsaved = state.tabs.filter(t => t.dirty).length;
+    showModal('Confirm Exit OpenDesk', unsaved > 0
+      ? `You have ${unsaved} unsaved document(s) open. Press Ctrl+S inside your active tab first if you want to save, or confirm exit.`
+      : 'Are you sure you want to close OpenDesk Suite?', [
+      { label: 'Stay Open', primary: true },
+      { label: 'Close OpenDesk', onClick: () => { state.allowDirectClose = true; window.close(); } }
+    ]);
+  }
+});
+
+// Enterprise Close Confirmation (prevents accidental closure when confirmClose is enabled or unsaved docs exist)
+window.addEventListener('beforeunload', (e) => {
+  if (state.allowDirectClose) return;
+  const hasUnsaved = state.tabs.some(t => t.dirty);
+  if (hasUnsaved || state.status?.confirmClose) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+// === Bootstrap & Heartbeat ===
+(async () => {
+  const tBoot = Date.now();
+  setInterval(async () => {
+    try {
+      const hb = await api('/api/heartbeat');
+      if (hb.hasPending) await loadAllData();
+    } catch {}
+  }, 1500);
+
+  await loadAllData();
+  setTheme(state.status.theme || 'light');
+  renderHome();
+
+  // Smooth animated splash dissolve
+  const splash = document.getElementById('splash-screen');
+  if (splash) {
+    const elapsed = Date.now() - tBoot;
+    setTimeout(() => {
+      splash.classList.add('hide');
+      setTimeout(() => splash.remove(), 420);
+    }, Math.max(0, 520 - elapsed));
+  }
+
+  const maybeShowSetupWizard = () => {
+    const anyMissing = state.status.modules.some(m => !m.installed);
+    const anyOutdated = !state.status.offlineMode && state.status.modules.some(m => m.outdated);
+    if ((anyMissing && !state.status.firstSetupDone) || anyOutdated) {
+      // Auto-start WPS-style download of all 4 offline engines with animated loading screen!
+      openSetupWizard(true);
+      return;
+    }
+    // Honor Startup Behavior setting when no external files were passed
+    if (state.tabs.length === 0) {
+      const mode = state.status.startupMode || 'home';
+      if (mode === 'word') openAppTab('word');
+      else if (mode === 'resume') {
+        const last = localStorage.getItem('opendesk_last_app');
+        if (last && APP_META[last]) openAppTab(last);
+      }
+    }
+  };
+
+  if (!state.status.termsAccepted) {
+    showModal('Welcome to OpenDesk Suite v' + state.status.version + ' — Terms & Privacy', LEGAL.terms, [
+      { label: 'Accept & Continue', primary: true, onClick: async () => {
+        state.status = await api('/api/settings', { termsAccepted: '1' });
+        maybeShowSetupWizard();
+      }}
+    ]);
+  } else {
+    maybeShowSetupWizard();
+  }
+})();
+</script>
+</body>
+</html>

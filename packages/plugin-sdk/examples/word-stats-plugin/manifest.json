@@ -1,0 +1,9 @@
+{
+  "id": "opendesk.word-stats",
+  "name": "Readability & Word Stats",
+  "version": "1.0.0",
+  "apiVersion": "1.0",
+  "description": "Computes word count, sentence count, reading time, and Flesch readability score locally.",
+  "entry": "index.js",
+  "permissions": ["ui:toolbar", "document:read"]
+}

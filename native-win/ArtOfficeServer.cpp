@@ -1,0 +1,2223 @@
+// ArtOffice v2.2.0 — Pure Native 64-bit C++ Enterprise Unified Office Host
+// Architecture:
+//   - 100% Native C++ Win32 + Winsock2 + WinHTTP + BCrypt + ComDlg32 (ZERO Node.js, <15ms startup)
+//   - Launches ONE unified modern WPS-inspired desktop window
+//   - Full two-way craft-web-host (?host=parent) bridge with WordCraft, GridCraft, DeckCraft & PDFCraft:
+//       * Native Windows File Open / Save As / Folder Picker dialogs
+//       * Atomic local disk writes + automatic versioned Backup & 1-Click Restore
+//       * Persisted Recent & Starred (Pinned) documents + Windows File Explorer integration
+//       * Built-in multi-threaded WinHTTP module downloader, BCrypt SHA-256 verifier & in-place self-updater
+
+#ifndef UNICODE
+#define UNICODE
+#endif
+#ifndef _UNICODE
+#define _UNICODE
+#endif
+#define WIN32_LEAN_AND_MEAN
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <commdlg.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <winhttp.h>
+#include <bcrypt.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include <vector>
+
+static const char*    APP_VERSION_A   = "3.4.0";
+static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
+static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
+static const int      SERVER_PORT     = 47290;
+
+struct ModuleSpec {
+    const char*    key;
+    const wchar_t* keyW;
+    const char*    name;
+    const wchar_t* nameW;
+    const char*    version;
+    const char*    desc;
+    const wchar_t* webUrl;
+    const wchar_t* webSha256;
+    int            sizeMB;
+};
+
+static const ModuleSpec MODULES[4] = {
+    {
+        "word", L"word", "Word", L"Word", "3.4.0",
+        "Full Offline Word Processor — 683 commands, Ribbon UI, Track Changes, Citations, Mail Merge, DOCX/ODT/RTF/PDF",
+        L"http://103.135.121.152:8080/packages/word.zip",
+        L"0ce4c332bfceea3139102f644d2333e89bf6b712410d1434359754d9942f2ed6",
+        42
+    },
+    {
+        "grid", L"grid", "Excel", L"Excel", "3.4.0",
+        "Full Offline Excel Spreadsheet — 507 Excel functions (XLOOKUP/LET/LAMBDA), PivotTables, Charts, Solver, XLSX/XLS/CSV",
+        L"http://103.135.121.152:8080/packages/grid.zip",
+        L"0bebaabfae07fa78de6a44997ebc928a1fdd53f9803731708f7a391f8fe54e86",
+        14
+    },
+    {
+        "deck", L"deck", "Presentation", L"Presentation", "3.4.0",
+        "Full Offline Presentation Studio — 180 shapes, 48 transitions, Animations, Slide Masters, Presenter View, PPTX/PPT/PDF",
+        L"http://103.135.121.152:8080/packages/deck.zip",
+        L"762050dc1b14121ce22f0ba768e1ff03f7fde558d8198505a0f2edd5701321b6",
+        14
+    },
+    {
+        "pdf", L"pdf", "PDF", L"PDF", "3.4.0",
+        "Full Offline PDF Studio — High-DPI Viewer, Local OCR, Redaction, Forms, Signatures, Merge/Split, Encryption, PDF/A",
+        L"http://103.135.121.152:8080/packages/pdf.zip",
+        L"a8b09fd9328c5dc532e55aed270a79911c1e3274423a7454518e911f4b722cd8",
+        47
+    }
+};
+
+struct TaskState {
+    std::string phase = "idle";
+    int percent = 0;
+    double downloadedMB = 0.0;
+    double totalMB = 0.0;
+    double speedMBs = 0.0;
+    std::string message;
+};
+
+struct RecentItem {
+    bool pinned = false;
+    std::string appKey;
+    ULONGLONG size = 0;
+    std::string modifiedIso;
+    std::string path;
+};
+
+struct BackupEntry {
+    std::string id;
+    std::string timestamp;
+    std::string appKey;
+    ULONGLONG size = 0;
+    std::string sha256;
+    std::string origPath;
+    std::string backupPath;
+};
+
+static CRITICAL_SECTION g_lock;
+static TaskState g_tasks[4];
+static volatile LONG g_running = 1;
+static volatile LONG g_cancelFlags[4] = { 0, 0, 0, 0 };
+static ULONGLONG g_lastActivity = 0;
+static std::wstring g_exeDir;
+static std::wstring g_dataDir;
+static std::wstring g_uiDir;
+static std::wstring g_modulesDir;
+static std::wstring g_defaultDocsDir;
+static std::vector<std::string> g_pendingExternalOpens;
+
+// --- String & Encoding Helpers ---
+static std::string WideToUtf8(const std::wstring& w) {
+    if (w.empty()) return "";
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string out(n, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &out[0], n, nullptr, nullptr);
+    return out;
+}
+
+static std::wstring Utf8ToWide(const std::string& s) {
+    if (s.empty()) return L"";
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0);
+    std::wstring out(n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), &out[0], n);
+    return out;
+}
+
+static std::string UrlEncode(const std::string& s) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(s.size() * 2);
+    for (unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+            out += (char)c;
+        } else {
+            out += '%';
+            out += hex[c >> 4];
+            out += hex[c & 15];
+        }
+    }
+    return out;
+}
+
+static std::string UrlDecode(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '%' && i + 2 < s.size()) {
+            char hex[3] = { s[i + 1], s[i + 2], 0 };
+            out += (char)strtol(hex, nullptr, 16);
+            i += 2;
+        } else if (s[i] == '+') {
+            out += ' ';
+        } else {
+            out += s[i];
+        }
+    }
+    return out;
+}
+
+static std::string GetQueryParam(const std::string& rawUrl, const std::string& key) {
+    size_t q = rawUrl.find('?');
+    if (q == std::string::npos) return "";
+    std::string qs = rawUrl.substr(q + 1);
+    size_t pos = 0;
+    while (pos < qs.size()) {
+        size_t amp = qs.find('&', pos);
+        std::string pair = amp == std::string::npos ? qs.substr(pos) : qs.substr(pos, amp - pos);
+        size_t eq = pair.find('=');
+        if (eq != std::string::npos && pair.substr(0, eq) == key) {
+            return UrlDecode(pair.substr(eq + 1));
+        }
+        if (amp == std::string::npos) break;
+        pos = amp + 1;
+    }
+    return "";
+}
+
+static std::string JsonEsc(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 16);
+    for (unsigned char c : s) {
+        if (c == '"') out += "\\\"";
+        else if (c == '\\') out += "\\\\";
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else if (c < 0x20) out += ' ';
+        else out += (char)c;
+    }
+    return out;
+}
+
+static std::string JsonGetStr(const std::string& json, const std::string& key) {
+    std::string needle = "\"" + key + "\"";
+    size_t p = json.find(needle);
+    if (p == std::string::npos) return "";
+    p = json.find(':', p + needle.size());
+    if (p == std::string::npos) return "";
+    while (p + 1 < json.size() && (json[p + 1] == ' ' || json[p + 1] == '\t')) ++p;
+    if (p + 1 >= json.size() || json[p + 1] != '"') return "";
+    size_t i = p + 2;
+    std::string out;
+    while (i < json.size()) {
+        char c = json[i++];
+        if (c == '"') break;
+        if (c == '\\' && i < json.size()) {
+            char e = json[i++];
+            if (e == '"' || e == '\\' || e == '/') out += e;
+            else if (e == 'n') out += '\n';
+            else if (e == 'r') out += '\r';
+            else if (e == 't') out += '\t';
+            else out += e;
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+static bool JsonHasTrue(const std::string& json, const std::string& key) {
+    std::string needle = "\"" + key + "\"";
+    size_t p = json.find(needle);
+    if (p == std::string::npos) return false;
+    p = json.find(':', p + needle.size());
+    if (p == std::string::npos) return false;
+    while (p + 1 < json.size() && (json[p + 1] == ' ' || json[p + 1] == '\t')) ++p;
+    return json.compare(p + 1, 4, "true") == 0;
+}
+
+static std::string NowIsoLocal() {
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%04u-%02u-%02u %02u:%02u:%02u",
+        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    return buf;
+}
+
+static std::string NowCompactStamp() {
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%04u%02u%02u-%02u%02u%02u",
+        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    return buf;
+}
+
+static bool FileExistsW(const std::wstring& p) {
+    DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static bool DirExistsW(const std::wstring& p) {
+    DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static ULONGLONG GetFileSizeWPath(const std::wstring& p) {
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &fad)) return 0;
+    ULARGE_INTEGER ui{};
+    ui.LowPart = fad.nFileSizeLow;
+    ui.HighPart = fad.nFileSizeHigh;
+    return ui.QuadPart;
+}
+
+static void EnsureDirRecursive(const std::wstring& dir) {
+    for (size_t i = 0; i < dir.size(); ++i) {
+        if (dir[i] == L'\\' || dir[i] == L'/') {
+            std::wstring sub = dir.substr(0, i);
+            if (sub.size() > 2) CreateDirectoryW(sub.c_str(), nullptr);
+        }
+    }
+    CreateDirectoryW(dir.c_str(), nullptr);
+}
+
+static std::string BaseNameUtf8(const std::string& p) {
+    size_t s = p.find_last_of("\\/");
+    return s == std::string::npos ? p : p.substr(s + 1);
+}
+
+static std::string DirNameUtf8(const std::string& p) {
+    size_t s = p.find_last_of("\\/");
+    return s == std::string::npos ? "" : p.substr(0, s);
+}
+
+static std::string DetectAppKeyFromPath(const std::string& p) {
+    size_t d = p.find_last_of('.');
+    if (d == std::string::npos) return "word";
+    std::string ext = p.substr(d);
+    for (auto& c : ext) c = (char)tolower((unsigned char)c);
+    if (ext == ".xlsx" || ext == ".xls" || ext == ".csv" || ext == ".tsv" || ext == ".ods" || ext == ".gridcraft") return "grid";
+    if (ext == ".pptx" || ext == ".ppt" || ext == ".potx" || ext == ".ppsx" || ext == ".odp" || ext == ".deckcraft") return "deck";
+    if (ext == ".pdf") return "pdf";
+    return "word";
+}
+
+static std::wstring SettingsIni() { return g_dataDir + L"\\settings.ini"; }
+
+static std::string ReadSettingStr(const wchar_t* sec, const wchar_t* key, const wchar_t* defVal) {
+    wchar_t buf[1024] = {};
+    GetPrivateProfileStringW(sec, key, defVal, buf, 1024, SettingsIni().c_str());
+    return WideToUtf8(buf);
+}
+
+static void WriteSettingStr(const wchar_t* sec, const wchar_t* key, const std::string& val) {
+    WritePrivateProfileStringW(sec, key, Utf8ToWide(val).c_str(), SettingsIni().c_str());
+}
+
+static std::wstring GetBackupDirW() {
+    std::string configured = ReadSettingStr(L"Backup", L"Dir", L"");
+    if (!configured.empty()) return Utf8ToWide(configured);
+    return g_dataDir + L"\\backups";
+}
+
+static std::wstring FindModuleInBase(const std::wstring& base) {
+    if (!DirExistsW(base)) return L"";
+    if (FileExistsW(base + L"\\index.html")) return base;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((base + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return L"";
+    std::wstring found;
+    do {
+        std::wstring n = fd.cFileName;
+        if (n == L"." || n == L"..") continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            std::wstring cand = base + L"\\" + n;
+            if (FileExistsW(cand + L"\\index.html")) { found = cand; break; }
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return found;
+}
+
+static std::wstring FindModuleIndexDir(int idx) {
+    // 1. Check bundled offline module inside installer directory ($INSTDIR\modules\<key>) FIRST
+    std::wstring bundled = FindModuleInBase(g_exeDir + L"\\modules\\" + MODULES[idx].keyW);
+    if (!bundled.empty()) return bundled;
+    // 2. Check active user data directory
+    std::wstring inData = FindModuleInBase(g_modulesDir + L"\\" + MODULES[idx].keyW);
+    if (!inData.empty()) return inData;
+    // 3. Seamless fallback to legacy ArtOffice modules directory on in-place upgrade
+    wchar_t localApp[MAX_PATH] = {};
+    if (SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, localApp) == S_OK) {
+        return FindModuleInBase(std::wstring(localApp) + L"\\ArtOffice\\modules\\" + MODULES[idx].keyW);
+    }
+    return L"";
+}
+
+// --- Native Windows Default App / File Association Registry Manager ---
+struct AssocGroup {
+    const char* key;
+    const char* name;
+    const wchar_t* progId;
+    const wchar_t* friendlyType;
+    const wchar_t* exts[5];
+    int extCount;
+};
+
+static const AssocGroup ASSOC_GROUPS[4] = {
+    { "word", "Word", L"OpenDesk.Word", L"OpenDesk Word Document", { L".docx", L".odt", L".rtf", L".txt", nullptr }, 4 },
+    { "grid", "Excel", L"OpenDesk.Excel", L"OpenDesk Excel Spreadsheet", { L".xlsx", L".xls", L".csv", L".ods", nullptr }, 4 },
+    { "deck", "Presentation", L"OpenDesk.Presentation", L"OpenDesk Presentation", { L".pptx", L".ppt", L".odp", nullptr, nullptr }, 3 },
+    { "pdf",  "PDF", L"OpenDesk.PDF", L"OpenDesk PDF Document", { L".pdf", nullptr, nullptr, nullptr, nullptr }, 1 }
+};
+
+static bool RegSetStrHKCU(const std::wstring& subKey, const wchar_t* valueName, const std::wstring& data) {
+    HKEY hk = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, subKey.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &hk, nullptr) != ERROR_SUCCESS) return false;
+    LONG rc = RegSetValueExW(hk, valueName, 0, REG_SZ, (const BYTE*)data.c_str(), (DWORD)((data.size() + 1) * sizeof(wchar_t)));
+    RegCloseKey(hk);
+    return rc == ERROR_SUCCESS;
+}
+
+static std::wstring RegGetStrHKCU(const std::wstring& subKey, const wchar_t* valueName) {
+    HKEY hk = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, subKey.c_str(), 0, KEY_READ, &hk) != ERROR_SUCCESS) return L"";
+    wchar_t buf[512] = {};
+    DWORD sz = sizeof(buf), type = 0;
+    std::wstring out;
+    if (RegQueryValueExW(hk, valueName, nullptr, &type, (LPBYTE)buf, &sz) == ERROR_SUCCESS && (type == REG_SZ || type == REG_EXPAND_SZ)) {
+        out = buf;
+    }
+    RegCloseKey(hk);
+    return out;
+}
+
+static void RegDelValHKCU(const std::wstring& subKey, const wchar_t* valueName) {
+    HKEY hk = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, subKey.c_str(), 0, KEY_WRITE, &hk) == ERROR_SUCCESS) {
+        RegDeleteValueW(hk, valueName);
+        RegCloseKey(hk);
+    }
+}
+
+static void RegisterModuleAssociations(const std::string& targetKey, bool enable) {
+    wchar_t exePath[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    std::wstring exeW(exePath);
+    std::wstring cmdW = L"\"" + exeW + L"\" \"%1\"";
+    std::wstring icoW = exeW + L",0";
+
+    // Register OpenDesk in Windows Default Apps Capabilities
+    RegSetStrHKCU(L"Software\\OpenDesk\\Capabilities", L"ApplicationName", L"OpenDesk");
+    RegSetStrHKCU(L"Software\\OpenDesk\\Capabilities", L"ApplicationDescription", L"OpenDesk Enterprise Local-First Office Suite (Word, Excel, Presentation, PDF)");
+    RegSetStrHKCU(L"Software\\RegisteredApplications", L"OpenDesk", L"Software\\OpenDesk\\Capabilities");
+
+    for (int i = 0; i < 4; ++i) {
+        const auto& g = ASSOC_GROUPS[i];
+        if (targetKey != "all" && targetKey != g.key) continue;
+        std::wstring progKey = std::wstring(L"Software\\Classes\\") + g.progId;
+        if (enable) {
+            RegSetStrHKCU(progKey, L"", g.friendlyType);
+            RegSetStrHKCU(progKey + L"\\DefaultIcon", L"", icoW);
+            RegSetStrHKCU(progKey + L"\\shell\\open\\command", L"", cmdW);
+            for (int e = 0; e < g.extCount; ++e) {
+                std::wstring ext = g.exts[e];
+                RegSetStrHKCU(L"Software\\Classes\\" + ext + L"\\OpenWithProgids", g.progId, L"");
+                RegSetStrHKCU(L"Software\\OpenDesk\\Capabilities\\FileAssociations", ext.c_str(), g.progId);
+                RegSetStrHKCU(L"Software\\Classes\\" + ext, L"", g.progId);
+            }
+        } else {
+            for (int e = 0; e < g.extCount; ++e) {
+                std::wstring ext = g.exts[e];
+                RegDelValHKCU(L"Software\\Classes\\" + ext + L"\\OpenWithProgids", g.progId);
+                RegDelValHKCU(L"Software\\OpenDesk\\Capabilities\\FileAssociations", ext.c_str());
+                if (_wcsicmp(RegGetStrHKCU(L"Software\\Classes\\" + ext, L"").c_str(), g.progId) == 0) {
+                    RegDelValHKCU(L"Software\\Classes\\" + ext, L"");
+                }
+            }
+        }
+    }
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+}
+
+static std::string BuildFileAssociationsJson() {
+    std::ostringstream ss;
+    ss << "{\"groups\":[";
+    for (int i = 0; i < 4; ++i) {
+        if (i > 0) ss << ",";
+        const auto& g = ASSOC_GROUPS[i];
+        std::wstring primaryExt = g.exts[0];
+        std::wstring capVal = RegGetStrHKCU(L"Software\\OpenDesk\\Capabilities\\FileAssociations", primaryExt.c_str());
+        bool registered = (_wcsicmp(capVal.c_str(), g.progId) == 0);
+        std::wstring userChoice = RegGetStrHKCU(L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\" + primaryExt + L"\\UserChoice", L"ProgId");
+        std::wstring clsDef = RegGetStrHKCU(L"Software\\Classes\\" + primaryExt, L"");
+        std::wstring effective = !userChoice.empty() ? userChoice : clsDef;
+        bool isDefault = (_wcsicmp(effective.c_str(), g.progId) == 0) ||
+                         (effective.find(L"OpenDesk") != std::wstring::npos) ||
+                         (effective.find(L"ArtOffice") != std::wstring::npos);
+
+        ss << "{"
+           << "\"key\":\"" << g.key << "\","
+           << "\"name\":\"" << g.name << "\","
+           << "\"progId\":\"" << JsonEsc(WideToUtf8(g.progId)) << "\","
+           << "\"registered\":" << (registered ? "true" : "false") << ","
+           << "\"isSystemDefault\":" << (isDefault ? "true" : "false") << ","
+           << "\"currentHandler\":\"" << JsonEsc(effective.empty() ? "Not assigned" : WideToUtf8(effective)) << "\","
+           << "\"extensions\":[";
+        for (int e = 0; e < g.extCount; ++e) {
+            if (e > 0) ss << ",";
+            ss << "\"" << JsonEsc(WideToUtf8(g.exts[e])) << "\"";
+        }
+        ss << "]}";
+    }
+    ss << "]}";
+    return ss.str();
+}
+
+// --- Native BCrypt SHA-256 ---
+static std::wstring ComputeSha256(const std::wstring& filePath) {
+    BCRYPT_ALG_HANDLE hAlg = nullptr;
+    BCRYPT_HASH_HANDLE hHash = nullptr;
+    if (BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return L"";
+    DWORD objLen = 0, cb = 0;
+    BCryptGetProperty(hAlg, BCRYPT_OBJECT_LENGTH, (PUCHAR)&objLen, sizeof(objLen), &cb, 0);
+    std::vector<BYTE> obj(objLen);
+    if (BCryptCreateHash(hAlg, &hHash, obj.data(), objLen, nullptr, 0, 0) != 0) {
+        BCryptCloseAlgorithmProvider(hAlg, 0);
+        return L"";
+    }
+    HANDLE hf = CreateFileW(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) {
+        BCryptDestroyHash(hHash); BCryptCloseAlgorithmProvider(hAlg, 0); return L"";
+    }
+    std::vector<BYTE> buf(65536);
+    DWORD rd = 0;
+    while (ReadFile(hf, buf.data(), (DWORD)buf.size(), &rd, nullptr) && rd > 0) {
+        BCryptHashData(hHash, buf.data(), rd, 0);
+    }
+    CloseHandle(hf);
+    BYTE digest[32] = {};
+    BCryptFinishHash(hHash, digest, 32, 0);
+    BCryptDestroyHash(hHash);
+    BCryptCloseAlgorithmProvider(hAlg, 0);
+    std::wostringstream ss;
+    for (int i = 0; i < 32; ++i) ss << std::hex << std::setw(2) << std::setfill(L'0') << (int)digest[i];
+    return ss.str();
+}
+
+static bool ComputeSha256Bytes(const BYTE* data, size_t len, BYTE outDigest[32]) {
+    BCRYPT_ALG_HANDLE hAlg = nullptr;
+    BCRYPT_HASH_HANDLE hHash = nullptr;
+    if (BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return false;
+    DWORD objLen = 0, cb = 0;
+    BCryptGetProperty(hAlg, BCRYPT_OBJECT_LENGTH, (PUCHAR)&objLen, sizeof(objLen), &cb, 0);
+    std::vector<BYTE> obj(objLen);
+    bool ok = false;
+    if (BCryptCreateHash(hAlg, &hHash, obj.data(), objLen, nullptr, 0, 0) == 0) {
+        if (len > 0) BCryptHashData(hHash, (PUCHAR)data, (ULONG)len, 0);
+        if (BCryptFinishHash(hHash, outDigest, 32, 0) == 0) ok = true;
+        BCryptDestroyHash(hHash);
+    }
+    BCryptCloseAlgorithmProvider(hAlg, 0);
+    return ok;
+}
+
+// Local pre-upload stream encryption (SHA-256 CTR keystream derived from user's local secret + random 16B salt)
+// Format: "AOE1" (4B) + salt (16B) + ciphertext (NB) + SHA-256 MAC(key||salt||ciphertext) (32B)
+static std::string EncryptLocalPayload(const std::string& plain, const std::string& secret) {
+    BYTE salt[16] = {};
+    BCryptGenRandom(nullptr, salt, 16, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+    std::string out;
+    out.reserve(4 + 16 + plain.size() + 32);
+    out.append("AOE1", 4);
+    out.append((const char*)salt, 16);
+
+    BYTE keyMat[32] = {};
+    ComputeSha256Bytes((const BYTE*)secret.data(), secret.size(), keyMat);
+
+    std::string ct(plain.size(), '\0');
+    DWORD ctr = 0;
+    size_t pos = 0;
+    while (pos < plain.size()) {
+        BYTE blkIn[32 + 16 + 4];
+        memcpy(blkIn, keyMat, 32);
+        memcpy(blkIn + 32, salt, 16);
+        memcpy(blkIn + 48, &ctr, 4);
+        BYTE ks[32] = {};
+        ComputeSha256Bytes(blkIn, sizeof(blkIn), ks);
+        size_t take = std::min<size_t>(32, plain.size() - pos);
+        for (size_t i = 0; i < take; ++i) ct[pos + i] = (char)((unsigned char)plain[pos + i] ^ ks[i]);
+        pos += take;
+        ++ctr;
+    }
+    out.append(ct);
+
+    std::string macIn;
+    macIn.reserve(32 + 16 + ct.size());
+    macIn.append((const char*)keyMat, 32);
+    macIn.append((const char*)salt, 16);
+    macIn.append(ct);
+    BYTE mac[32] = {};
+    ComputeSha256Bytes((const BYTE*)macIn.data(), macIn.size(), mac);
+    out.append((const char*)mac, 32);
+    return out;
+}
+
+static bool DecryptLocalPayload(const std::string& blob, const std::string& secret, std::string& plainOut) {
+    if (blob.size() < 52 || blob.compare(0, 4, "AOE1") != 0) {
+        plainOut = blob; // Unencrypted fallback if uploaded with encryption off
+        return true;
+    }
+    const BYTE* salt = (const BYTE*)blob.data() + 4;
+    size_t ctLen = blob.size() - 52;
+    const char* ct = blob.data() + 20;
+    const BYTE* macGiven = (const BYTE*)blob.data() + 20 + ctLen;
+
+    BYTE keyMat[32] = {};
+    ComputeSha256Bytes((const BYTE*)secret.data(), secret.size(), keyMat);
+
+    std::string macIn;
+    macIn.reserve(32 + 16 + ctLen);
+    macIn.append((const char*)keyMat, 32);
+    macIn.append((const char*)salt, 16);
+    macIn.append(ct, ctLen);
+    BYTE macCalc[32] = {};
+    ComputeSha256Bytes((const BYTE*)macIn.data(), macIn.size(), macCalc);
+    if (memcmp(macCalc, macGiven, 32) != 0) return false;
+
+    plainOut.resize(ctLen);
+    DWORD ctr = 0;
+    size_t pos = 0;
+    while (pos < ctLen) {
+        BYTE blkIn[32 + 16 + 4];
+        memcpy(blkIn, keyMat, 32);
+        memcpy(blkIn + 32, salt, 16);
+        memcpy(blkIn + 48, &ctr, 4);
+        BYTE ks[32] = {};
+        ComputeSha256Bytes(blkIn, sizeof(blkIn), ks);
+        size_t take = std::min<size_t>(32, ctLen - pos);
+        for (size_t i = 0; i < take; ++i) plainOut[pos + i] = (char)((unsigned char)ct[pos + i] ^ ks[i]);
+        pos += take;
+        ++ctr;
+    }
+    return true;
+}
+
+static void RemoveDirRecursiveW(const std::wstring& dir) {
+    if (!DirExistsW(dir)) return;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::wstring n = fd.cFileName;
+            if (n == L"." || n == L"..") continue;
+            std::wstring full = dir + L"\\" + n;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) RemoveDirRecursiveW(full);
+            else DeleteFileW(full.c_str());
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    RemoveDirectoryW(dir.c_str());
+}
+
+static bool ReadWholeFileW(const std::wstring& path, std::string& out) {
+    HANDLE hf = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
+    if (sz.QuadPart > 134217728LL) { CloseHandle(hf); return false; }
+    out.resize((size_t)sz.QuadPart);
+    size_t pos = 0;
+    while (pos < out.size()) {
+        DWORD rd = 0;
+        DWORD chunk = (DWORD)std::min<size_t>(out.size() - pos, 1048576);
+        if (!ReadFile(hf, &out[pos], chunk, &rd, nullptr) || rd == 0) break;
+        pos += rd;
+    }
+    out.resize(pos);
+    CloseHandle(hf);
+    return true;
+}
+
+// --- Atomic File Write Helper ---
+static bool WriteFileAtomicW(const std::wstring& targetPath, const char* data, size_t len, std::string& errOut) {
+    size_t slash = targetPath.find_last_of(L"\\/");
+    if (slash != std::wstring::npos) EnsureDirRecursive(targetPath.substr(0, slash));
+    std::wstring tmpPath = targetPath + L".artoffice.tmp";
+    HANDLE hf = CreateFileW(tmpPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) {
+        errOut = "Cannot open file for writing (check permissions or if file is locked)";
+        return false;
+    }
+    size_t written = 0;
+    while (written < len) {
+        DWORD chunk = (DWORD)std::min<size_t>(len - written, 1048576);
+        DWORD wr = 0;
+        if (!WriteFile(hf, data + written, chunk, &wr, nullptr) || wr != chunk) {
+            CloseHandle(hf);
+            DeleteFileW(tmpPath.c_str());
+            errOut = "Disk write failed";
+            return false;
+        }
+        written += wr;
+    }
+    FlushFileBuffers(hf);
+    CloseHandle(hf);
+    if (!MoveFileExW(tmpPath.c_str(), targetPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(tmpPath.c_str());
+        errOut = "Atomic file replace failed (file may be locked by another program)";
+        return false;
+    }
+    return true;
+}
+
+// --- Persisted Recent & Pinned Documents (recent.tsv) ---
+static std::wstring RecentFilePath() { return g_dataDir + L"\\recent.tsv"; }
+
+static std::vector<RecentItem> LoadRecentUnlocked() {
+    std::vector<RecentItem> items;
+    HANDLE hf = CreateFileW(RecentFilePath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return items;
+    LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
+    std::string content((size_t)std::min<LONGLONG>(sz.QuadPart, 4194304), '\0');
+    DWORD rd = 0;
+    if (!content.empty()) ReadFile(hf, &content[0], (DWORD)content.size(), &rd, nullptr);
+    CloseHandle(hf);
+    content.resize(rd);
+
+    std::istringstream iss(content);
+    std::string line;
+    while (std::getline(iss, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        std::vector<std::string> cols;
+        size_t pos = 0;
+        for (int c = 0; c < 4; ++c) {
+            size_t tab = line.find('\t', pos);
+            if (tab == std::string::npos) break;
+            cols.push_back(line.substr(pos, tab - pos));
+            pos = tab + 1;
+        }
+        if (cols.size() == 4) {
+            RecentItem it;
+            it.pinned = (cols[0] == "1");
+            it.appKey = cols[1];
+            it.size = _strtoui64(cols[2].c_str(), nullptr, 10);
+            it.modifiedIso = cols[3];
+            it.path = line.substr(pos);
+            if (!it.path.empty()) items.push_back(it);
+        }
+    }
+    return items;
+}
+
+static void SaveRecentUnlocked(const std::vector<RecentItem>& items) {
+    std::ostringstream oss;
+    for (const auto& it : items) {
+        oss << (it.pinned ? "1" : "0") << "\t" << it.appKey << "\t"
+            << it.size << "\t" << it.modifiedIso << "\t" << it.path << "\n";
+    }
+    std::string s = oss.str();
+    std::string err;
+    WriteFileAtomicW(RecentFilePath(), s.data(), s.size(), err);
+}
+
+static void TouchRecentDocument(const std::string& pathUtf8, const std::string& appKeyOverride = "") {
+    if (pathUtf8.empty()) return;
+    std::wstring pw = Utf8ToWide(pathUtf8);
+    ULONGLONG fsz = GetFileSizeWPath(pw);
+    std::string appKey = appKeyOverride.empty() ? DetectAppKeyFromPath(pathUtf8) : appKeyOverride;
+    std::string now = NowIsoLocal();
+
+    EnterCriticalSection(&g_lock);
+    auto items = LoadRecentUnlocked();
+    bool wasPinned = false;
+    std::vector<RecentItem> next;
+    for (const auto& it : items) {
+        if (_stricmp(it.path.c_str(), pathUtf8.c_str()) == 0) {
+            wasPinned = it.pinned;
+        } else {
+            next.push_back(it);
+        }
+    }
+    RecentItem cur;
+    cur.pinned = wasPinned;
+    cur.appKey = appKey;
+    cur.size = fsz;
+    cur.modifiedIso = now;
+    cur.path = pathUtf8;
+    next.insert(next.begin(), cur);
+    if (next.size() > 80) next.resize(80);
+    SaveRecentUnlocked(next);
+    LeaveCriticalSection(&g_lock);
+}
+
+// --- Real Local Backup & Restore Engine (backups-index.tsv) ---
+static std::wstring BackupsIndexPath() { return g_dataDir + L"\\backups-index.tsv"; }
+
+static std::vector<BackupEntry> LoadBackupsUnlocked() {
+    std::vector<BackupEntry> out;
+    HANDLE hf = CreateFileW(BackupsIndexPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return out;
+    LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
+    std::string content((size_t)std::min<LONGLONG>(sz.QuadPart, 4194304), '\0');
+    DWORD rd = 0;
+    if (!content.empty()) ReadFile(hf, &content[0], (DWORD)content.size(), &rd, nullptr);
+    CloseHandle(hf);
+    content.resize(rd);
+
+    std::istringstream iss(content);
+    std::string line;
+    while (std::getline(iss, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        std::vector<std::string> cols;
+        size_t pos = 0;
+        for (int c = 0; c < 6; ++c) {
+            size_t tab = line.find('\t', pos);
+            if (tab == std::string::npos) break;
+            cols.push_back(line.substr(pos, tab - pos));
+            pos = tab + 1;
+        }
+        if (cols.size() == 6) {
+            BackupEntry be;
+            be.id = cols[0];
+            be.timestamp = cols[1];
+            be.appKey = cols[2];
+            be.size = _strtoui64(cols[3].c_str(), nullptr, 10);
+            be.sha256 = cols[4];
+            be.origPath = cols[5];
+            be.backupPath = line.substr(pos);
+            if (FileExistsW(Utf8ToWide(be.backupPath))) out.push_back(be);
+        }
+    }
+    return out;
+}
+
+static void SaveBackupsUnlocked(const std::vector<BackupEntry>& entries) {
+    std::ostringstream oss;
+    for (const auto& b : entries) {
+        oss << b.id << "\t" << b.timestamp << "\t" << b.appKey << "\t"
+            << b.size << "\t" << b.sha256 << "\t" << b.origPath << "\t" << b.backupPath << "\n";
+    }
+    std::string s = oss.str();
+    std::string err;
+    WriteFileAtomicW(BackupsIndexPath(), s.data(), s.size(), err);
+}
+
+static bool CreateBackupSnapshot(const std::string& srcPathUtf8, std::string& errOut) {
+    std::wstring srcW = Utf8ToWide(srcPathUtf8);
+    if (!FileExistsW(srcW)) { errOut = "Source file not found on disk"; return false; }
+
+    std::wstring bdir = GetBackupDirW();
+    EnsureDirRecursive(bdir);
+
+    std::string base = BaseNameUtf8(srcPathUtf8);
+    std::string stamp = NowCompactStamp();
+    static volatile LONG s_seq = 0;
+    LONG seq = InterlockedIncrement(&s_seq);
+    std::string id = stamp + "_" + std::to_string(seq);
+    std::wstring destW = bdir + L"\\" + Utf8ToWide(id + "_" + base);
+
+    if (!CopyFileW(srcW.c_str(), destW.c_str(), FALSE)) {
+        errOut = "CopyFile failed when creating backup snapshot";
+        return false;
+    }
+
+    BackupEntry be;
+    be.id = id;
+    be.timestamp = NowIsoLocal();
+    be.appKey = DetectAppKeyFromPath(srcPathUtf8);
+    be.size = GetFileSizeWPath(destW);
+    be.sha256 = WideToUtf8(ComputeSha256(destW));
+    be.origPath = srcPathUtf8;
+    be.backupPath = WideToUtf8(destW);
+
+    int maxKeep = std::max(5, std::min(500, atoi(ReadSettingStr(L"Backup", L"Retention", L"100").c_str())));
+    EnterCriticalSection(&g_lock);
+    auto entries = LoadBackupsUnlocked();
+    entries.insert(entries.begin(), be);
+    while ((int)entries.size() > maxKeep) {
+        DeleteFileW(Utf8ToWide(entries.back().backupPath).c_str());
+        entries.pop_back();
+    }
+    SaveBackupsUnlocked(entries);
+    LeaveCriticalSection(&g_lock);
+
+    WriteSettingStr(L"Backup", L"LastBackupAt", be.timestamp);
+    return true;
+}
+
+// --- Native Windows Dialogs (Open, Save As, Browse Folder) ---
+// Create a tiny invisible topmost owner window belonging to THIS thread (never pass another process's HWND!)
+// and initialize STA COM on the worker thread so modern Windows 10/11 Explorer dialogs always appear reliably on top.
+static HWND CreateThreadDialogOwnerW() {
+    HWND h = CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+        L"STATIC", L"", WS_POPUP,
+        0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr
+    );
+    if (h) {
+        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    return h;
+}
+
+static bool ShowOpenFileDialogW(std::wstring& outPath) {
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    HWND owner = CreateThreadDialogOwnerW();
+    wchar_t fileBuf[4096] = {};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = owner;
+    ofn.lpstrTitle = L"Open Local File — OpenDesk";
+    ofn.lpstrFilter =
+        L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.xlsx;*.xls;*.csv;*.ods;*.pptx;*.ppt;*.odp;*.pdf\0"
+        L"Word Documents (*.docx;*.odt;*.rtf;*.txt;*.md)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md\0"
+        L"Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)\0*.xlsx;*.xls;*.csv;*.ods\0"
+        L"Presentations (*.pptx;*.ppt;*.odp)\0*.pptx;*.ppt;*.odp\0"
+        L"PDF Documents (*.pdf)\0*.pdf\0"
+        L"All Files (*.*)\0*.*\0\0";
+    ofn.lpstrFile = fileBuf;
+    ofn.nMaxFile = 4096;
+    std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
+    ofn.lpstrInitialDir = DirExistsW(initDir) ? initDir.c_str() : g_defaultDocsDir.c_str();
+    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    BOOL ok = GetOpenFileNameW(&ofn);
+    if (owner) DestroyWindow(owner);
+    if (SUCCEEDED(hr)) CoUninitialize();
+    if (ok) {
+        outPath = fileBuf;
+        return true;
+    }
+    return false;
+}
+
+static bool ShowSaveFileDialogW(const std::wstring& suggestedName, const std::string& appKey, std::wstring& outPath) {
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    HWND owner = CreateThreadDialogOwnerW();
+    wchar_t fileBuf[4096] = {};
+    wcsncpy(fileBuf, suggestedName.c_str(), 4095);
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = owner;
+    ofn.lpstrTitle = L"Save / Export File — OpenDesk";
+    if (appKey == "grid") {
+        ofn.lpstrFilter = L"Excel Workbook (*.xlsx)\0*.xlsx\0CSV File (*.csv)\0*.csv\0PDF Document (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0\0";
+        ofn.lpstrDefExt = L"xlsx";
+    } else if (appKey == "deck") {
+        ofn.lpstrFilter = L"PowerPoint Presentation (*.pptx)\0*.pptx\0OpenDesk Presentation (*.deckcraft)\0*.deckcraft\0PDF Document (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0\0";
+        ofn.lpstrDefExt = L"pptx";
+    } else if (appKey == "pdf") {
+        ofn.lpstrFilter = L"PDF Document (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0\0";
+        ofn.lpstrDefExt = L"pdf";
+    } else {
+        ofn.lpstrFilter = L"Word Document (*.docx)\0*.docx\0PDF Document (*.pdf)\0*.pdf\0OpenDocument Text (*.odt)\0*.odt\0Rich Text (*.rtf)\0*.rtf\0All Files (*.*)\0*.*\0\0";
+        ofn.lpstrDefExt = L"docx";
+    }
+    ofn.lpstrFile = fileBuf;
+    ofn.nMaxFile = 4096;
+    std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
+    ofn.lpstrInitialDir = DirExistsW(initDir) ? initDir.c_str() : g_defaultDocsDir.c_str();
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    BOOL ok = GetSaveFileNameW(&ofn);
+    if (owner) DestroyWindow(owner);
+    if (SUCCEEDED(hr)) CoUninitialize();
+    if (ok) {
+        outPath = fileBuf;
+        return true;
+    }
+    return false;
+}
+
+static bool ShowFolderDialogW(const wchar_t* title, std::wstring& outDir) {
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    HWND owner = CreateThreadDialogOwnerW();
+    BROWSEINFOW bi{};
+    bi.hwndOwner = owner;
+    bi.lpszTitle = title;
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+    bool ok = false;
+    if (pidl) {
+        wchar_t path[MAX_PATH] = {};
+        if (SHGetPathFromIDListW(pidl, path)) {
+            outDir = path;
+            ok = true;
+        }
+        CoTaskMemFree(pidl);
+    }
+    if (owner) DestroyWindow(owner);
+    if (SUCCEEDED(hr)) CoUninitialize();
+    return ok;
+}
+
+// --- Native WinHTTP Streaming Downloader ---
+static bool WinHttpDownload(int taskIdx, const std::wstring& url, const std::wstring& destPath, std::string& errOut) {
+    URL_COMPONENTS uc{}; uc.dwStructSize = sizeof(uc);
+    wchar_t host[256] = {}, pathBuf[2048] = {};
+    uc.lpszHostName = host; uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = pathBuf; uc.dwUrlPathLength = 2048;
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) { errOut = "Invalid URL"; return false; }
+
+    HINTERNET hS = WinHttpOpen(L"OpenDesk/3.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    if (!hS) { errOut = "WinHttpOpen failed"; return false; }
+    WinHttpSetTimeouts(hS, 15000, 30000, 60000, 180000);
+    DWORD rp = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(hS, WINHTTP_OPTION_REDIRECT_POLICY, &rp, sizeof(rp));
+
+    HINTERNET hC = WinHttpConnect(hS, host, uc.nPort, 0);
+    DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+    HINTERNET hR = hC ? WinHttpOpenRequest(hC, L"GET", pathBuf, nullptr, nullptr, nullptr, flags) : nullptr;
+
+    bool ok = false;
+    if (hR && WinHttpSendRequest(hR, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(hR, nullptr)) {
+        DWORD sc = 0, scSz = sizeof(sc);
+        WinHttpQueryHeaders(hR, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &sc, &scSz, nullptr);
+        if (sc < 200 || sc >= 300) {
+            errOut = "HTTP " + std::to_string(sc);
+        } else {
+            wchar_t clBuf[64] = {}; DWORD clSz = sizeof(clBuf);
+            ULONGLONG total = 0;
+            if (WinHttpQueryHeaders(hR, WINHTTP_QUERY_CONTENT_LENGTH, nullptr, clBuf, &clSz, nullptr)) {
+                total = _wcstoui64(clBuf, nullptr, 10);
+            }
+            HANDLE hf = CreateFileW(destPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (hf == INVALID_HANDLE_VALUE) {
+                errOut = "Could not create temp download file";
+            } else {
+                std::vector<BYTE> buf(65536);
+                ULONGLONG done = 0;
+                auto t0 = std::chrono::steady_clock::now();
+                auto last = t0;
+                bool ioOk = true;
+                while (true) {
+                    if (taskIdx >= 0 && InterlockedCompareExchange(&g_cancelFlags[taskIdx], 0, 0) != 0) {
+                        errOut = "Cancelled by user"; ioOk = false; break;
+                    }
+                    DWORD avail = 0;
+                    if (!WinHttpQueryDataAvailable(hR, &avail)) { errOut = "Connection lost"; ioOk = false; break; }
+                    if (avail == 0) break;
+                    DWORD toRead = std::min<DWORD>(avail, (DWORD)buf.size());
+                    DWORD rd = 0;
+                    if (!WinHttpReadData(hR, buf.data(), toRead, &rd)) { errOut = "Read failed"; ioOk = false; break; }
+                    DWORD wr = 0;
+                    if (!WriteFile(hf, buf.data(), rd, &wr, nullptr) || wr != rd) { errOut = "Disk write failed"; ioOk = false; break; }
+                    done += wr;
+
+                    if (taskIdx >= 0) {
+                        auto now = std::chrono::steady_clock::now();
+                        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last).count() >= 180) {
+                            last = now;
+                            double sec = std::max(0.1, std::chrono::duration<double>(now - t0).count());
+                            EnterCriticalSection(&g_lock);
+                            g_tasks[taskIdx].downloadedMB = (double)done / 1048576.0;
+                            g_tasks[taskIdx].totalMB      = total > 0 ? (double)total / 1048576.0 : MODULES[taskIdx].sizeMB;
+                            g_tasks[taskIdx].speedMBs     = g_tasks[taskIdx].downloadedMB / sec;
+                            g_tasks[taskIdx].percent      = total > 0 ? (int)((done * 90) / total) : 45;
+                            char m[160];
+                            snprintf(m, sizeof(m), "Downloading %s (%.1f / %.1f MB · %.1f MB/s)",
+                                MODULES[taskIdx].name, g_tasks[taskIdx].downloadedMB, g_tasks[taskIdx].totalMB, g_tasks[taskIdx].speedMBs);
+                            g_tasks[taskIdx].message = m;
+                            LeaveCriticalSection(&g_lock);
+                        }
+                    }
+                }
+                CloseHandle(hf);
+                ok = ioOk;
+                if (!ok) DeleteFileW(destPath.c_str());
+            }
+        }
+    } else {
+        errOut = "Network unreachable";
+    }
+    if (hR) WinHttpCloseHandle(hR);
+    if (hC) WinHttpCloseHandle(hC);
+    WinHttpCloseHandle(hS);
+    return ok;
+}
+
+static bool WinHttpGetText(const std::wstring& url, std::string& out) {
+    URL_COMPONENTS uc{}; uc.dwStructSize = sizeof(uc);
+    wchar_t host[256] = {}, pathBuf[2048] = {};
+    uc.lpszHostName = host; uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = pathBuf; uc.dwUrlPathLength = 2048;
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) return false;
+    HINTERNET hS = WinHttpOpen(L"ArtOffice/2.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    if (!hS) return false;
+    HINTERNET hC = WinHttpConnect(hS, host, uc.nPort, 0);
+    DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+    HINTERNET hR = hC ? WinHttpOpenRequest(hC, L"GET", pathBuf, nullptr, nullptr, nullptr, flags) : nullptr;
+    bool ok = false;
+    if (hR && WinHttpSendRequest(hR, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(hR, nullptr)) {
+        DWORD sc = 0, sz = sizeof(sc);
+        WinHttpQueryHeaders(hR, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &sc, &sz, nullptr);
+        if (sc == 200) {
+            out.clear();
+            DWORD avail = 0;
+            while (WinHttpQueryDataAvailable(hR, &avail) && avail > 0) {
+                std::string chunk(avail, '\0');
+                DWORD rd = 0;
+                if (WinHttpReadData(hR, &chunk[0], avail, &rd) && rd > 0) out.append(chunk.data(), rd);
+            }
+            ok = true;
+        }
+    }
+    if (hR) WinHttpCloseHandle(hR);
+    if (hC) WinHttpCloseHandle(hC);
+    WinHttpCloseHandle(hS);
+    return ok;
+}
+
+static void WinHttpPostJsonLocal(const wchar_t* path, const std::string& body) {
+    HINTERNET hS = WinHttpOpen(L"ArtOffice/2.2", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
+    if (!hS) return;
+    HINTERNET hC = WinHttpConnect(hS, L"127.0.0.1", SERVER_PORT, 0);
+    HINTERNET hR = hC ? WinHttpOpenRequest(hC, L"POST", path, nullptr, nullptr, nullptr, 0) : nullptr;
+    if (hR) {
+        const wchar_t* hdr = L"Content-Type: application/json\r\n";
+        if (WinHttpSendRequest(hR, hdr, (DWORD)wcslen(hdr), (LPVOID)body.data(), (DWORD)body.size(), (DWORD)body.size(), 0)) {
+            WinHttpReceiveResponse(hR, nullptr);
+        }
+        WinHttpCloseHandle(hR);
+    }
+    if (hC) WinHttpCloseHandle(hC);
+    WinHttpCloseHandle(hS);
+}
+
+static bool WinHttpRequestEx(
+    const std::wstring& method,
+    const std::wstring& fullUrl,
+    const std::string& body,
+    const std::wstring& contentType,
+    const std::wstring& authBearer,
+    DWORD& statusOut,
+    std::string& respOut
+) {
+    statusOut = 0;
+    respOut.clear();
+    URL_COMPONENTS uc{}; uc.dwStructSize = sizeof(uc);
+    wchar_t host[256] = {}, pathBuf[2048] = {};
+    uc.lpszHostName = host; uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = pathBuf; uc.dwUrlPathLength = 2048;
+    if (!WinHttpCrackUrl(fullUrl.c_str(), 0, 0, &uc)) return false;
+
+    HINTERNET hS = WinHttpOpen(L"ArtOffice/2.6", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    if (!hS) return false;
+    HINTERNET hC = WinHttpConnect(hS, host, uc.nPort, 0);
+    DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+    HINTERNET hR = hC ? WinHttpOpenRequest(hC, method.c_str(), pathBuf, nullptr, nullptr, nullptr, flags) : nullptr;
+    bool ok = false;
+    if (hR) {
+        std::wstring hdrs;
+        if (!contentType.empty()) hdrs += L"Content-Type: " + contentType + L"\r\n";
+        if (!authBearer.empty()) hdrs += L"Authorization: Bearer " + authBearer + L"\r\n";
+        LPVOID payload = body.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)body.data();
+        DWORD len = (DWORD)body.size();
+        if (WinHttpSendRequest(hR, hdrs.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hdrs.c_str(),
+            hdrs.empty() ? 0 : (DWORD)hdrs.size(), payload, len, len, 0) &&
+            WinHttpReceiveResponse(hR, nullptr)) {
+            DWORD sz = sizeof(statusOut);
+            WinHttpQueryHeaders(hR, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &statusOut, &sz, nullptr);
+            DWORD avail = 0;
+            while (WinHttpQueryDataAvailable(hR, &avail) && avail > 0) {
+                std::string chunk(avail, '\0');
+                DWORD rd = 0;
+                if (WinHttpReadData(hR, &chunk[0], avail, &rd) && rd > 0) respOut.append(chunk.data(), rd);
+            }
+            ok = true;
+        }
+        WinHttpCloseHandle(hR);
+    }
+    if (hC) WinHttpCloseHandle(hC);
+    WinHttpCloseHandle(hS);
+    return ok;
+}
+
+static bool ExtractZipNative(const std::wstring& zipPath, const std::wstring& destDir) {
+    EnsureDirRecursive(destDir);
+    std::wstring cmd = L"tar.exe -xf \"" + zipPath + L"\" -C \"" + destDir + L"\"";
+    STARTUPINFOW si{}; si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> buf(cmd.begin(), cmd.end()); buf.push_back(0);
+    if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return false;
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1; GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    return code == 0;
+}
+
+static DWORD WINAPI ModuleInstallWorker(LPVOID param) {
+    int idx = (int)(INT_PTR)param;
+    const auto& mod = MODULES[idx];
+    std::wstring staging = g_dataDir + L"\\.staging";
+    EnsureDirRecursive(staging);
+    std::wstring zipPath = staging + L"\\" + mod.keyW + L"-web.zip";
+
+    std::string err;
+    if (!WinHttpDownload(idx, mod.webUrl, zipPath, err)) {
+        EnterCriticalSection(&g_lock);
+        g_tasks[idx].phase = "error";
+        g_tasks[idx].message = std::string(mod.name) + " download failed: " + err;
+        LeaveCriticalSection(&g_lock);
+        return 0;
+    }
+
+    EnterCriticalSection(&g_lock);
+    g_tasks[idx].phase = "verifying";
+    g_tasks[idx].percent = 93;
+    g_tasks[idx].message = std::string("Verifying SHA-256 signature for ") + mod.name + "...";
+    LeaveCriticalSection(&g_lock);
+
+    std::wstring sha = ComputeSha256(zipPath);
+    if (_wcsicmp(sha.c_str(), mod.webSha256) != 0) {
+        DeleteFileW(zipPath.c_str());
+        EnterCriticalSection(&g_lock);
+        g_tasks[idx].phase = "error";
+        g_tasks[idx].message = std::string("SHA-256 verification failed for ") + mod.name + ". Click Retry.";
+        LeaveCriticalSection(&g_lock);
+        return 0;
+    }
+
+    EnterCriticalSection(&g_lock);
+    g_tasks[idx].phase = "extracting";
+    g_tasks[idx].percent = 96;
+    g_tasks[idx].message = std::string("Installing ") + mod.name + " into OpenDesk...";
+    LeaveCriticalSection(&g_lock);
+
+    std::wstring destDir = g_modulesDir + L"\\" + mod.keyW;
+    RemoveDirRecursiveW(destDir);
+    if (!ExtractZipNative(zipPath, destDir)) {
+        DeleteFileW(zipPath.c_str());
+        EnterCriticalSection(&g_lock);
+        g_tasks[idx].phase = "error";
+        g_tasks[idx].message = std::string("Extraction failed for ") + mod.name;
+        LeaveCriticalSection(&g_lock);
+        return 0;
+    }
+    DeleteFileW(zipPath.c_str());
+    WriteSettingStr(L"Modules", mod.keyW, mod.version);
+
+    EnterCriticalSection(&g_lock);
+    g_tasks[idx].phase = "installed";
+    g_tasks[idx].percent = 100;
+    g_tasks[idx].message = std::string(mod.name) + " v" + mod.version + " ready inside OpenDesk!";
+    LeaveCriticalSection(&g_lock);
+    return 0;
+}
+
+static void TriggerModuleInstall(int idx) {
+    EnterCriticalSection(&g_lock);
+    if (g_tasks[idx].phase == "downloading" || g_tasks[idx].phase == "verifying" || g_tasks[idx].phase == "extracting") {
+        LeaveCriticalSection(&g_lock);
+        return;
+    }
+    InterlockedExchange(&g_cancelFlags[idx], 0);
+    g_tasks[idx].phase = "downloading";
+    g_tasks[idx].percent = 2;
+    g_tasks[idx].downloadedMB = 0;
+    g_tasks[idx].totalMB = MODULES[idx].sizeMB;
+    g_tasks[idx].speedMBs = 0;
+    g_tasks[idx].message = std::string("Connecting to download ") + MODULES[idx].name + "...";
+    LeaveCriticalSection(&g_lock);
+
+    HANDLE ht = CreateThread(nullptr, 0, ModuleInstallWorker, (LPVOID)(INT_PTR)idx, 0, nullptr);
+    if (ht) CloseHandle(ht);
+}
+
+// --- HTTP Response Helpers ---
+static bool SendAll(SOCKET s, const char* data, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        int r = send(s, data + sent, (int)std::min<size_t>(len - sent, 65536), 0);
+        if (r <= 0) return false;
+        sent += (size_t)r;
+    }
+    return true;
+}
+
+static void SendHttp(SOCKET s, int code, const char* statusText, const char* ctype, const std::string& body, const char* extraHdr = "") {
+    std::ostringstream hdr;
+    hdr << "HTTP/1.1 " << code << " " << statusText << "\r\n"
+        << "Content-Type: " << ctype << "\r\n"
+        << "Content-Length: " << body.size() << "\r\n"
+        << "X-Content-Type-Options: nosniff\r\n"
+        << "Connection: close\r\n"
+        << extraHdr
+        << "\r\n";
+    std::string h = hdr.str();
+    SendAll(s, h.data(), h.size());
+    if (!body.empty()) SendAll(s, body.data(), body.size());
+}
+
+static const char* MimeForPath(const std::wstring& p) {
+    size_t d = p.find_last_of(L'.');
+    if (d == std::wstring::npos) return "application/octet-stream";
+    std::wstring ext = p.substr(d);
+    for (auto& c : ext) c = (wchar_t)towlower(c);
+    if (ext == L".html") return "text/html; charset=utf-8";
+    if (ext == L".js" || ext == L".mjs") return "text/javascript; charset=utf-8";
+    if (ext == L".css") return "text/css; charset=utf-8";
+    if (ext == L".json") return "application/json; charset=utf-8";
+    if (ext == L".wasm") return "application/wasm";
+    if (ext == L".svg") return "image/svg+xml";
+    if (ext == L".ico") return "image/x-icon";
+    if (ext == L".png") return "image/png";
+    if (ext == L".woff2") return "font/woff2";
+    return "application/octet-stream";
+}
+
+static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool /*immutable*/, const char* forceMime = nullptr, bool headOnly = false) {
+    HANDLE hf = CreateFileW(fullPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) { SendHttp(s, 404, "Not Found", "text/plain", "Not Found"); return; }
+    LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
+
+    std::ostringstream hdr;
+    hdr << "HTTP/1.1 200 OK\r\n"
+        << "Content-Type: " << (forceMime ? forceMime : MimeForPath(fullPath)) << "\r\n"
+        << "Content-Length: " << sz.QuadPart << "\r\n"
+        << "Access-Control-Allow-Origin: *\r\n"
+        << "Cache-Control: no-cache\r\n"
+        << "X-Content-Type-Options: nosniff\r\n"
+        << "Connection: close\r\n\r\n";
+    std::string h = hdr.str();
+    if (!SendAll(s, h.data(), h.size()) || headOnly) { CloseHandle(hf); return; }
+
+    std::vector<char> buf(65536);
+    DWORD rd = 0;
+    while (ReadFile(hf, buf.data(), (DWORD)buf.size(), &rd, nullptr) && rd > 0) {
+        if (!SendAll(s, buf.data(), rd)) break;
+    }
+    CloseHandle(hf);
+}
+
+// --- JSON Builders ---
+static std::string BuildRecentJson() {
+    EnterCriticalSection(&g_lock);
+    auto items = LoadRecentUnlocked();
+    LeaveCriticalSection(&g_lock);
+
+    std::ostringstream ss;
+    ss << "{\"items\":[";
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (i > 0) ss << ",";
+        std::wstring pw = Utf8ToWide(items[i].path);
+        bool exists = FileExistsW(pw);
+        ULONGLONG sz = exists ? GetFileSizeWPath(pw) : items[i].size;
+        ss << "{"
+           << "\"pinned\":" << (items[i].pinned ? "true" : "false") << ","
+           << "\"appKey\":\"" << JsonEsc(items[i].appKey) << "\","
+           << "\"name\":\"" << JsonEsc(BaseNameUtf8(items[i].path)) << "\","
+           << "\"dir\":\"" << JsonEsc(DirNameUtf8(items[i].path)) << "\","
+           << "\"path\":\"" << JsonEsc(items[i].path) << "\","
+           << "\"size\":" << sz << ","
+           << "\"modified\":\"" << JsonEsc(items[i].modifiedIso) << "\","
+           << "\"exists\":" << (exists ? "true" : "false")
+           << "}";
+    }
+    ss << "]}";
+    return ss.str();
+}
+
+static std::string BuildBackupsJson() {
+    EnterCriticalSection(&g_lock);
+    auto entries = LoadBackupsUnlocked();
+    LeaveCriticalSection(&g_lock);
+
+    ULONGLONG totalBytes = 0;
+    for (const auto& b : entries) totalBytes += b.size;
+
+    std::ostringstream ss;
+    ss << "{\"backupDir\":\"" << JsonEsc(WideToUtf8(GetBackupDirW())) << "\","
+       << "\"autoBackupOnSave\":" << (ReadSettingStr(L"Backup", L"AutoOnSave", L"1") == "1" ? "true" : "false") << ","
+       << "\"lastBackupAt\":\"" << JsonEsc(ReadSettingStr(L"Backup", L"LastBackupAt", L"")) << "\","
+       << "\"totalBytes\":" << totalBytes << ","
+       << "\"snapshots\":[";
+    for (size_t i = 0; i < entries.size(); ++i) {
+        if (i > 0) ss << ",";
+        ss << "{"
+           << "\"id\":\"" << JsonEsc(entries[i].id) << "\","
+           << "\"timestamp\":\"" << JsonEsc(entries[i].timestamp) << "\","
+           << "\"appKey\":\"" << JsonEsc(entries[i].appKey) << "\","
+           << "\"name\":\"" << JsonEsc(BaseNameUtf8(entries[i].origPath)) << "\","
+           << "\"size\":" << entries[i].size << ","
+           << "\"sha256\":\"" << JsonEsc(entries[i].sha256.substr(0, 16)) << "\","
+           << "\"origPath\":\"" << JsonEsc(entries[i].origPath) << "\","
+           << "\"backupPath\":\"" << JsonEsc(entries[i].backupPath) << "\""
+           << "}";
+    }
+    ss << "]}";
+    return ss.str();
+}
+
+static std::string BuildStatusJson() {
+    MEMORYSTATUSEX ms{}; ms.dwLength = sizeof(ms);
+    GlobalMemoryStatusEx(&ms);
+    DWORD totalRamGB = (DWORD)((ms.ullTotalPhys + 536870912ULL) / 1073741824ULL);
+
+    EnterCriticalSection(&g_lock);
+    auto pending = g_pendingExternalOpens;
+    g_pendingExternalOpens.clear();
+    auto recentCount = LoadRecentUnlocked().size();
+    auto backupCount = LoadBackupsUnlocked().size();
+    LeaveCriticalSection(&g_lock);
+
+    std::ostringstream ss;
+    ss << "{\"version\":\"" << APP_VERSION_A << "\","
+       << "\"engine\":\"Native 64-bit C++ Win32 Host + Compiled Rust Engines (Zero Node.js)\","
+       << "\"ramGB\":" << totalRamGB << ","
+       << "\"theme\":\"" << JsonEsc(ReadSettingStr(L"UI", L"Theme", L"light")) << "\","
+       << "\"lang\":\"" << JsonEsc(ReadSettingStr(L"UI", L"Lang", L"en")) << "\","
+       << "\"highContrast\":" << (ReadSettingStr(L"UI", L"HighContrast", L"0") == "1" ? "true" : "false") << ","
+       << "\"uiZoom\":" << std::max(75, std::min(150, atoi(ReadSettingStr(L"UI", L"UiZoom", L"100").c_str()))) << ","
+       << "\"startupMode\":\"" << JsonEsc(ReadSettingStr(L"UI", L"StartupMode", L"home")) << "\","
+       << "\"gpuMode\":\"" << JsonEsc(ReadSettingStr(L"UI", L"GpuMode", L"webgl")) << "\","
+       << "\"toolbarItems\":\"" << JsonEsc(ReadSettingStr(L"UI", L"ToolbarItems", L"new,open,backup,defaults,lang,theme")) << "\","
+       << "\"termsAccepted\":" << (ReadSettingStr(L"Legal", L"TermsAccepted", L"0") == "1" ? "true" : "false") << ","
+       << "\"firstSetupDone\":" << (ReadSettingStr(L"UI", L"FirstSetupDone", L"0") == "1" ? "true" : "false") << ","
+       << "\"confirmClose\":" << (ReadSettingStr(L"UI", L"ConfirmClose", L"1") == "1" ? "true" : "false") << ","
+       << "\"offlineMode\":" << (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1" ? "true" : "false") << ","
+       << "\"backupRetention\":" << std::max(5, atoi(ReadSettingStr(L"Backup", L"Retention", L"100").c_str())) << ","
+       << "\"autoBackupOnSave\":" << (ReadSettingStr(L"Backup", L"AutoOnSave", L"1") == "1" ? "true" : "false") << ","
+       << "\"cloudSignedIn\":" << (!ReadSettingStr(L"Cloud", L"Token", L"").empty() ? "true" : "false") << ","
+       << "\"cloudEmail\":\"" << JsonEsc(ReadSettingStr(L"Cloud", L"Email", L"")) << "\","
+       << "\"cloudName\":\"" << JsonEsc(ReadSettingStr(L"Cloud", L"DisplayName", L"")) << "\","
+       << "\"cloudSyncMode\":\"" << JsonEsc(ReadSettingStr(L"Cloud", L"SyncMode", L"manual")) << "\","
+       << "\"cloudEncrypt\":" << (ReadSettingStr(L"Cloud", L"Encrypt", L"1") == "1" ? "true" : "false") << ","
+       << "\"authorName\":\"" << JsonEsc(ReadSettingStr(L"User", L"AuthorName", L"")) << "\","
+       << "\"dataDir\":\"" << JsonEsc(WideToUtf8(g_dataDir)) << "\","
+       << "\"backupDir\":\"" << JsonEsc(WideToUtf8(GetBackupDirW())) << "\","
+       << "\"defaultSaveDir\":\"" << JsonEsc(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str())) << "\","
+       << "\"lastBackupAt\":\"" << JsonEsc(ReadSettingStr(L"Backup", L"LastBackupAt", L"")) << "\","
+       << "\"recentCount\":" << recentCount << ","
+       << "\"backupCount\":" << backupCount << ","
+       << "\"pendingOpens\":[";
+    for (size_t i = 0; i < pending.size(); ++i) {
+        if (i > 0) ss << ",";
+        ss << "\"" << JsonEsc(pending[i]) << "\"";
+    }
+    ss << "],\"modules\":[";
+
+    EnterCriticalSection(&g_lock);
+    for (int i = 0; i < 4; ++i) {
+        if (i > 0) ss << ",";
+        bool inst = !FindModuleIndexDir(i).empty();
+        bool bundled = !FindModuleInBase(g_exeDir + L"\\modules\\" + MODULES[i].keyW).empty();
+        std::string instVer = bundled ? MODULES[i].version : ReadSettingStr(L"Modules", MODULES[i].keyW, L"");
+        bool outdated = inst && !bundled && (instVer != MODULES[i].version);
+        TaskState st = g_tasks[i];
+        if (inst && st.phase == "idle") { st.phase = "installed"; st.percent = 100; st.message = bundled ? "Bundled Offline inside Installer" : (outdated ? "Update available (v3.3.0 clean brand)" : "Ready Offline inside OpenDesk"); }
+        ss << "{"
+           << "\"key\":\"" << MODULES[i].key << "\","
+           << "\"name\":\"" << MODULES[i].name << "\","
+           << "\"version\":\"" << MODULES[i].version << "\","
+           << "\"installedVersion\":\"" << JsonEsc(instVer) << "\","
+           << "\"outdated\":" << (outdated ? "true" : "false") << ","
+           << "\"desc\":\"" << JsonEsc(MODULES[i].desc) << "\","
+           << "\"sizeMB\":" << MODULES[i].sizeMB << ","
+           << "\"installed\":" << (inst ? "true" : "false") << ","
+           << "\"bundled\":" << (bundled ? "true" : "false") << ","
+           << "\"phase\":\"" << st.phase << "\","
+           << "\"percent\":" << st.percent << ","
+           << "\"downloadedMB\":" << std::fixed << std::setprecision(1) << st.downloadedMB << ","
+           << "\"totalMB\":" << st.totalMB << ","
+           << "\"speedMBs\":" << st.speedMBs << ","
+           << "\"message\":\"" << JsonEsc(st.message) << "\""
+           << "}";
+    }
+    LeaveCriticalSection(&g_lock);
+    ss << "]}";
+    return ss.str();
+}
+
+// --- HTTP Client Request Handler ---
+static DWORD WINAPI ClientHandler(LPVOID param) {
+    SOCKET s = (SOCKET)(UINT_PTR)param;
+    EnterCriticalSection(&g_lock);
+    g_lastActivity = GetTickCount64();
+    LeaveCriticalSection(&g_lock);
+
+    DWORD timeout = 60000;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
+
+    std::string req;
+    char tmp[16384];
+    size_t hdrEnd = std::string::npos;
+    while (hdrEnd == std::string::npos && req.size() < 65536) {
+        int n = recv(s, tmp, sizeof(tmp), 0);
+        if (n <= 0) { closesocket(s); return 0; }
+        req.append(tmp, n);
+        hdrEnd = req.find("\r\n\r\n");
+    }
+    if (hdrEnd == std::string::npos) { closesocket(s); return 0; }
+
+    size_t sp1 = req.find(' ');
+    size_t sp2 = sp1 != std::string::npos ? req.find(' ', sp1 + 1) : std::string::npos;
+    if (sp1 == std::string::npos || sp2 == std::string::npos) { closesocket(s); return 0; }
+    std::string method = req.substr(0, sp1);
+    std::string rawUrl = req.substr(sp1 + 1, sp2 - sp1 - 1);
+    size_t qpos = rawUrl.find('?');
+    std::string pathStr = qpos != std::string::npos ? rawUrl.substr(0, qpos) : rawUrl;
+
+    std::string body = req.substr(hdrEnd + 4);
+    size_t clPos = req.find("Content-Length:");
+    if (clPos == std::string::npos) clPos = req.find("content-length:");
+    if (clPos != std::string::npos && clPos < hdrEnd) {
+        size_t cl = (size_t)std::strtoull(req.c_str() + clPos + 15, nullptr, 10);
+        const size_t maxBody = 268435456; // 256 MB max document save
+        if (cl > maxBody) {
+            SendHttp(s, 413, "Payload Too Large", "application/json", "{\"error\":\"File exceeds 256 MB limit\"}");
+            closesocket(s);
+            return 0;
+        }
+        if (cl > body.size()) {
+            body.reserve(cl);
+            while (body.size() < cl) {
+                int m = recv(s, tmp, (int)std::min<size_t>(sizeof(tmp), cl - body.size()), 0);
+                if (m <= 0) break;
+                body.append(tmp, m);
+            }
+        }
+    }
+
+    // Security: block path traversal on URL routes
+    if (pathStr.find("..") != std::string::npos || pathStr.find('\\') != std::string::npos) {
+        SendHttp(s, 403, "Forbidden", "text/plain", "Forbidden");
+        closesocket(s);
+        return 0;
+    }
+
+    if (pathStr == "/health" || pathStr == "/api/heartbeat") {
+        EnterCriticalSection(&g_lock);
+        bool hasPending = !g_pendingExternalOpens.empty();
+        LeaveCriticalSection(&g_lock);
+        SendHttp(s, 200, "OK", "application/json",
+            std::string("{\"ok\":true,\"version\":\"") + APP_VERSION_A + "\",\"hasPending\":" + (hasPending ? "true" : "false") + "}",
+            "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/status") {
+        SendHttp(s, 200, "OK", "application/json", BuildStatusJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/open-external" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        if (!p.empty()) {
+            EnterCriticalSection(&g_lock);
+            g_pendingExternalOpens.push_back(p);
+            LeaveCriticalSection(&g_lock);
+        }
+        SendHttp(s, 200, "OK", "application/json", "{\"queued\":true}");
+    } else if (pathStr == "/api/recent" && method == "GET") {
+        SendHttp(s, 200, "OK", "application/json", BuildRecentJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/recent/pin" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        EnterCriticalSection(&g_lock);
+        auto items = LoadRecentUnlocked();
+        for (auto& it : items) {
+            if (_stricmp(it.path.c_str(), p.c_str()) == 0) it.pinned = !it.pinned;
+        }
+        SaveRecentUnlocked(items);
+        LeaveCriticalSection(&g_lock);
+        SendHttp(s, 200, "OK", "application/json", BuildRecentJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/recent/remove" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        EnterCriticalSection(&g_lock);
+        auto items = LoadRecentUnlocked();
+        items.erase(std::remove_if(items.begin(), items.end(), [&](const RecentItem& it) {
+            return _stricmp(it.path.c_str(), p.c_str()) == 0;
+        }), items.end());
+        SaveRecentUnlocked(items);
+        LeaveCriticalSection(&g_lock);
+        SendHttp(s, 200, "OK", "application/json", BuildRecentJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/recent/clear" && method == "POST") {
+        EnterCriticalSection(&g_lock);
+        auto items = LoadRecentUnlocked();
+        items.erase(std::remove_if(items.begin(), items.end(), [](const RecentItem& it) { return !it.pinned; }), items.end());
+        SaveRecentUnlocked(items);
+        LeaveCriticalSection(&g_lock);
+        SendHttp(s, 200, "OK", "application/json", BuildRecentJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/dialog/open" && method == "POST") {
+        std::wstring chosen;
+        if (ShowOpenFileDialogW(chosen)) {
+            std::string p = WideToUtf8(chosen);
+            std::string appKey = DetectAppKeyFromPath(p);
+            TouchRecentDocument(p, appKey);
+            std::ostringstream out;
+            out << "{\"cancelled\":false,\"path\":\"" << JsonEsc(p)
+                << "\",\"name\":\"" << JsonEsc(BaseNameUtf8(p))
+                << "\",\"appKey\":\"" << appKey
+                << "\",\"size\":" << GetFileSizeWPath(chosen) << "}";
+            SendHttp(s, 200, "OK", "application/json", out.str());
+        } else {
+            SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+        }
+    } else if (pathStr == "/api/dialog/save" && method == "POST") {
+        std::string suggested = JsonGetStr(body, "suggestedName");
+        std::string appKey = JsonGetStr(body, "appKey");
+        if (suggested.empty()) suggested = "Document.docx";
+        std::wstring chosen;
+        if (ShowSaveFileDialogW(Utf8ToWide(suggested), appKey, chosen)) {
+            std::string p = WideToUtf8(chosen);
+            std::ostringstream out;
+            out << "{\"cancelled\":false,\"path\":\"" << JsonEsc(p)
+                << "\",\"name\":\"" << JsonEsc(BaseNameUtf8(p)) << "\"}";
+            SendHttp(s, 200, "OK", "application/json", out.str());
+        } else {
+            SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+        }
+    } else if (pathStr == "/api/dialog/folder" && method == "POST") {
+        std::string target = JsonGetStr(body, "target");
+        std::wstring chosen;
+        if (ShowFolderDialogW(target == "save" ? L"Choose Default Documents Folder" : L"Choose OpenDesk Local Backup Folder", chosen)) {
+            std::string p = WideToUtf8(chosen);
+            if (target == "save") WriteSettingStr(L"Storage", L"DefaultSaveDir", p);
+            else WriteSettingStr(L"Backup", L"Dir", p);
+            SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":false,\"path\":\"" + JsonEsc(p) + "\"}");
+        } else {
+            SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+        }
+    } else if (pathStr == "/api/file/read" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        std::wstring pw = Utf8ToWide(p);
+        if (p.empty() || !FileExistsW(pw)) {
+            SendHttp(s, 404, "Not Found", "application/json", "{\"error\":\"File no longer exists at that path\"}");
+        } else {
+            TouchRecentDocument(p);
+            StreamLocalFile(s, pw, false, "application/octet-stream");
+        }
+    } else if (pathStr == "/api/file/write" && method == "POST") {
+        std::string p = GetQueryParam(rawUrl, "path");
+        if (p.empty()) {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Missing path\"}");
+        } else {
+            std::wstring pw = Utf8ToWide(p);
+            std::string err;
+            if (!WriteFileAtomicW(pw, body.data(), body.size(), err)) {
+                SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+            } else {
+                TouchRecentDocument(p);
+                bool backedUp = false;
+                if (ReadSettingStr(L"Backup", L"AutoOnSave", L"1") == "1") {
+                    std::string berr;
+                    backedUp = CreateBackupSnapshot(p, berr);
+                }
+                std::ostringstream out;
+                out << "{\"saved\":true,\"path\":\"" << JsonEsc(p)
+                    << "\",\"name\":\"" << JsonEsc(BaseNameUtf8(p))
+                    << "\",\"size\":" << body.size()
+                    << ",\"backedUp\":" << (backedUp ? "true" : "false") << "}";
+                SendHttp(s, 200, "OK", "application/json", out.str());
+            }
+        }
+    } else if (pathStr == "/api/file/reveal" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        std::wstring arg = L"/select,\"" + Utf8ToWide(p) + L"\"";
+        ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+        SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
+    } else if (pathStr == "/api/file/open-default" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        std::wstring pw = Utf8ToWide(p);
+        if (!p.empty() && FileExistsW(pw)) {
+            ShellExecuteW(nullptr, L"open", pw.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
+        } else {
+            SendHttp(s, 404, "Not Found", "application/json", "{\"error\":\"File not found\"}");
+        }
+    } else if (pathStr == "/api/backups" && method == "GET") {
+        SendHttp(s, 200, "OK", "application/json", BuildBackupsJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/backups/run" && method == "POST") {
+        std::string singlePath = JsonGetStr(body, "path");
+        int okCount = 0, skipCount = 0;
+        if (!singlePath.empty()) {
+            std::string err;
+            if (CreateBackupSnapshot(singlePath, err)) okCount++; else skipCount++;
+        } else {
+            EnterCriticalSection(&g_lock);
+            auto items = LoadRecentUnlocked();
+            LeaveCriticalSection(&g_lock);
+            for (const auto& it : items) {
+                std::string err;
+                if (FileExistsW(Utf8ToWide(it.path)) && CreateBackupSnapshot(it.path, err)) okCount++;
+                else skipCount++;
+            }
+        }
+        std::ostringstream out;
+        out << "{\"backedUp\":" << okCount << ",\"skipped\":" << skipCount << ",\"state\":" << BuildBackupsJson() << "}";
+        SendHttp(s, 200, "OK", "application/json", out.str());
+    } else if (pathStr == "/api/backups/restore" && method == "POST") {
+        std::string id = JsonGetStr(body, "id");
+        bool chooseDest = JsonHasTrue(body, "chooseDestination");
+        EnterCriticalSection(&g_lock);
+        auto entries = LoadBackupsUnlocked();
+        LeaveCriticalSection(&g_lock);
+        const BackupEntry* found = nullptr;
+        for (const auto& b : entries) if (b.id == id) { found = &b; break; }
+        if (!found) {
+            SendHttp(s, 404, "Not Found", "application/json", "{\"error\":\"Backup snapshot not found\"}");
+        } else {
+            std::wstring targetW = Utf8ToWide(found->origPath);
+            if (chooseDest) {
+                if (!ShowSaveFileDialogW(Utf8ToWide(BaseNameUtf8(found->origPath)), found->appKey, targetW)) {
+                    SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+                    closesocket(s);
+                    return 0;
+                }
+            }
+            size_t sl = targetW.find_last_of(L"\\/");
+            if (sl != std::wstring::npos) EnsureDirRecursive(targetW.substr(0, sl));
+            if (CopyFileW(Utf8ToWide(found->backupPath).c_str(), targetW.c_str(), FALSE)) {
+                std::string restoredPath = WideToUtf8(targetW);
+                TouchRecentDocument(restoredPath, found->appKey);
+                SendHttp(s, 200, "OK", "application/json",
+                    "{\"restored\":true,\"path\":\"" + JsonEsc(restoredPath) + "\",\"name\":\"" + JsonEsc(BaseNameUtf8(restoredPath)) + "\"}");
+            } else {
+                SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"Failed to restore file (target may be locked)\"}");
+            }
+        }
+    } else if (pathStr == "/api/backups/delete" && method == "POST") {
+        std::string id = JsonGetStr(body, "id");
+        EnterCriticalSection(&g_lock);
+        auto entries = LoadBackupsUnlocked();
+        for (const auto& b : entries) if (b.id == id) DeleteFileW(Utf8ToWide(b.backupPath).c_str());
+        entries.erase(std::remove_if(entries.begin(), entries.end(), [&](const BackupEntry& b) { return b.id == id; }), entries.end());
+        SaveBackupsUnlocked(entries);
+        LeaveCriticalSection(&g_lock);
+        SendHttp(s, 200, "OK", "application/json", BuildBackupsJson());
+    } else if (pathStr == "/api/backups/verify" && method == "POST") {
+        std::string id = JsonGetStr(body, "id");
+        EnterCriticalSection(&g_lock);
+        auto entries = LoadBackupsUnlocked();
+        LeaveCriticalSection(&g_lock);
+        const BackupEntry* found = nullptr;
+        for (const auto& b : entries) if (b.id == id) { found = &b; break; }
+        if (!found) {
+            SendHttp(s, 404, "Not Found", "application/json", "{\"error\":\"Snapshot not found\"}");
+        } else {
+            std::string actual = WideToUtf8(ComputeSha256(Utf8ToWide(found->backupPath)));
+            bool match = !actual.empty() && _stricmp(actual.c_str(), found->sha256.c_str()) == 0;
+            SendHttp(s, 200, "OK", "application/json",
+                std::string("{\"verified\":") + (match ? "true" : "false") +
+                ",\"sha256\":\"" + JsonEsc(actual.substr(0, 16)) + "\"}");
+        }
+    } else if (pathStr == "/api/backups/pick-and-backup" && method == "POST") {
+        std::wstring chosen;
+        if (!ShowOpenFileDialogW(chosen)) {
+            SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+        } else {
+            std::string p = WideToUtf8(chosen);
+            std::string err;
+            if (CreateBackupSnapshot(p, err)) {
+                TouchRecentDocument(p);
+                SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":false,\"backedUp\":true,\"name\":\"" + JsonEsc(BaseNameUtf8(p)) + "\",\"state\":" + BuildBackupsJson() + "}");
+            } else {
+                SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+            }
+        }
+    } else if (pathStr == "/api/backups/open-dir" && method == "POST") {
+        std::wstring bd = GetBackupDirW();
+        EnsureDirRecursive(bd);
+        ShellExecuteW(nullptr, L"open", bd.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
+    } else if (pathStr == "/api/module/remove" && method == "POST") {
+        std::string target = JsonGetStr(body, "key");
+        for (int i = 0; i < 4; ++i) {
+            if (target == MODULES[i].key) {
+                RemoveDirRecursiveW(g_modulesDir + L"\\" + MODULES[i].keyW);
+                EnterCriticalSection(&g_lock);
+                g_tasks[i] = TaskState{};
+                LeaveCriticalSection(&g_lock);
+            }
+        }
+        SendHttp(s, 200, "OK", "application/json", BuildStatusJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/diagnostics/export" && method == "POST") {
+        std::string content = JsonGetStr(body, "content");
+        std::wstring chosen;
+        if (!ShowSaveFileDialogW(L"OpenDesk-Diagnostics.txt", "word", chosen)) {
+            SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+        } else {
+            std::string err;
+            if (WriteFileAtomicW(chosen, content.data(), content.size(), err)) {
+                SendHttp(s, 200, "OK", "application/json", "{\"saved\":true,\"path\":\"" + JsonEsc(WideToUtf8(chosen)) + "\"}");
+            } else {
+                SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+            }
+        }
+    } else if (pathStr == "/api/cloud/register" && method == "POST") {
+        if (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1") {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Offline Mode is enabled in Settings. Disable it to sign up for optional Cloud Backup.\"}");
+        } else {
+            DWORD sc = 0; std::string resp;
+            if (!WinHttpRequestEx(L"POST", std::wstring(CLOUD_BASE_URL) + L"/api/cloud/register", body, L"application/json", L"", sc, resp)) {
+                SendHttp(s, 502, "Bad Gateway", "application/json", "{\"error\":\"Could not reach ArtOffice Cloud Backup service.\"}");
+            } else {
+                if (sc == 200) {
+                    std::string tok = JsonGetStr(resp, "token");
+                    std::string em = JsonGetStr(resp, "email");
+                    std::string dn = JsonGetStr(resp, "displayName");
+                    if (!tok.empty()) {
+                        WriteSettingStr(L"Cloud", L"Token", tok);
+                        WriteSettingStr(L"Cloud", L"Email", em);
+                        WriteSettingStr(L"Cloud", L"DisplayName", dn);
+                    }
+                }
+                SendHttp(s, (int)sc, sc == 200 ? "OK" : "Error", "application/json", resp);
+            }
+        }
+    } else if (pathStr == "/api/cloud/login" && method == "POST") {
+        if (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1") {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Offline Mode is enabled in Settings. Disable it to sign in to optional Cloud Backup.\"}");
+        } else {
+            DWORD sc = 0; std::string resp;
+            if (!WinHttpRequestEx(L"POST", std::wstring(CLOUD_BASE_URL) + L"/api/cloud/login", body, L"application/json", L"", sc, resp)) {
+                SendHttp(s, 502, "Bad Gateway", "application/json", "{\"error\":\"Could not reach ArtOffice Cloud Backup service.\"}");
+            } else {
+                if (sc == 200) {
+                    std::string tok = JsonGetStr(resp, "token");
+                    std::string em = JsonGetStr(resp, "email");
+                    std::string dn = JsonGetStr(resp, "displayName");
+                    if (!tok.empty()) {
+                        WriteSettingStr(L"Cloud", L"Token", tok);
+                        WriteSettingStr(L"Cloud", L"Email", em);
+                        WriteSettingStr(L"Cloud", L"DisplayName", dn);
+                    }
+                }
+                SendHttp(s, (int)sc, sc == 200 ? "OK" : "Error", "application/json", resp);
+            }
+        }
+    } else if (pathStr == "/api/cloud/logout" && method == "POST") {
+        WriteSettingStr(L"Cloud", L"Token", "");
+        WriteSettingStr(L"Cloud", L"Email", "");
+        WriteSettingStr(L"Cloud", L"DisplayName", "");
+        WriteSettingStr(L"Cloud", L"SyncMode", "manual");
+        SendHttp(s, 200, "OK", "application/json", BuildStatusJson());
+    } else if (pathStr == "/api/cloud/config" && method == "POST") {
+        std::string sm = JsonGetStr(body, "syncMode");
+        std::string enc = JsonGetStr(body, "encrypt");
+        if (!sm.empty()) WriteSettingStr(L"Cloud", L"SyncMode", sm);
+        if (!enc.empty()) WriteSettingStr(L"Cloud", L"Encrypt", enc);
+        SendHttp(s, 200, "OK", "application/json", BuildStatusJson());
+    } else if (pathStr == "/api/cloud/list" && method == "GET") {
+        std::string tok = ReadSettingStr(L"Cloud", L"Token", L"");
+        if (tok.empty()) {
+            SendHttp(s, 200, "OK", "application/json", "{\"signedIn\":false,\"usedBytes\":0,\"quotaBytes\":524288000,\"items\":[]}");
+        } else {
+            DWORD sc = 0; std::string resp;
+            if (!WinHttpRequestEx(L"GET", std::wstring(CLOUD_BASE_URL) + L"/api/cloud/list", "", L"", Utf8ToWide(tok), sc, resp)) {
+                SendHttp(s, 200, "OK", "application/json", "{\"signedIn\":true,\"offline\":true,\"usedBytes\":0,\"quotaBytes\":524288000,\"items\":[]}");
+            } else {
+                SendHttp(s, (int)sc, sc == 200 ? "OK" : "Error", "application/json", resp, "Cache-Control: no-store\r\n");
+            }
+        }
+    } else if (pathStr == "/api/cloud/upload" && method == "POST") {
+        std::string tok = ReadSettingStr(L"Cloud", L"Token", L"");
+        std::string email = ReadSettingStr(L"Cloud", L"Email", L"");
+        bool doEnc = ReadSettingStr(L"Cloud", L"Encrypt", L"1") == "1";
+        if (tok.empty()) {
+            SendHttp(s, 401, "Unauthorized", "application/json", "{\"error\":\"Sign in to Optional Cloud Backup first.\"}");
+        } else {
+            std::string targetPath = JsonGetStr(body, "path");
+            std::vector<std::string> toUpload;
+            if (!targetPath.empty()) {
+                toUpload.push_back(targetPath);
+            } else {
+                EnterCriticalSection(&g_lock);
+                auto items = LoadRecentUnlocked();
+                LeaveCriticalSection(&g_lock);
+                for (const auto& it : items) if (FileExistsW(Utf8ToWide(it.path))) toUpload.push_back(it.path);
+            }
+            int uploaded = 0;
+            std::string lastErr;
+            for (const auto& p : toUpload) {
+                std::string raw;
+                if (!ReadWholeFileW(Utf8ToWide(p), raw)) continue;
+                std::string payload = doEnc ? EncryptLocalPayload(raw, email + ":" + tok) : raw;
+                std::string name = BaseNameUtf8(p);
+                std::string appKey = DetectAppKeyFromPath(p);
+                std::ostringstream url;
+                url << WideToUtf8(CLOUD_BASE_URL) << "/api/cloud/upload?name=" << UrlEncode(name)
+                    << "&appKey=" << appKey << "&encrypted=" << (doEnc ? "1" : "0");
+                DWORD sc = 0; std::string resp;
+                if (WinHttpRequestEx(L"POST", Utf8ToWide(url.str()), payload, L"application/octet-stream", Utf8ToWide(tok), sc, resp) && sc == 200) {
+                    uploaded++;
+                } else {
+                    lastErr = JsonGetStr(resp, "error");
+                    if (lastErr.empty()) lastErr = "Upload failed";
+                }
+            }
+            std::ostringstream out;
+            out << "{\"uploaded\":" << uploaded << ",\"encrypted\":" << (doEnc ? "true" : "false")
+                << ",\"error\":\"" << JsonEsc(lastErr) << "\"}";
+            SendHttp(s, 200, "OK", "application/json", out.str());
+        }
+    } else if (pathStr == "/api/cloud/restore" && method == "POST") {
+        std::string tok = ReadSettingStr(L"Cloud", L"Token", L"");
+        std::string email = ReadSettingStr(L"Cloud", L"Email", L"");
+        std::string id = JsonGetStr(body, "id");
+        std::string name = JsonGetStr(body, "name");
+        std::string appKey = JsonGetStr(body, "appKey");
+        if (tok.empty() || id.empty()) {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Missing cloud session or backup ID.\"}");
+        } else {
+            DWORD sc = 0; std::string blob;
+            if (!WinHttpRequestEx(L"GET", std::wstring(CLOUD_BASE_URL) + L"/api/cloud/download?id=" + Utf8ToWide(id), "", L"", Utf8ToWide(tok), sc, blob) || sc != 200) {
+                SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Could not download cloud backup snapshot.\"}");
+            } else {
+                std::string plain;
+                if (!DecryptLocalPayload(blob, email + ":" + tok, plain)) {
+                    SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Decryption verification failed (integrity mismatch).\"}");
+                } else {
+                    std::wstring chosen;
+                    if (!ShowSaveFileDialogW(Utf8ToWide(name.empty() ? "Restored.docx" : name), appKey, chosen)) {
+                        SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+                    } else {
+                        std::string err;
+                        if (WriteFileAtomicW(chosen, plain.data(), plain.size(), err)) {
+                            std::string outPath = WideToUtf8(chosen);
+                            TouchRecentDocument(outPath, appKey);
+                            SendHttp(s, 200, "OK", "application/json", "{\"restored\":true,\"name\":\"" + JsonEsc(BaseNameUtf8(outPath)) + "\",\"path\":\"" + JsonEsc(outPath) + "\"}");
+                        } else {
+                            SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+                        }
+                    }
+                }
+            }
+        }
+    } else if (pathStr == "/api/cloud/delete" && method == "POST") {
+        std::string tok = ReadSettingStr(L"Cloud", L"Token", L"");
+        std::string id = JsonGetStr(body, "id");
+        DWORD sc = 0; std::string resp;
+        WinHttpRequestEx(L"DELETE", std::wstring(CLOUD_BASE_URL) + L"/api/cloud/delete?id=" + Utf8ToWide(id), "", L"", Utf8ToWide(tok), sc, resp);
+        SendHttp(s, 200, "OK", "application/json", resp.empty() ? "{\"deleted\":true}" : resp);
+    } else if (pathStr == "/api/associations" && method == "GET") {
+        SendHttp(s, 200, "OK", "application/json", BuildFileAssociationsJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/associations/set" && method == "POST") {
+        std::string key = JsonGetStr(body, "key");
+        bool enable = JsonHasTrue(body, "enable");
+        if (key.empty()) key = "all";
+        RegisterModuleAssociations(key, enable);
+        SendHttp(s, 200, "OK", "application/json", BuildFileAssociationsJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/associations/open-windows-settings" && method == "POST") {
+        ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
+        SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
+    } else if (pathStr == "/api/settings/reset" && method == "POST") {
+        WriteSettingStr(L"UI", L"Theme", "light");
+        WriteSettingStr(L"UI", L"Lang", "en");
+        WriteSettingStr(L"UI", L"HighContrast", "0");
+        WriteSettingStr(L"UI", L"UiZoom", "100");
+        WriteSettingStr(L"UI", L"StartupMode", "home");
+        WriteSettingStr(L"UI", L"GpuMode", "webgl");
+        WriteSettingStr(L"UI", L"ToolbarItems", "new,open,backup,defaults,lang,theme");
+        WriteSettingStr(L"UI", L"ConfirmClose", "1");
+        WriteSettingStr(L"Privacy", L"OfflineMode", "0");
+        WriteSettingStr(L"Backup", L"AutoOnSave", "1");
+        WriteSettingStr(L"Backup", L"Retention", "100");
+        SendHttp(s, 200, "OK", "application/json", BuildStatusJson());
+    } else if (pathStr == "/api/install" && method == "POST") {
+        std::string target = JsonGetStr(body, "key");
+        for (int i = 0; i < 4; ++i) {
+            if (target == "all" || target == MODULES[i].key) TriggerModuleInstall(i);
+        }
+        SendHttp(s, 200, "OK", "application/json", BuildStatusJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/cancel" && method == "POST") {
+        std::string target = JsonGetStr(body, "key");
+        for (int i = 0; i < 4; ++i) {
+            if (target == "all" || target == MODULES[i].key) InterlockedExchange(&g_cancelFlags[i], 1);
+        }
+        SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+    } else if (pathStr == "/api/settings" && method == "POST") {
+        std::string theme = JsonGetStr(body, "theme");
+        std::string lang = JsonGetStr(body, "lang");
+        std::string highC = JsonGetStr(body, "highContrast");
+        std::string uiZoom = JsonGetStr(body, "uiZoom");
+        std::string startupM = JsonGetStr(body, "startupMode");
+        std::string gpuM = JsonGetStr(body, "gpuMode");
+        std::string tbItems = JsonGetStr(body, "toolbarItems");
+        std::string terms = JsonGetStr(body, "termsAccepted");
+        std::string autoBk = JsonGetStr(body, "autoBackupOnSave");
+        std::string author = JsonGetStr(body, "authorName");
+        std::string firstDone = JsonGetStr(body, "firstSetupDone");
+        std::string confClose = JsonGetStr(body, "confirmClose");
+        std::string offlineM = JsonGetStr(body, "offlineMode");
+        std::string retention = JsonGetStr(body, "backupRetention");
+        if (!theme.empty()) WriteSettingStr(L"UI", L"Theme", theme);
+        if (!lang.empty()) WriteSettingStr(L"UI", L"Lang", lang);
+        if (!highC.empty()) WriteSettingStr(L"UI", L"HighContrast", highC);
+        if (!uiZoom.empty()) WriteSettingStr(L"UI", L"UiZoom", uiZoom);
+        if (!startupM.empty()) WriteSettingStr(L"UI", L"StartupMode", startupM);
+        if (!gpuM.empty()) WriteSettingStr(L"UI", L"GpuMode", gpuM);
+        if (body.find("\"toolbarItems\"") != std::string::npos) WriteSettingStr(L"UI", L"ToolbarItems", tbItems);
+        if (!terms.empty()) WriteSettingStr(L"Legal", L"TermsAccepted", terms);
+        if (!firstDone.empty()) WriteSettingStr(L"UI", L"FirstSetupDone", firstDone);
+        if (!confClose.empty()) WriteSettingStr(L"UI", L"ConfirmClose", confClose);
+        if (!offlineM.empty()) WriteSettingStr(L"Privacy", L"OfflineMode", offlineM);
+        if (!autoBk.empty()) WriteSettingStr(L"Backup", L"AutoOnSave", autoBk);
+        if (!retention.empty()) WriteSettingStr(L"Backup", L"Retention", retention);
+        if (body.find("\"authorName\"") != std::string::npos) WriteSettingStr(L"User", L"AuthorName", author);
+        SendHttp(s, 200, "OK", "application/json", BuildStatusJson());
+    } else if (pathStr == "/api/open-data-dir" && method == "POST") {
+        ShellExecuteW(nullptr, L"open", g_dataDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
+    } else if (pathStr == "/api/self-update/check" && method == "POST") {
+        std::string json;
+        if (!WinHttpGetText(SELF_UPDATE_URL, json)) {
+            SendHttp(s, 200, "OK", "application/json", "{\"reachable\":false,\"updateAvailable\":false,\"message\":\"Offline mode — update server unreachable.\"}");
+        } else {
+            std::string latest = JsonGetStr(json, "version");
+            bool newer = !latest.empty() && latest != APP_VERSION_A;
+            std::ostringstream out;
+            out << "{\"reachable\":true,\"currentVersion\":\"" << APP_VERSION_A
+                << "\",\"availableVersion\":\"" << JsonEsc(latest)
+                << "\",\"updateAvailable\":" << (newer ? "true" : "false") << "}";
+            SendHttp(s, 200, "OK", "application/json", out.str());
+        }
+    } else if (pathStr == "/api/self-update/apply" && method == "POST") {
+        std::string json;
+        if (!WinHttpGetText(SELF_UPDATE_URL, json)) {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Update server unreachable.\"}");
+        } else {
+            std::string dlUrl = JsonGetStr(json, "exeUrl");
+            std::string sha   = JsonGetStr(json, "sha256");
+            std::string uiUrl = JsonGetStr(json, "uiUrl");
+            std::string uiSha = JsonGetStr(json, "uiSha256");
+            wchar_t curExe[MAX_PATH] = {}; GetModuleFileNameW(nullptr, curExe, MAX_PATH);
+            std::wstring newExe = std::wstring(curExe) + L".new";
+            std::wstring oldExe = std::wstring(curExe) + L".old";
+            std::string err;
+            if (!WinHttpDownload(-1, Utf8ToWide(dlUrl), newExe, err)) {
+                SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+            } else if (!sha.empty() && _wcsicmp(ComputeSha256(newExe).c_str(), Utf8ToWide(sha).c_str()) != 0) {
+                DeleteFileW(newExe.c_str());
+                SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"SHA-256 verification mismatch\"}");
+            } else {
+                bool uiOk = true;
+                if (!uiUrl.empty()) {
+                    EnsureDirRecursive(g_uiDir);
+                    std::wstring newUi = g_uiDir + L"\\index.html.new";
+                    std::wstring curUi = g_uiDir + L"\\index.html";
+                    if (!WinHttpDownload(-1, Utf8ToWide(uiUrl), newUi, err)) {
+                        uiOk = false;
+                    } else if (!uiSha.empty() && _wcsicmp(ComputeSha256(newUi).c_str(), Utf8ToWide(uiSha).c_str()) != 0) {
+                        DeleteFileW(newUi.c_str());
+                        err = "UI SHA-256 mismatch";
+                        uiOk = false;
+                    } else {
+                        MoveFileExW(newUi.c_str(), curUi.c_str(), MOVEFILE_REPLACE_EXISTING);
+                    }
+                }
+                if (!uiOk) {
+                    DeleteFileW(newExe.c_str());
+                    SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+                } else {
+                    DeleteFileW(oldExe.c_str());
+                    if (MoveFileExW(curExe, oldExe.c_str(), MOVEFILE_REPLACE_EXISTING) &&
+                        MoveFileExW(newExe.c_str(), curExe, MOVEFILE_REPLACE_EXISTING)) {
+                        SendHttp(s, 200, "OK", "application/json", "{\"updated\":true,\"message\":\"OpenDesk updated cleanly! Close and reopen OpenDesk to launch the new version.\"}");
+                    } else {
+                        SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Could not swap ArtOffice.exe\"}");
+                    }
+                }
+            }
+        }
+    } else if (pathStr.rfind("/modules/", 0) == 0) {
+        std::string rest = pathStr.substr(9);
+        size_t slash = rest.find('/');
+        std::string key = slash == std::string::npos ? rest : rest.substr(0, slash);
+        std::string rel = slash == std::string::npos ? "index.html" : rest.substr(slash + 1);
+        if (rel.empty()) rel = "index.html";
+        int foundIdx = -1;
+        for (int i = 0; i < 4; ++i) if (key == MODULES[i].key) foundIdx = i;
+        if (foundIdx < 0) {
+            SendHttp(s, 404, "Not Found", "text/plain", "Unknown module");
+        } else {
+            std::wstring root = FindModuleIndexDir(foundIdx);
+            if (root.empty()) {
+                SendHttp(s, 404, "Not Found", "text/plain", "Module not downloaded yet");
+            } else {
+                std::wstring relW = Utf8ToWide(rel);
+                std::replace(relW.begin(), relW.end(), L'/', L'\\');
+                StreamLocalFile(s, root + L"\\" + relW, false, nullptr, method == "HEAD");
+            }
+        }
+    } else {
+        std::string rel = (pathStr == "/" || pathStr.empty()) ? "index.html" : pathStr.substr(1);
+        std::wstring relW = Utf8ToWide(rel);
+        std::replace(relW.begin(), relW.end(), L'/', L'\\');
+        StreamLocalFile(s, g_uiDir + L"\\" + relW, false, nullptr, method == "HEAD");
+    }
+
+    closesocket(s);
+    return 0;
+}
+
+static bool IsPortHealthy() {
+    std::string out;
+    return WinHttpGetText(L"http://127.0.0.1:47290/health", out) && out.find("\"ok\":true") != std::string::npos;
+}
+
+static HANDLE LaunchDedicatedAppWindow(const std::wstring& url) {
+    const wchar_t* cands[4] = {
+        L"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        L"C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+        L"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        L"C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"
+    };
+    std::wstring browser;
+    for (auto* c : cands) { if (FileExistsW(c)) { browser = c; break; } }
+    if (browser.empty()) {
+        ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return nullptr;
+    }
+    std::wstring profileDir = g_dataDir + L"\\ui-profile";
+    EnsureDirRecursive(profileDir);
+    std::wstring cmd = L"\"" + browser + L"\" --app=" + url +
+        L" --window-size=1400,880 --user-data-dir=\"" + profileDir +
+        L"\" --no-first-run --no-default-browser-check --disable-background-mode";
+    STARTUPINFOW si{}; si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> buf(cmd.begin(), cmd.end()); buf.push_back(0);
+    if (CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        return pi.hProcess;
+    }
+    return nullptr;
+}
+
+static DWORD WINAPI ServerAcceptLoop(LPVOID param) {
+    SOCKET listenSock = (SOCKET)(UINT_PTR)param;
+    while (InterlockedCompareExchange(&g_running, 0, 0) != 0) {
+        SOCKET client = accept(listenSock, nullptr, nullptr);
+        if (client == INVALID_SOCKET) break;
+        HANDLE ht = CreateThread(nullptr, 0, ClientHandler, (LPVOID)(UINT_PTR)client, 0, nullptr);
+        if (ht) CloseHandle(ht);
+        else closesocket(client);
+    }
+    return 0;
+}
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    InitializeCriticalSection(&g_lock);
+
+    wchar_t exePath[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    DeleteFileW((std::wstring(exePath) + L".old").c_str());
+    std::wstring ep(exePath);
+    g_exeDir = ep.substr(0, ep.find_last_of(L"\\/"));
+    g_uiDir  = g_exeDir + L"\\ui";
+    if (!FileExistsW(g_uiDir + L"\\index.html")) {
+        EnsureDirRecursive(g_uiDir);
+        std::string uiErr;
+        WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/index.html", g_uiDir + L"\\index.html", uiErr);
+    }
+    if (!FileExistsW(g_uiDir + L"\\opendesk-logo.png")) {
+        EnsureDirRecursive(g_uiDir);
+        std::string uiErr;
+        WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/opendesk-logo.png", g_uiDir + L"\\opendesk-logo.png", uiErr);
+    }
+    if (!FileExistsW(g_uiDir + L"\\favicon.ico")) {
+        EnsureDirRecursive(g_uiDir);
+        std::string uiErr;
+        WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/favicon.ico", g_uiDir + L"\\favicon.ico", uiErr);
+    }
+
+    wchar_t localApp[MAX_PATH] = {};
+    SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, localApp);
+    g_dataDir    = std::wstring(localApp) + L"\\ArtOffice";
+    g_modulesDir = g_dataDir + L"\\modules";
+    EnsureDirRecursive(g_modulesDir);
+    EnsureDirRecursive(GetBackupDirW());
+
+    wchar_t docsPath[MAX_PATH] = {};
+    if (SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docsPath) == S_OK) {
+        g_defaultDocsDir = docsPath;
+    } else {
+        g_defaultDocsDir = g_dataDir;
+    }
+
+    // Collect any files passed via Windows Explorer / Open With
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    std::vector<std::string> cmdFiles;
+    if (argv) {
+        for (int i = 1; i < argc; ++i) {
+            std::wstring arg = argv[i];
+            if (!arg.empty() && arg[0] != L'-' && FileExistsW(arg)) {
+                cmdFiles.push_back(WideToUtf8(arg));
+            }
+        }
+        LocalFree(argv);
+    }
+
+    // If already running on 127.0.0.1:47290, forward files or open window cleanly
+    if (IsPortHealthy()) {
+        if (!cmdFiles.empty()) {
+            for (const auto& f : cmdFiles) {
+                WinHttpPostJsonLocal(L"/api/open-external", "{\"path\":\"" + JsonEsc(f) + "\"}");
+            }
+            return 0;
+        }
+        HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
+        if (h) CloseHandle(h);
+        return 0;
+    }
+
+    if (!cmdFiles.empty()) {
+        g_pendingExternalOpens = cmdFiles;
+    }
+
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return 1;
+
+    SOCKET listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    BOOL reuse = TRUE;
+    setsockopt(listenSock, SOL_SOCKET, SO_REUSEADDR, (const char*)&reuse, sizeof(reuse));
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(SERVER_PORT);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    if (bind(listenSock, (sockaddr*)&addr, sizeof(addr)) != 0 || listen(listenSock, SOMAXCONN) != 0) {
+        closesocket(listenSock);
+        WSACleanup();
+        MessageBoxW(nullptr, L"Could not bind ArtOffice local service on port 47290.", L"ArtOffice", MB_ICONERROR);
+        return 1;
+    }
+
+    g_lastActivity = GetTickCount64();
+    HANDLE hSrv = CreateThread(nullptr, 0, ServerAcceptLoop, (LPVOID)(UINT_PTR)listenSock, 0, nullptr);
+    ULONGLONG tLaunch = GetTickCount64();
+    HANDLE hWin = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
+
+    bool handedOff = false;
+    if (hWin) {
+        WaitForSingleObject(hWin, INFINITE);
+        CloseHandle(hWin);
+        if (GetTickCount64() - tLaunch < 4000) handedOff = true;
+    } else {
+        handedOff = true;
+    }
+    if (handedOff) {
+        ULONGLONG startWait = GetTickCount64();
+        while (true) {
+            Sleep(2000);
+            EnterCriticalSection(&g_lock);
+            ULONGLONG last = g_lastActivity;
+            LeaveCriticalSection(&g_lock);
+            ULONGLONG now = GetTickCount64();
+            if (now - startWait > 20000 && now - last > 15000) break;
+        }
+    }
+
+    InterlockedExchange(&g_running, 0);
+    closesocket(listenSock);
+    if (hSrv) { WaitForSingleObject(hSrv, 1500); CloseHandle(hSrv); }
+    WSACleanup();
+    DeleteCriticalSection(&g_lock);
+    return 0;
+}

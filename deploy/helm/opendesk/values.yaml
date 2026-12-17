@@ -1,0 +1,25 @@
+replicaCount: 2
+image:
+  repository: ghcr.io/opendesk-suite/opendesk-enterprise
+  tag: "3.1.0"
+  pullPolicy: IfNotPresent
+service:
+  type: ClusterIP
+  port: 8082
+ingress:
+  enabled: true
+  className: nginx
+  host: opendesk.company.internal
+  tls:
+    enabled: true
+    secretName: opendesk-tls
+persistence:
+  enabled: true
+  size: 20Gi
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

@@ -1,0 +1,26 @@
+{
+  "wordcraft": {
+    "tag": "v0.21.0",
+    "win_url": "https://github.com/storytold/wordcraft/releases/download/v0.21.0/wordcraft-0.21.0-windows-x64-portable.zip",
+    "win_sha256": "84a967c288c661a6ed08575501e33608cc975da788725a1a3fce170a714b66e0",
+    "web_sha256": "56bb1f196094694004d5439115df44375d40f852d810f1506e2b443fa4451b3f"
+  },
+  "gridcraft": {
+    "tag": "v0.20.0",
+    "win_url": "https://github.com/storytold/gridcraft/releases/download/v0.20.0/gridcraft-0.20.0-windows-x64-portable.zip",
+    "win_sha256": "947fc02b71b3b9a7ee69fa4e3f3c769427349f2e2da588a2c06bf471021563ca",
+    "web_sha256": "0ae1cc078775c692fcdb1f034367024d56f41cd143d9e47086f1b63796f07e4e"
+  },
+  "deckcraft": {
+    "tag": "v0.20.0",
+    "win_url": "https://github.com/storytold/deckcraft/releases/download/v0.20.0/deckcraft-0.20.0-windows-x64-portable.zip",
+    "win_sha256": "742230a2cc80460cac8346d91454e80bdde6b3d722055a517cf61ab8aa9e14b5",
+    "web_sha256": "43df09982a8472b7abf3519b9018c049f3b5024e77f7983ed7fd9644860e0551"
+  },
+  "pdfcraft": {
+    "tag": "v0.23.2",
+    "win_url": "https://github.com/storytold/pdfcraft/releases/download/v0.23.2/pdfcraft-0.23.2-windows-x64-portable.zip",
+    "win_sha256": "8ff837be2c27953da6e22eea943915e491352eb0c7e70440850d88712ab17f4d",
+    "web_sha256": "b5e754838b000e4ad1633cfe9f73b268a3a1dc905ffcfbfdbadd530c9358dedb"
+  }
+}

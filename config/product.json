@@ -1,0 +1,53 @@
+{
+  "productName": "ArtOffice",
+  "shortName": "ArtOffice",
+  "tagline": "Fast, Private, Free Desktop Office Suite",
+  "version": "1.1.0",
+  "appId": "org.artoffice.suite",
+  "publisher": "ArtOffice Contributors",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://artoffice.example.org",
+  "defaultChannel": "stable",
+  "modules": {
+    "word": {
+      "id": "word",
+      "name": "WordCraft",
+      "label": "Documents",
+      "accent": "#1D5FD6",
+      "extensions": [".docx", ".txt", ".md", ".html", ".rtf"],
+      "defaultExtension": ".docx"
+    },
+    "grid": {
+      "id": "grid",
+      "name": "GridCraft",
+      "label": "Spreadsheets",
+      "accent": "#157A4B",
+      "extensions": [".xlsx", ".csv", ".tsv"],
+      "defaultExtension": ".xlsx"
+    },
+    "deck": {
+      "id": "deck",
+      "name": "DeckCraft",
+      "label": "Presentations",
+      "accent": "#C94A1E",
+      "extensions": [".pptx", ".deckcraft"],
+      "defaultExtension": ".pptx"
+    },
+    "pdf": {
+      "id": "pdf",
+      "name": "PDFCraft",
+      "label": "PDF Tools",
+      "accent": "#B82832",
+      "extensions": [".pdf"],
+      "defaultExtension": ".pdf"
+    }
+  },
+  "policy": {
+    "localFirst": true,
+    "requireAccount": false,
+    "allowPaidAI": false,
+    "allowAds": false,
+    "allowTelemetry": false,
+    "cloudBackupEnabledByDefault": false
+  }
+}

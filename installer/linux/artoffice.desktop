@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ArtOffice
+GenericName=Office Suite
+Comment=Unified Local-First Office Suite (WordCraft, GridCraft, DeckCraft, PDFCraft)
+Exec=artoffice %F
+Terminal=false
+Categories=Office;WordProcessor;Spreadsheet;Presentation;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/pdf;text/csv;text/plain;text/markdown;
+StartupNotify=true

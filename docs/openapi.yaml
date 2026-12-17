@@ -1,0 +1,117 @@
+openapi: 3.1.0
+info:
+  title: OpenDesk Enterprise & Sync REST API
+  version: 3.1.0
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  description: >
+    Self-hosted enterprise API for OpenDesk: Authentication with RFC 6238 TOTP 2FA,
+    SSO (OIDC/SAML 2.0) & LDAP/AD configuration, Role-Based Access Control (RBAC),
+    SHA-256 hash-chained tamper-evident Audit Logs, Offline-First Document Sync with
+    3-way conflict resolution, optional Collabora Online WOPI Host, Plugins, and Prometheus metrics.
+servers:
+  - url: http://localhost:8082
+    description: Self-hosted OpenDesk Enterprise Server
+paths:
+  /api/v1/health:
+    get:
+      summary: Service health check
+      responses:
+        '200': { description: Healthy }
+  /metrics:
+    get:
+      summary: Prometheus exposition metrics
+      responses:
+        '200': { description: Metrics text }
+  /api/v1/auth/register:
+    post:
+      summary: Register enterprise user (first user receives admin role)
+      responses:
+        '200': { description: Session token and role permissions }
+  /api/v1/auth/login:
+    post:
+      summary: Sign in with password and optional 6-digit TOTP 2FA code
+      responses:
+        '200': { description: Authenticated session }
+        '401': { description: Invalid credentials or 2FA required }
+  /api/v1/auth/2fa/enroll:
+    post:
+      summary: Generate RFC 6238 Base32 TOTP secret and otpauth URI
+      responses:
+        '200': { description: TOTP enrollment secret }
+  /api/v1/auth/2fa/verify:
+    post:
+      summary: Verify 6-digit TOTP code and activate 2FA
+      responses:
+        '200': { description: 2FA enabled }
+  /api/v1/sso/saml/metadata:
+    get:
+      summary: Download SAML 2.0 Service Provider Metadata XML
+      responses:
+        '200': { description: SAML 2.0 XML }
+  /api/v1/admin/overview:
+    get:
+      summary: Admin dashboard KPIs (requires users:manage)
+      responses:
+        '200': { description: Overview counters }
+  /api/v1/admin/users:
+    get:
+      summary: List users and RBAC role assignments (requires users:manage)
+      responses:
+        '200': { description: User list }
+  /api/v1/admin/users/role:
+    post:
+      summary: Update user RBAC role (admin, editor, viewer, auditor)
+      responses:
+        '200': { description: Role updated }
+  /api/v1/admin/identity-providers:
+    post:
+      summary: Configure OIDC Issuer, SAML Entity ID, and LDAP/AD URL (requires sso:manage)
+      responses:
+        '200': { description: Identity provider config saved }
+  /api/v1/audit/logs:
+    get:
+      summary: Query tamper-evident audit log entries (requires audit:read)
+      responses:
+        '200': { description: Audit entries }
+  /api/v1/audit/verify:
+    get:
+      summary: Cryptographically verify SHA-256 hash chain integrity of audit log
+      responses:
+        '200': { description: Verification status }
+  /api/v1/sync/push:
+    post:
+      summary: Push offline document version (returns 409 Conflict if baseVersion is stale)
+      responses:
+        '200': { description: Synced new version }
+        '409': { description: Conflict detected with resolution options }
+  /api/v1/sync/resolve:
+    post:
+      summary: Resolve sync conflict (keep_mine, keep_server, branch_copy)
+      responses:
+        '200': { description: Conflict resolved }
+  /api/v1/sync/history/{docId}:
+    get:
+      summary: Retrieve full version history for a synced document
+      responses:
+        '200': { description: Document versions }
+  /wopi/files/{id}:
+    get:
+      summary: WOPI CheckFileInfo for optional Collabora Online co-editing
+      responses:
+        '200': { description: WOPI file metadata }
+  /wopi/files/{id}/contents:
+    get:
+      summary: WOPI GetFile binary contents
+      responses:
+        '200': { description: File stream }
+    post:
+      summary: WOPI PutFile save new version
+      responses:
+        '200': { description: Saved version }
+  /api/v1/plugins:
+    get:
+      summary: List registered OpenDesk plugins
+      responses:
+        '200': { description: Plugin manifests }

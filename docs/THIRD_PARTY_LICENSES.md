@@ -1,0 +1,29 @@
+# Third-Party Licenses, Copyright Notices & Attribution
+
+ArtOffice is dual-licensed under **MIT OR Apache-2.0**. All original open-source copyright notices and license obligations from the supplied Craft applications and runtime libraries are preserved below.
+
+## 1. Upstream Craft Applications (Dual-Licensed: MIT OR Apache-2.0)
+
+The following four open-source repositories were audited and integrated via the ArtOffice Craft Bridge and upstream enhancement specifications:
+
+- **WordCraft** (`https://github.com/storytold/wordcraft`) — Copyright (c) 2026 ArtCraft Team / Learning Machines LLC and the WordCraft contributors — Licensed under `MIT OR Apache-2.0`.
+- **GridCraft** (`https://github.com/storytold/gridcraft`) — Copyright (c) 2026 ArtCraft Team and the GridCraft contributors — Licensed under `MIT OR Apache-2.0`.
+- **DeckCraft** (`https://github.com/storytold/deckcraft`) — Copyright (c) 2026 ArtCraft Team and the DeckCraft contributors — Licensed under `MIT OR Apache-2.0`.
+- **PDFCraft** (`https://github.com/storytold/pdfcraft`) — Copyright (c) 2026 ArtCraft Team and the PdfCraft contributors — Licensed under `MIT OR Apache-2.0`.
+
+### Trademark Compliance Notice
+
+Per the upstream `NOTICE` and `docs/brand/LICENSE-brand.txt` files, the **ArtCraft** name, wordmark, and proprietary logos in `docs/brand/` are trademarks excluded from the MIT/Apache-2.0 code licenses. **None of those proprietary brand assets are copied, bundled, or redistributed in ArtOffice.** All ArtOffice UI icons in `packages/design-system/icons.js` are 100% original geometric SVGs.
+
+## 2. Runtime Dependencies (Verified via `npm run verify:licenses`)
+
+| Package | Version | License | Role |
+|---|---|---|---|
+| `pdf-lib` | `1.17.1` | **MIT** | Real binary PDF creation, merging, splitting, rotation, compression, annotations, and AcroForm filling |
+| `pdfjs-dist` | `4.10.38` | **Apache-2.0** | High-DPI PDF canvas rendering and selectable text extraction |
+
+Zero GPL, LGPL, AGPL, ad SDK, analytics SDK, or paid AI API dependencies are present.
+
+## 3. Upstream Third-Party Asset Notices (When Distributing Native Rust Craft Binaries)
+
+If native compiled binaries from `extracted/{wordcraft,gridcraft,deckcraft,pdfcraft}` are bundled alongside ArtOffice, distributors must include each repository's verbatim `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, and `ATTRIBUTION.md` files (covering OFL-1.1 bundled fonts, ISC/MIT Lucide icons, BSD-3-Clause Foxit/Adobe CMap resources, CC0-1.0 ICC profiles, MPL-2.0 `symphonia`, and Unicode-3.0 CLDR/ICU4X data).

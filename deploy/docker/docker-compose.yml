@@ -1,0 +1,81 @@
+# OpenDesk Self-Hosted Enterprise Stack
+# Run core stack:     docker compose up -d
+# With Collabora WOPI: docker compose --profile coediting up -d
+services:
+  opendesk-enterprise:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: opendesk-enterprise
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    environment:
+      OPENDESK_ENTERPRISE_PORT: "8082"
+      OPENDESK_DATA_DIR: "/data"
+      DATABASE_URL: "postgres://opendesk:${POSTGRES_PASSWORD:-changeme}@postgres:5432/opendesk"
+    volumes:
+      - opendesk_data:/data
+    depends_on:
+      - postgres
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: opendesk-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: opendesk
+      POSTGRES_USER: opendesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  minio:
+    image: minio/minio:latest
+    container_name: opendesk-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:-opendeskadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:-changeme123}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: opendesk-keycloak
+    restart: unless-stopped
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_PASSWORD:-changeme}
+    ports:
+      - "8085:8080"
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: opendesk-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  collabora:
+    image: collabora/code:latest
+    container_name: opendesk-collabora
+    profiles: ["coediting"]
+    restart: unless-stopped
+    environment:
+      aliasgroup1: "http://opendesk-enterprise:8082"
+      extra_params: "--o:ssl.enable=false --o:ssl.termination=true"
+    ports:
+      - "9980:9980"
+
+volumes:
+  opendesk_data:
+  postgres_data:
+  minio_data:

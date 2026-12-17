@@ -1,0 +1,147 @@
+/* ArtOffice Unified Design System — Tokens & Themes */
+/* Enterprise-grade, high-clarity light & dark themes. Zero clutter, zero visual gimmicks. */
+
+:root,
+[data-theme="light"] {
+  --ao-bg-app: #f4f6f9;
+  --ao-bg-surface: #ffffff;
+  --ao-bg-subtle: #eef1f6;
+  --ao-bg-hover: #e5eaf2;
+  --ao-bg-active: #dce4f0;
+  --ao-bg-canvas: #e6e9ef;
+  --ao-bg-elevated: #ffffff;
+  --ao-bg-sidebar: #f8f9fb;
+
+  --ao-border-subtle: #e2e6ee;
+  --ao-border-default: #cfd6e2;
+  --ao-border-strong: #9aa5b8;
+
+  --ao-text-primary: #141923;
+  --ao-text-secondary: #4a5568;
+  --ao-text-muted: #6c778b;
+  --ao-text-inverse: #ffffff;
+
+  --ao-accent-brand: #1d5fd6;
+  --ao-accent-brand-hover: #174fb6;
+  --ao-accent-brand-soft: #e8f0fe;
+
+  --ao-accent-word: #1d5fd6;
+  --ao-accent-word-soft: #e8f0fe;
+  --ao-accent-grid: #157a4b;
+  --ao-accent-grid-soft: #e6f4ed;
+  --ao-accent-deck: #c94a1e;
+  --ao-accent-deck-soft: #fcece6;
+  --ao-accent-pdf: #b82832;
+  --ao-accent-pdf-soft: #fbe9eb;
+
+  --ao-status-success: #157a4b;
+  --ao-status-success-bg: #e6f4ed;
+  --ao-status-warning: #a15c07;
+  --ao-status-warning-bg: #fef5e7;
+  --ao-status-danger: #b82832;
+  --ao-status-danger-bg: #fbe9eb;
+  --ao-status-info: #1d5fd6;
+  --ao-status-info-bg: #e8f0fe;
+
+  --ao-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --ao-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --ao-shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --ao-shadow-page: 0 2px 10px rgba(15, 23, 42, 0.12);
+
+  --ao-font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --ao-font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ao-radius-xs: 4px;
+  --ao-radius-sm: 6px;
+  --ao-radius-md: 8px;
+  --ao-radius-lg: 12px;
+
+  --ao-space-1: 4px;
+  --ao-space-2: 8px;
+  --ao-space-3: 12px;
+  --ao-space-4: 16px;
+  --ao-space-5: 20px;
+  --ao-space-6: 24px;
+  --ao-space-8: 32px;
+
+  --ao-topbar-h: 42px;
+  --ao-ribbon-h: 44px;
+  --ao-statusbar-h: 28px;
+  --ao-sidebar-w: 224px;
+}
+
+[data-theme="dark"] {
+  --ao-bg-app: #14171f;
+  --ao-bg-surface: #1b202b;
+  --ao-bg-subtle: #232938;
+  --ao-bg-hover: #2c3447;
+  --ao-bg-active: #354058;
+  --ao-bg-canvas: #10131a;
+  --ao-bg-elevated: #222836;
+  --ao-bg-sidebar: #171b24;
+
+  --ao-border-subtle: #272f40;
+  --ao-border-default: #354056;
+  --ao-border-strong: #52607d;
+
+  --ao-text-primary: #eef2f8;
+  --ao-text-secondary: #b4bfd1;
+  --ao-text-muted: #8492a8;
+  --ao-text-inverse: #ffffff;
+
+  --ao-accent-brand: #4c8dff;
+  --ao-accent-brand-hover: #6ba1ff;
+  --ao-accent-brand-soft: rgba(76, 141, 255, 0.16);
+
+  --ao-accent-word: #4c8dff;
+  --ao-accent-word-soft: rgba(76, 141, 255, 0.16);
+  --ao-accent-grid: #2fb373;
+  --ao-accent-grid-soft: rgba(47, 179, 115, 0.16);
+  --ao-accent-deck: #f0764a;
+  --ao-accent-deck-soft: rgba(240, 118, 74, 0.16);
+  --ao-accent-pdf: #ee5b66;
+  --ao-accent-pdf-soft: rgba(238, 91, 102, 0.16);
+
+  --ao-status-success: #39c17f;
+  --ao-status-success-bg: rgba(57, 193, 127, 0.16);
+  --ao-status-warning: #f2a93b;
+  --ao-status-warning-bg: rgba(242, 169, 59, 0.16);
+  --ao-status-danger: #f2646f;
+  --ao-status-danger-bg: rgba(242, 100, 111, 0.16);
+  --ao-status-info: #4c8dff;
+  --ao-status-info-bg: rgba(76, 141, 255, 0.16);
+
+  --ao-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --ao-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --ao-shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.6);
+  --ao-shadow-page: 0 4px 18px rgba(0, 0, 0, 0.5);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: var(--ao-font-sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ao-text-primary);
+  background: var(--ao-bg-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ao-accent-brand);
+  outline-offset: 1px;
+}

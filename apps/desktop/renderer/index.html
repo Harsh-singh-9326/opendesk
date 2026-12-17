@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ArtOffice — Unified Office Suite</title>
+  <link rel="stylesheet" href="/packages/design-system/tokens.css">
+  <link rel="stylesheet" href="/packages/design-system/components.css">
+  <script>window.__ARTOFFICE_TOKEN__ = "__ARTOFFICE_SESSION_TOKEN__";</script>
+</head>
+<body>
+  <div class="ao-shell" id="ao-root">
+    <!-- Top Unified Tab Bar -->
+    <header class="ao-topbar">
+      <button class="ao-brand-btn active" id="btn-home" title="ArtOffice Home">
+        <span id="brand-logo"></span>
+        <span id="brand-name">ArtOffice</span>
+      </button>
+
+      <div class="ao-tabs" id="doc-tabs" role="tablist" aria-label="Open documents"></div>
+
+      <div class="ao-topbar-actions">
+        <button class="ao-btn" id="btn-open-file" title="Open File (Ctrl+O)">Open</button>
+        <button class="ao-btn ao-btn-primary" id="btn-save-file" style="display:none;" title="Save Document (Ctrl+S)">Save</button>
+        <button class="ao-btn" id="btn-save-as" style="display:none;">Save As</button>
+        <button class="ao-btn" id="btn-versions" style="display:none;">History</button>
+        <button class="ao-btn-icon" id="btn-theme" title="Toggle Light / Dark Theme"></button>
+      </div>
+    </header>
+
+    <!-- Main Workspace (either Home Screen or active Editor container) -->
+    <main class="ao-main" id="ao-main"></main>
+
+    <!-- Unified Status Bar -->
+    <footer class="ao-statusbar">
+      <div class="ao-status-group">
+        <span class="ao-save-pill" id="status-save">
+          <span class="ao-dot saved"></span>
+          <span>Local-first · Ready</span>
+        </span>
+        <span id="status-detail">Offline capable · Zero ads · No mandatory account</span>
+      </div>
+      <div class="ao-status-group">
+        <span id="status-engine">ArtOffice v1.0.0</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast Stack & Hidden File Input -->
+  <div class="ao-toasts" id="ao-toasts" aria-live="polite"></div>
+  <input type="file" id="hidden-open-input" accept=".docx,.txt,.md,.html,.xlsx,.csv,.pptx,.pdf" style="display:none;">
+
+  <script type="module" src="/renderer/app.js"></script>
+</body>
+</html>

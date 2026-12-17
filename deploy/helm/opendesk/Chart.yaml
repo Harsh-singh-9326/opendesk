@@ -1,0 +1,6 @@
+apiVersion: v2
+name: opendesk
+description: OpenDesk Self-Hosted Enterprise Office Suite Server (Apache-2.0)
+type: application
+version: 3.1.0
+appVersion: "3.1.0"
