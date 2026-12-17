@@ -65,6 +65,10 @@ x86_64-w64-mingw32-g++ -std=c++17 -O2 -Wall -Wextra -mwindows -municode -static 
 makensis -V2 installer/windows/ArtOfficeOnlineSetup.nsi
 ```
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See our full [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) and [Privacy & Security Policy](SECURITY.md).
+
 ## License & Governance
 
 Licensed under the [Apache License 2.0](LICENSE). See [THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md).
