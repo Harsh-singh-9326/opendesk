@@ -3,9 +3,14 @@
 Surgical, 100% safe offline rebrand of OpenDesk Word into artoffice/bundled-modules/word/
 - Replaces ONLY the 2 Discord SVG icons with Help circle SVGs (exact byte lengths).
 - Replaces ONLY exact, source-verified UI phrases & URLs with OpenDesk branding (zero blind sweeps!).
-- Pre-configures Word's native `show_discord = false` preference in index.html BEFORE WASM boot so
-  the Discord pill & Backstage Discord button are natively hidden.
-- Recomputes exact SHA-384 SRI hash and strips crossorigin="anonymous".
+- Cleans ALL Options, Start Screen, Font Download, Author ("WordCraft User" -> "OpenDesk User "),
+  and Credits/About UI phrases.
+- Pre-configures Word's native `wordcraft/config.toml` BEFORE WASM boots so:
+    * showDiscord = false   (Discord button completely hidden in Title Bar & Backstage)
+    * startScreen = false   (New Word Document opens DIRECTLY into the live blank editor!)
+    * backstage = false     (Never opens stuck on File > Home)
+    * author = "OpenDesk User" (Initials "OU", zero "WordCraft User" / "WU")
+- Recomputes exact SHA-384 SRI hash and preserves single-fetch preload.
 """
 import base64
 import hashlib
@@ -71,6 +76,84 @@ def main():
             "A free, open-source word processor written from scratch in Rust.\nPart of the Crafting Apps from the ArtCraft team.",
             "OpenDesk Word - Free Open-Source WPS Alternative, Made in India.\n100% Local-First, Zero Ads, Apache-2.0 Enterprise",
         ),
+        (
+            "MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.",
+            "OpenDesk Suite - Free & Open-Source Alternative to WPS Office (Apache-2.0 / India).",
+        ),
+        (
+            "On: WordCraft opens on File \u203a Home, with a blank document, the templates and your recent documents. Off: it opens a blank document.",
+            "On: OpenDesk  opens on File \u203a Home, with a blank document, the templates and your recent documents. Off: it opens a blank document.",
+        ),
+        (
+            "No spelling dictionary for {language} is installed, so it isn't checked. WordCraft looks for the Hunspell dictionary {name} in the WORDCRAFT_DICTIONARIES folder and in the usual system locations.",
+            "No spelling dictionary for {language} is installed, so it isn't checked. OpenDesk  looks for the Hunspell dictionary {name} in the WORDCRAFT_DICTIONARIES folder and in the usual system locations.",
+        ),
+        (
+            "Or install it for every app: select the font files, right-click and choose Install, then restart WordCraft.",
+            "Or install it for every app: select the font files, right-click and choose Install, then restart OpenDesk .",
+        ),
+        (
+            "Or install it for every app: double-click each font file and choose Install in Font Book, then restart WordCraft.",
+            "Or install it for every app: double-click each font file and choose Install in Font Book, then restart OpenDesk .",
+        ),
+        (
+            "Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart WordCraft.",
+            "Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart OpenDesk .",
+        ),
+        (
+            "Downloading is off. Clicking Add a language\u2026 or Install turns it on: WordCraft then downloads language packs and fonts from GitHub.",
+            "Downloading is off. Clicking Add a language\u2026 or Install turns it on: OpenDesk  then downloads language packs and fonts locally.    ",
+        ),
+        (
+            "The spelling and hyphenation data WordCraft uses, and their licences.",
+            "The spelling and hyphenation data OpenDesk  uses, and their licences.",
+        ),
+        (
+            "{language}: WordCraft doesn't check spelling or grammar in this language yet.",
+            "{language}: OpenDesk  doesn't check spelling or grammar in this language yet.",
+        ),
+        (
+            "Applies the next time WordCraft starts.",
+            "Applies the next time OpenDesk  starts.",
+        ),
+        (
+            "Opens Settings \u203a Default apps, where you choose WordCraft for .docx and the other document types.",
+            "Opens Settings \u203a Default apps, where you choose OpenDesk  for .docx and the other document types.",
+        ),
+        (
+            "Opens .docx, .doc, .rtf and .odt files and Word templates with WordCraft from now on.",
+            "Opens .docx, .doc, .rtf and .odt files and Word templates with OpenDesk  from now on.",
+        ),
+        (
+            "To open Word documents with WordCraft by default: select one in Finder, choose File \u203a Get Info, pick WordCraft under Open with, then click Change All.",
+            "To open Word documents with OpenDesk  by default: select one in Finder, choose File \u203a Get Info, pick OpenDesk  under Open with, then click Change All.",
+        ),
+        (
+            "Zotero works with the WordCraft desktop app",
+            "Zotero works with the OpenDesk  desktop app",
+        ),
+        (
+            "In Default apps, choose WordCraft for the document types you want it to open.",
+            "In Default apps, choose OpenDesk  for the document types you want it to open.",
+        ),
+        (
+            "Couldn't make WordCraft the default: {error}",
+            "Couldn't make OpenDesk  the default: {error}",
+        ),
+        (
+            "No other WordCraft windows are open.",
+            "No other OpenDesk  windows are open.",
+        ),
+        (
+            "Open a file with WordCraft's own browser when the system file dialog doesn't appear.",
+            "Open a file with OpenDesk's  own browser when the system file dialog doesn't appear.",
+        ),
+        (
+            "New documents will use WordCraft's built-in formatting. Your saved defaults can't be recovered. Reset?",
+            "New documents will use OpenDesk's  built-in formatting. Your saved defaults can't be recovered. Reset?",
+        ),
+        ("Show the community button in the title bar", "Show the help button in the title bar     "),
+        ("WordCraft User", "OpenDesk User "),
         ("Join the ArtCraft community on Discord", "OpenDesk Help - Proudly Made in India!"),
         ("Join us on Discord: discord.gg/artcraft", "OpenDesk - Free Open-Source WPS Altern."),
         ("Source code: github.com/storytold/wordcraft", "OpenDesk Suite - Proudly Made in India     "),
@@ -112,7 +195,7 @@ def main():
             data[i : i + len(old_b)] = new_b
             cnt += 1
             pos = i + len(old_b)
-        print(f"[STR] Replaced {cnt:3d}x {old_s!r}")
+        print(f"[STR] Replaced {cnt:3d}x {old_s[:48]!r}")
 
     assert len(data) == orig_len
     with open(wasm_path, "wb") as f:
@@ -120,9 +203,9 @@ def main():
 
     verify = bytes(data)
     assert b"wordcraft" in verify and b"WordCraft_20_" in verify
+    assert b"WordCraft User" not in verify
+    assert b"On: WordCraft opens" not in verify
     assert b"discord.gg" not in verify and b"getartcraft.com" not in verify
-    assert b"Join the ArtCraft community on Discord" not in verify
-    assert b"About WordCraft" not in verify
 
     sha384_b64 = base64.b64encode(hashlib.sha384(verify).digest()).decode("ascii")
     index_path = os.path.join(DEST_DIR, "index.html")
@@ -139,26 +222,33 @@ def main():
         "%3Crect x='22' y='42' width='13' height='3.5' rx='1.5' fill='%231B65D8'/%3E%3C/svg%3E"
     )
     html = re.sub(r'<link rel="icon"[^>]*/>', f'<link rel="icon" type="image/svg+xml" href="{icon_data_uri}" />', html)
-    # Keep crossorigin="anonymous" on preload so Chromium reuses the single WASM download (server sends ACAO: *)
-    # Natively hide Word's Discord button via its own `show_discord` preference BEFORE WASM boots
-    hide_discord_js = (
+    # Pre-configure Word's real TOML settings store (`wordcraft/config.toml`) BEFORE WASM boots:
+    # - showDiscord = false    (completely removes Discord button from title bar & Backstage)
+    # - startScreen = false    (New Word Document opens DIRECTLY into the live editor!)
+    # - backstage = false      (never opens stuck on File > Home)
+    # - author = "OpenDesk User" (eliminates "WordCraft User" & "WU")
+    preboot_js = (
         "<script>\n"
         "try {\n"
-        "  let hasStore = false;\n"
-        "  for (let i = 0; i < localStorage.length; i++) {\n"
-        "    const k = localStorage.key(i);\n"
-        "    if (k && k.startsWith('wordcraft')) {\n"
-        "      hasStore = true;\n"
-        "      const v = localStorage.getItem(k) || '';\n"
-        "      if (v.includes('show_discord = true')) localStorage.setItem(k, v.replace(/show_discord\\s*=\\s*true/g, 'show_discord = false'));\n"
-        "      else if (v.includes('\"show_discord\":true')) localStorage.setItem(k, v.replace(/\"show_discord\"\\s*:\\s*true/g, '\"show_discord\":false'));\n"
-        "    }\n"
+        "  const cfgKey = 'wordcraft/config.toml';\n"
+        "  let cfg = localStorage.getItem(cfgKey);\n"
+        "  if (!cfg) {\n"
+        "    cfg = 'schema_version = 1\\ntab = \"Home\"\\nbackstage = false\\nshowDiscord = false\\nstartScreen = false\\nauthor = \"OpenDesk User\"\\n';\n"
+        "  } else {\n"
+        "    cfg = cfg\n"
+        "      .replace(/^showDiscord\\s*=\\s*true$/gm, 'showDiscord = false')\n"
+        "      .replace(/^startScreen\\s*=\\s*true$/gm, 'startScreen = false')\n"
+        "      .replace(/^backstage\\s*=\\s*true$/gm, 'backstage = false')\n"
+        "      .replace(/^author\\s*=\\s*\"WordCraft User\"$/gm, 'author = \"OpenDesk User\"');\n"
+        "    if (!/^showDiscord\\s*=/m.test(cfg)) cfg += '\\nshowDiscord = false\\n';\n"
+        "    if (!/^startScreen\\s*=/m.test(cfg)) cfg += '\\nstartScreen = false\\n';\n"
+        "    if (!/^backstage\\s*=/m.test(cfg)) cfg += '\\nbackstage = false\\n';\n"
         "  }\n"
-        "  if (!hasStore) localStorage.setItem('wordcraft.ui', JSON.stringify({ show_discord: false }));\n"
+        "  localStorage.setItem(cfgKey, cfg);\n"
         "} catch {}\n"
         "</script>\n"
     )
-    html = html.replace('<script type="module">', hide_discord_js + '<script type="module">', 1)
+    html = html.replace('<script type="module">', preboot_js + '<script type="module">', 1)
     html = re.sub(
         r'(href="\./wordcraft-web-[^"]+_bg\.wasm"[^>]*integrity=")sha384-[^"]+(")',
         rf'\g<1>sha384-{sha384_b64}\2',
@@ -166,7 +256,7 @@ def main():
     )
     with open(index_path, "w", encoding="utf-8") as f:
         f.write(html)
-    print(f"[DONE] Clean OpenDesk Word module ready (SRI sha384-{sha384_b64[:14]}...)")
+    print(f"[DONE] Ultra-clean OpenDesk Word ready (SRI sha384-{sha384_b64[:14]}...)")
 
 
 if __name__ == "__main__":

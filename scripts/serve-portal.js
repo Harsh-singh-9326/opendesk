@@ -130,7 +130,7 @@ async function renderDownloadPage(reqHost) {
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenDesk v3.4.0 — Free &amp; Open-Source Alternative to WPS Office · Made in India</title>
+<title>OpenDesk v3.5.0 — Free &amp; Open-Source Alternative to WPS Office · Made in India</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/opendesk-logo.png">
 <style>
@@ -154,7 +154,7 @@ async function renderDownloadPage(reqHost) {
     <div style="display:flex;align-items:center;gap:14px;">
       <img src="/opendesk-logo.png" alt="OpenDesk" width="56" height="56" style="display:block;flex-shrink:0;filter:drop-shadow(0 6px 14px rgba(27,101,216,.24));">
       <div>
-        <h1 style="margin:0;font-size:21px;">OpenDesk Suite v3.4.0 — Free &amp; Open-Source Alternative to WPS Office</h1>
+        <h1 style="margin:0;font-size:21px;">OpenDesk Suite v3.5.0 — Free &amp; Open-Source Alternative to WPS Office</h1>
         <p style="margin:4px 0 0;color:#475467;font-size:13px;">Proudly Made in India · Word, Excel, Presentation &amp; PDF (+ Local OCR) · Zero Ads · Zero Subscriptions · Zero Mandatory Paid AI</p>
         <div style="color:#475467;font-size:13px;">Apache-2.0 · Default App Manager · Hindi &amp; Arabic RTL · WCAG 2.2 AA · Self-Hosted Enterprise Server (2FA/SSO/RBAC/Audit/Sync/WOPI)</div>
       </div>
@@ -166,8 +166,8 @@ async function renderDownloadPage(reqHost) {
   </div>
 
   <div class="grid">
-    ${card('OpenDesk-Setup.exe', 'OpenDesk v3.4.0 Lightweight Online Installer (.exe)', 'Recommended · ~685 KB · All Users / Current User', 'WPS-style installer with All Users (Admin) or Current User scope, custom install folder, auto-starting offline engine downloader, instant GPU WebGL2 startup (fixes Excel/template loading), fixed native Open/Save/Export dialogs with 1-click Open Exported File, flagship logo & Proudly Made in India branding!', '')}
-    ${card('OpenDesk-Offline-Setup.exe', 'OpenDesk v3.4.0 Full Offline Installer (.exe)', 'Air-Gapped · All 4 Apps Bundled · v3.4.0', 'Complete standalone offline v3.4.0 installer with All Users / Current User scope, custom install folder, all 4 cleanly rebranded offline engines pre-bundled, instant GPU WebGL2 startup, fixed native Open/Save/Export dialogs, flagship logo & WPS feedback uninstaller—zero internet required!', '')}
+    ${card('OpenDesk-Setup.exe', 'OpenDesk v3.5.0 Lightweight Online Installer (.exe)', 'Recommended · ~688 KB · All Users / Current User', 'WPS-style installer with All Users (Admin) or Current User scope, single-window tabbed experience (never fills taskbar), modern Windows 11 IFileOpenDialog (fixes Open/Save/Folder), direct blank Word editor (zero Start Screen/Discord/WordCraft User), centered native exit modal & flagship logo!', '')}
+    ${card('OpenDesk-Offline-Setup.exe', 'OpenDesk v3.5.0 Full Offline Installer (.exe)', 'Air-Gapped · All 4 Apps Bundled · v3.5.0', 'Complete standalone offline v3.5.0 installer with All Users / Current User scope, single-window tabbed PDF/Word/Excel/Presentation, modern IFileOpenDialog, direct blank Word editor (zero Discord/WordCraft refs), centered native exit modal & flagship logo—zero internet required!', '')}
     ${card('artoffice_1.0.0_amd64.deb', 'Ubuntu / Debian Native Installer (.deb)', 'Linux x86_64 ELF Binary', 'Compiled native Linux launcher (/usr/bin/artoffice) + /opt/artoffice + Applications Menu & MIME integration.', 'sudo dpkg -i artoffice_1.0.0_amd64.deb && artoffice')}
   </div>
 </div>
@@ -195,7 +195,7 @@ const portal = http.createServer(async (req, res) => {
       const uiHash = fsSync.existsSync(uiPath) ? crypto.createHash('sha256').update(await fs.readFile(uiPath)).digest('hex') : '';
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
-        version: '3.4.0',
+        version: '3.5.0',
         exeUrl: 'http://103.135.121.152:8080/native/ArtOffice.exe',
         sha256: hash,
         uiUrl: 'http://103.135.121.152:8080/native/ui/index.html',

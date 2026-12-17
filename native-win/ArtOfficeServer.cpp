@@ -22,6 +22,7 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <winhttp.h>
 #include <bcrypt.h>
 
@@ -37,7 +38,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "3.4.0";
+static const char*    APP_VERSION_A   = "3.5.0";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -56,28 +57,28 @@ struct ModuleSpec {
 
 static const ModuleSpec MODULES[4] = {
     {
-        "word", L"word", "Word", L"Word", "3.4.0",
+        "word", L"word", "Word", L"Word", "3.5.0",
         "Full Offline Word Processor — 683 commands, Ribbon UI, Track Changes, Citations, Mail Merge, DOCX/ODT/RTF/PDF",
         L"http://103.135.121.152:8080/packages/word.zip",
-        L"0ce4c332bfceea3139102f644d2333e89bf6b712410d1434359754d9942f2ed6",
+        L"238a0468fb5426a4654e900029cea00bd21b23ecbdc6037a0fa740c9d65fa9af",
         42
     },
     {
-        "grid", L"grid", "Excel", L"Excel", "3.4.0",
+        "grid", L"grid", "Excel", L"Excel", "3.5.0",
         "Full Offline Excel Spreadsheet — 507 Excel functions (XLOOKUP/LET/LAMBDA), PivotTables, Charts, Solver, XLSX/XLS/CSV",
         L"http://103.135.121.152:8080/packages/grid.zip",
         L"0bebaabfae07fa78de6a44997ebc928a1fdd53f9803731708f7a391f8fe54e86",
         14
     },
     {
-        "deck", L"deck", "Presentation", L"Presentation", "3.4.0",
+        "deck", L"deck", "Presentation", L"Presentation", "3.5.0",
         "Full Offline Presentation Studio — 180 shapes, 48 transitions, Animations, Slide Masters, Presenter View, PPTX/PPT/PDF",
         L"http://103.135.121.152:8080/packages/deck.zip",
         L"762050dc1b14121ce22f0ba768e1ff03f7fde558d8198505a0f2edd5701321b6",
         14
     },
     {
-        "pdf", L"pdf", "PDF", L"PDF", "3.4.0",
+        "pdf", L"pdf", "PDF", L"PDF", "3.5.0",
         "Full Offline PDF Studio — High-DPI Viewer, Local OCR, Redaction, Forms, Signatures, Merge/Split, Encryption, PDF/A",
         L"http://103.135.121.152:8080/packages/pdf.zip",
         L"a8b09fd9328c5dc532e55aed270a79911c1e3274423a7454518e911f4b722cd8",
@@ -857,106 +858,124 @@ static bool CreateBackupSnapshot(const std::string& srcPathUtf8, std::string& er
     return true;
 }
 
-// --- Native Windows Dialogs (Open, Save As, Browse Folder) ---
-// Create a tiny invisible topmost owner window belonging to THIS thread (never pass another process's HWND!)
-// and initialize STA COM on the worker thread so modern Windows 10/11 Explorer dialogs always appear reliably on top.
-static HWND CreateThreadDialogOwnerW() {
-    HWND h = CreateWindowExW(
-        WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-        L"STATIC", L"", WS_POPUP,
-        0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr
-    );
-    if (h) {
-        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+// --- Modern Native Windows 10/11 COM Shell Dialogs (IFileOpenDialog / IFileSaveDialog) ---
+// Uses Windows Vista+ COM IFileDialog directly with STA COM init and nullptr owner so the Open/Save
+// buttons NEVER dim, freeze, or trap focus on worker threads!
+static void SetDialogInitialFolder(IFileDialog* pfd, const std::wstring& dir) {
+    if (!dir.empty() && DirExistsW(dir)) {
+        IShellItem* pFolder = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(dir.c_str(), nullptr, IID_PPV_ARGS(&pFolder))) && pFolder) {
+            pfd->SetFolder(pFolder);
+            pFolder->Release();
+        }
     }
-    return h;
 }
 
 static bool ShowOpenFileDialogW(std::wstring& outPath) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    HWND owner = CreateThreadDialogOwnerW();
-    wchar_t fileBuf[4096] = {};
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = owner;
-    ofn.lpstrTitle = L"Open Local File — OpenDesk";
-    ofn.lpstrFilter =
-        L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.xlsx;*.xls;*.csv;*.ods;*.pptx;*.ppt;*.odp;*.pdf\0"
-        L"Word Documents (*.docx;*.odt;*.rtf;*.txt;*.md)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md\0"
-        L"Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)\0*.xlsx;*.xls;*.csv;*.ods\0"
-        L"Presentations (*.pptx;*.ppt;*.odp)\0*.pptx;*.ppt;*.odp\0"
-        L"PDF Documents (*.pdf)\0*.pdf\0"
-        L"All Files (*.*)\0*.*\0\0";
-    ofn.lpstrFile = fileBuf;
-    ofn.nMaxFile = 4096;
-    std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
-    ofn.lpstrInitialDir = DirExistsW(initDir) ? initDir.c_str() : g_defaultDocsDir.c_str();
-    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    BOOL ok = GetOpenFileNameW(&ofn);
-    if (owner) DestroyWindow(owner);
-    if (SUCCEEDED(hr)) CoUninitialize();
-    if (ok) {
-        outPath = fileBuf;
-        return true;
+    bool ok = false;
+    IFileOpenDialog* pfd = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pfd))) && pfd) {
+        DWORD opts = 0;
+        pfd->GetOptions(&opts);
+        pfd->SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+        pfd->SetTitle(L"Open Local File — OpenDesk");
+        static const COMDLG_FILTERSPEC filters[] = {
+            { L"All Supported Office Files", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.xlsx;*.xls;*.csv;*.ods;*.pptx;*.ppt;*.odp;*.pdf" },
+            { L"Word Documents (*.docx;*.odt;*.rtf;*.txt)", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md" },
+            { L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)", L"*.xlsx;*.xls;*.csv;*.ods" },
+            { L"Presentations (*.pptx;*.ppt;*.odp)", L"*.pptx;*.ppt;*.odp" },
+            { L"PDF Documents (*.pdf)", L"*.pdf" },
+            { L"All Files (*.*)", L"*.*" }
+        };
+        pfd->SetFileTypes(6, filters);
+        pfd->SetFileTypeIndex(1);
+        std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
+        SetDialogInitialFolder(pfd, DirExistsW(initDir) ? initDir : g_defaultDocsDir);
+        if (SUCCEEDED(pfd->Show(nullptr))) {
+            IShellItem* psi = nullptr;
+            if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
+                PWSTR pszPath = nullptr;
+                if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath) {
+                    outPath = pszPath;
+                    CoTaskMemFree(pszPath);
+                    ok = true;
+                }
+                psi->Release();
+            }
+        }
+        pfd->Release();
     }
-    return false;
+    if (SUCCEEDED(hr)) CoUninitialize();
+    return ok;
 }
 
 static bool ShowSaveFileDialogW(const std::wstring& suggestedName, const std::string& appKey, std::wstring& outPath) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    HWND owner = CreateThreadDialogOwnerW();
-    wchar_t fileBuf[4096] = {};
-    wcsncpy(fileBuf, suggestedName.c_str(), 4095);
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = owner;
-    ofn.lpstrTitle = L"Save / Export File — OpenDesk";
-    if (appKey == "grid") {
-        ofn.lpstrFilter = L"Excel Workbook (*.xlsx)\0*.xlsx\0CSV File (*.csv)\0*.csv\0PDF Document (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0\0";
-        ofn.lpstrDefExt = L"xlsx";
-    } else if (appKey == "deck") {
-        ofn.lpstrFilter = L"PowerPoint Presentation (*.pptx)\0*.pptx\0OpenDesk Presentation (*.deckcraft)\0*.deckcraft\0PDF Document (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0\0";
-        ofn.lpstrDefExt = L"pptx";
-    } else if (appKey == "pdf") {
-        ofn.lpstrFilter = L"PDF Document (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0\0";
-        ofn.lpstrDefExt = L"pdf";
-    } else {
-        ofn.lpstrFilter = L"Word Document (*.docx)\0*.docx\0PDF Document (*.pdf)\0*.pdf\0OpenDocument Text (*.odt)\0*.odt\0Rich Text (*.rtf)\0*.rtf\0All Files (*.*)\0*.*\0\0";
-        ofn.lpstrDefExt = L"docx";
+    bool ok = false;
+    IFileSaveDialog* pfd = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pfd))) && pfd) {
+        DWORD opts = 0;
+        pfd->GetOptions(&opts);
+        pfd->SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+        pfd->SetTitle(L"Save / Export File — OpenDesk");
+        if (appKey == "grid") {
+            static const COMDLG_FILTERSPEC f[] = { { L"Excel Workbook (*.xlsx)", L"*.xlsx" }, { L"CSV File (*.csv)", L"*.csv" }, { L"PDF Document (*.pdf)", L"*.pdf" }, { L"All Files (*.*)", L"*.*" } };
+            pfd->SetFileTypes(4, f); pfd->SetDefaultExtension(L"xlsx");
+        } else if (appKey == "deck") {
+            static const COMDLG_FILTERSPEC f[] = { { L"PowerPoint Presentation (*.pptx)", L"*.pptx" }, { L"PDF Document (*.pdf)", L"*.pdf" }, { L"All Files (*.*)", L"*.*" } };
+            pfd->SetFileTypes(3, f); pfd->SetDefaultExtension(L"pptx");
+        } else if (appKey == "pdf") {
+            static const COMDLG_FILTERSPEC f[] = { { L"PDF Document (*.pdf)", L"*.pdf" }, { L"All Files (*.*)", L"*.*" } };
+            pfd->SetFileTypes(2, f); pfd->SetDefaultExtension(L"pdf");
+        } else {
+            static const COMDLG_FILTERSPEC f[] = { { L"Word Document (*.docx)", L"*.docx" }, { L"PDF Document (*.pdf)", L"*.pdf" }, { L"OpenDocument Text (*.odt)", L"*.odt" }, { L"Rich Text (*.rtf)", L"*.rtf" }, { L"All Files (*.*)", L"*.*" } };
+            pfd->SetFileTypes(5, f); pfd->SetDefaultExtension(L"docx");
+        }
+        if (!suggestedName.empty()) pfd->SetFileName(suggestedName.c_str());
+        std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
+        SetDialogInitialFolder(pfd, DirExistsW(initDir) ? initDir : g_defaultDocsDir);
+        if (SUCCEEDED(pfd->Show(nullptr))) {
+            IShellItem* psi = nullptr;
+            if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
+                PWSTR pszPath = nullptr;
+                if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath) {
+                    outPath = pszPath;
+                    CoTaskMemFree(pszPath);
+                    ok = true;
+                }
+                psi->Release();
+            }
+        }
+        pfd->Release();
     }
-    ofn.lpstrFile = fileBuf;
-    ofn.nMaxFile = 4096;
-    std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
-    ofn.lpstrInitialDir = DirExistsW(initDir) ? initDir.c_str() : g_defaultDocsDir.c_str();
-    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    BOOL ok = GetSaveFileNameW(&ofn);
-    if (owner) DestroyWindow(owner);
     if (SUCCEEDED(hr)) CoUninitialize();
-    if (ok) {
-        outPath = fileBuf;
-        return true;
-    }
-    return false;
+    return ok;
 }
 
 static bool ShowFolderDialogW(const wchar_t* title, std::wstring& outDir) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    HWND owner = CreateThreadDialogOwnerW();
-    BROWSEINFOW bi{};
-    bi.hwndOwner = owner;
-    bi.lpszTitle = title;
-    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
     bool ok = false;
-    if (pidl) {
-        wchar_t path[MAX_PATH] = {};
-        if (SHGetPathFromIDListW(pidl, path)) {
-            outDir = path;
-            ok = true;
+    IFileOpenDialog* pfd = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pfd))) && pfd) {
+        DWORD opts = 0;
+        pfd->GetOptions(&opts);
+        pfd->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        if (title) pfd->SetTitle(title);
+        if (SUCCEEDED(pfd->Show(nullptr))) {
+            IShellItem* psi = nullptr;
+            if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
+                PWSTR pszPath = nullptr;
+                if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath) {
+                    outDir = pszPath;
+                    CoTaskMemFree(pszPath);
+                    ok = true;
+                }
+                psi->Release();
+            }
         }
-        CoTaskMemFree(pidl);
+        pfd->Release();
     }
-    if (owner) DestroyWindow(owner);
     if (SUCCEEDED(hr)) CoUninitialize();
     return ok;
 }
@@ -1960,6 +1979,9 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         if (!retention.empty()) WriteSettingStr(L"Backup", L"Retention", retention);
         if (body.find("\"authorName\"") != std::string::npos) WriteSettingStr(L"User", L"AuthorName", author);
         SendHttp(s, 200, "OK", "application/json", BuildStatusJson());
+    } else if (pathStr == "/api/app/exit" && method == "POST") {
+        SendHttp(s, 200, "OK", "application/json", "{\"exiting\":true}");
+        InterlockedExchange(&g_running, 0);
     } else if (pathStr == "/api/open-data-dir" && method == "POST") {
         ShellExecuteW(nullptr, L"open", g_dataDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
@@ -2053,6 +2075,26 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
 
     closesocket(s);
     return 0;
+}
+
+static BOOL CALLBACK FindOpenDeskWinCb(HWND hwnd, LPARAM lParam) {
+    if (!IsWindowVisible(hwnd)) return TRUE;
+    wchar_t title[256] = {};
+    GetWindowTextW(hwnd, title, 255);
+    if (wcsstr(title, L"OpenDesk") != nullptr) {
+        *(HWND*)lParam = hwnd;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static bool FocusExistingOpenDeskWindow() {
+    HWND found = nullptr;
+    EnumWindows(FindOpenDeskWinCb, (LPARAM)&found);
+    if (!found) return false;
+    if (IsIconic(found)) ShowWindow(found, SW_RESTORE);
+    SetForegroundWindow(found);
+    return true;
 }
 
 static bool IsPortHealthy() {
@@ -2153,14 +2195,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         LocalFree(argv);
     }
 
-    // If already running on 127.0.0.1:47290, forward files or open window cleanly
+    // If already running on 127.0.0.1:47290, NEVER spawn duplicate taskbar windows!
+    // Forward any double-clicked files into tabs of the ONE running OpenDesk window and focus it.
     if (IsPortHealthy()) {
         if (!cmdFiles.empty()) {
             for (const auto& f : cmdFiles) {
                 WinHttpPostJsonLocal(L"/api/open-external", "{\"path\":\"" + JsonEsc(f) + "\"}");
             }
+            if (!FocusExistingOpenDeskWindow()) {
+                HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
+                if (h) CloseHandle(h);
+            }
             return 0;
         }
+        if (FocusExistingOpenDeskWindow()) return 0;
         HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
         if (h) CloseHandle(h);
         return 0;
