@@ -149,7 +149,7 @@ async function renderDownloadPage(reqHost) {
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenDesk v4.0.0 — Free &amp; Open-Source Alternative to WPS Office · Made in India</title>
+<title>OpenDesk v4.0.1 — Free &amp; Open-Source Alternative to WPS Office · Made in India</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/opendesk-logo.png">
 <style>
@@ -173,7 +173,7 @@ async function renderDownloadPage(reqHost) {
     <div style="display:flex;align-items:center;gap:14px;">
       <img src="/opendesk-logo.png" alt="OpenDesk" width="56" height="56" style="display:block;flex-shrink:0;filter:drop-shadow(0 6px 14px rgba(27,101,216,.24));">
       <div>
-        <h1 style="margin:0;font-size:21px;">OpenDesk Suite v4.0.0 — Free &amp; Open-Source Alternative to WPS Office</h1>
+        <h1 style="margin:0;font-size:21px;">OpenDesk Suite v4.0.1 — Free &amp; Open-Source Alternative to WPS Office</h1>
         <p style="margin:4px 0 0;color:#475467;font-size:13px;">Proudly Made in India · Word, Excel, Presentation &amp; PDF (+ Local OCR) · Zero Ads · Zero Subscriptions · Zero Mandatory Paid AI</p>
         <div style="color:#475467;font-size:13px;">Apache-2.0 · Default App Manager · Hindi &amp; Arabic RTL · WCAG 2.2 AA · Self-Hosted Enterprise Server (2FA/SSO/RBAC/Audit/Sync/WOPI)</div>
       </div>
@@ -185,8 +185,8 @@ async function renderDownloadPage(reqHost) {
   </div>
 
   <div class="grid">
-    ${card('OpenDesk-Setup.exe', 'OpenDesk v4.0.0 Lightweight Online Installer (.exe)', 'Recommended · ~810 KB · Native Win32 + WebView2 Desktop Window', 'True single-instance Native Win32 + WebView2 desktop window (own taskbar icon, full-screen maximized startup, WM_CLOSE close confirmation, zero-blink engine setup, UI-thread File Open + Drag-and-Drop, UAC/auto-restart self-updater, 22 Indian & Global languages, serious tabbed Settings)!', '')}
-    ${card('OpenDesk-Offline-Setup.exe', 'OpenDesk v4.0.0 Full Offline Installer (.exe)', 'Air-Gapped · All 4 Apps Bundled · v4.0.0', 'Complete standalone offline v4.0.0 installer with Native Win32 + WebView2 window, all 4 Rust engines bundled, 22 Indian & Global languages, zero-blink UI, drag-and-drop, and auto-restarting updater—zero internet required!', '')}
+    ${card('OpenDesk-Setup.exe', 'OpenDesk v4.0.1 Lightweight Online Installer (.exe)', 'Recommended · ~818 KB · Native Win32 + WebView2 + Auto-Update Popup', 'Single-instance Native Win32 + WebView2 window (own taskbar icon, full-screen startup, WM_CLOSE dialog, 100% zero-blink downloads, automatic startup update popup with Ignore checkbox, UI-thread File Open + Drag-and-Drop, 22 Indian & Global languages, serious tabbed Settings)!', '')}
+    ${card('OpenDesk-Offline-Setup.exe', 'OpenDesk v4.0.1 Full Offline Installer (.exe)', 'Air-Gapped · All 4 Apps Bundled · v4.0.1', 'Complete standalone offline v4.0.1 installer with Native Win32 + WebView2 window, all 4 Rust engines bundled, 22 Indian & Global languages, zero-blink UI, auto-update popup with Ignore option, and drag-and-drop—zero internet required!', '')}
     ${card('artoffice_1.0.0_amd64.deb', 'Ubuntu / Debian Native Installer (.deb)', 'Linux x86_64 ELF Binary', 'Compiled native Linux launcher (/usr/bin/artoffice) + /opt/artoffice + Applications Menu & MIME integration.', 'sudo dpkg -i artoffice_1.0.0_amd64.deb && artoffice')}
   </div>
 </div>
@@ -216,7 +216,7 @@ const portal = http.createServer(async (req, res) => {
       const dllHash = fsSync.existsSync(dllPath) ? crypto.createHash('sha256').update(await fs.readFile(dllPath)).digest('hex') : '';
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
-        version: '4.0.0',
+        version: '4.0.1',
         exeUrl: 'http://103.135.121.152:8080/native/ArtOffice.exe',
         sha256: hash,
         uiUrl: 'http://103.135.121.152:8080/native/ui/index.html',

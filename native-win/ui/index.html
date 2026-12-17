@@ -1808,16 +1808,32 @@ function ensurePolling() {
   if (state.poll) return;
   state.poll = setInterval(async () => {
     try {
+      const prevPhases = (state.status?.modules || []).map(m => `${m.key}:${m.phase}:${m.installed}`).join('|');
       state.status = await api('/api/status');
-      refreshAllViews();
+      const nextPhases = (state.status?.modules || []).map(m => `${m.key}:${m.phase}:${m.installed}`).join('|');
+      refreshAllViews(prevPhases !== nextPhases);
       const anyActive = state.status.modules.some(m => ['downloading', 'verifying', 'extracting'].includes(m.phase));
       if (!anyActive) { clearInterval(state.poll); state.poll = null; }
     } catch {}
-  }, 500);
+  }, 700);
 }
 
-function refreshAllViews() {
-  updateSidebarAndChrome();
+function patchProgressInPlace() {
+  if (!state.status) return;
+  for (const m of state.status.modules) {
+    const busy = ['downloading', 'verifying', 'extracting'].includes(m.phase);
+    const tileSub = document.querySelector(`[data-tile-sub="${m.key}"]`);
+    if (tileSub && busy) tileSub.textContent = `Installing ${m.percent}%...`;
+    const updBar = document.querySelector(`[data-upd-bar="${m.key}"]`);
+    if (updBar) updBar.style.width = `${m.percent || 0}%`;
+    const updMsg = document.querySelector(`[data-upd-msg="${m.key}"]`);
+    if (updMsg && (busy || m.phase === 'error')) updMsg.textContent = m.message || '';
+    const updBtn = document.querySelector(`[data-upd-cancel="${m.key}"]`);
+    if (updBtn && busy) updBtn.textContent = `Cancel (${m.percent}%)`;
+  }
+}
+
+function refreshAllViews(phaseChanged = true) {
   for (const tab of state.tabs) {
     const mod = state.status.modules.find(m => m.key === tab.key);
     if (!mod) continue;
@@ -1830,9 +1846,14 @@ function refreshAllViews() {
   }
   if (state.setupVisible) {
     renderSetupOverlay();
-    return; // Never rebuild #home-content in the background while setup overlay is active
+    return; // Never rebuild #home-content or sidebar while setup overlay is active
   }
-  if (state.activeTab === null && (state.sec === 'updates' || state.sec === 'home')) renderHome();
+  if (phaseChanged) {
+    updateSidebarAndChrome();
+    if (state.activeTab === null && (state.sec === 'updates' || state.sec === 'home')) renderHome();
+  } else {
+    patchProgressInPlace();
+  }
 }
 
 // === WPS-Style First-Launch Loading & Auto-Component Downloader Screen (ZERO-BLINK IN-PLACE PATCHING) ===
@@ -2265,7 +2286,7 @@ function renderHome() {
             ${appBadge(k)}
             <div style="min-width:0;flex:1;">
               <div class="quick-tile-title">${k === 'pdf' ? 'PDF' : (k === 'word' ? 'Word' : (k === 'grid' ? 'Excel' : 'Presentation'))}</div>
-              <div class="quick-tile-sub">${busy ? `Installing ${mod.percent}%...` : (mod?.bundled ? (k === 'word' ? 'New Document · Offline' : k === 'grid' ? 'New Spreadsheet · Offline' : k === 'deck' ? 'New Slides · Offline' : 'PDF Editor & OCR · Offline') : (mod?.installed ? `${APP_META[k].name} Ready` : `Setup ~${mod?.sizeMB} MB`))}</div>
+              <div class="quick-tile-sub" data-tile-sub="${k}">${busy ? `Installing ${mod.percent}%...` : (mod?.bundled ? (k === 'word' ? 'New Document · Offline' : k === 'grid' ? 'New Spreadsheet · Offline' : k === 'deck' ? 'New Slides · Offline' : 'PDF Editor & OCR · Offline') : (mod?.installed ? `${APP_META[k].name} Ready` : `Setup ~${mod?.sizeMB} MB`))}</div>
             </div>
           </button>`;
         }).join('')}
@@ -2799,12 +2820,12 @@ function renderHome() {
               <div style="display:flex;gap:6px;flex-shrink:0;">
                 ${m.installed ? `<button class="btn btn-sm" onclick="openAppTab('${m.key}')">Open</button>` : ''}
                 ${busy
-                  ? `<button class="btn btn-sm" onclick="api('/api/cancel',{key:'${m.key}'})">Cancel (${m.percent}%)</button>`
+                  ? `<button class="btn btn-sm" data-upd-cancel="${m.key}" onclick="api('/api/cancel',{key:'${m.key}'})">Cancel (${m.percent}%)</button>`
                   : `<button class="btn btn-sm ${m.installed ? '' : 'btn-p'}" onclick="startInstall('${m.key}')">${m.installed ? 'Repair / Re-verify' : 'Download & Install'}</button>`}
                 ${m.installed && !m.bundled ? `<button class="btn btn-sm btn-danger" data-rm-mod="${m.key}" title="Remove downloaded engine to free space">Remove</button>` : ''}
               </div>
             </div>
-            ${busy || m.phase === 'error' ? `<div class="bar-bg"><div class="bar-fg" style="width:${m.percent}%;background:${m.phase === 'error' ? 'var(--err)' : APP_META[m.key].color};"></div></div><div style="font-size:12px;color:${m.phase === 'error' ? 'var(--err)' : 'var(--muted)'};">${esc(m.message)}</div>` : ''}
+            ${busy || m.phase === 'error' ? `<div class="bar-bg"><div class="bar-fg" data-upd-bar="${m.key}" style="width:${m.percent}%;background:${m.phase === 'error' ? 'var(--err)' : APP_META[m.key].color};"></div></div><div data-upd-msg="${m.key}" style="font-size:12px;color:${m.phase === 'error' ? 'var(--err)' : 'var(--muted)'};">${esc(m.message)}</div>` : ''}
           </div>`;
         }).join('')}
       </div>
@@ -2879,6 +2900,10 @@ function renderHome() {
         <div class="setting-row">
           <div><strong>Confirm Before Closing Window</strong><div style="font-size:12px;color:var(--muted);">Shows centered confirmation dialog when clicking the window X button or Alt+F4</div></div>
           <button class="btn btn-sm ${s.confirmClose ? 'btn-p' : ''}" id="btn-set-confclose">${s.confirmClose ? 'Enabled' : 'Disabled'}</button>
+        </div>
+        <div class="setting-row">
+          <div><strong>Automatic Update Popups on Startup</strong><div style="font-size:12px;color:var(--muted);">Automatically checks for newer OpenDesk versions on launch and lets you update in 1 click without re-downloading installers</div></div>
+          <button class="btn btn-sm ${!s.ignoreUpdatePopup ? 'btn-p' : ''}" id="btn-set-autoupd">${!s.ignoreUpdatePopup ? 'Enabled' : 'Ignored'}</button>
         </div>
         <div class="setting-row">
           <div><strong>Document Author Name</strong><div style="font-size:12px;color:var(--muted);">Used to sign comments and Track Changes across Word, Excel &amp; Presentation</div></div>
@@ -3080,6 +3105,11 @@ function renderHome() {
     });
     document.getElementById('btn-set-confclose')?.addEventListener('click', async () => {
       await api('/api/settings', { confirmClose: s.confirmClose ? '0' : '1' });
+      await loadAllData(); renderHome();
+    });
+    document.getElementById('btn-set-autoupd')?.addEventListener('click', async () => {
+      await api('/api/settings', { ignoreUpdatePopup: s.ignoreUpdatePopup ? '0' : '1', skipUpdateVersion: '' });
+      toast(s.ignoreUpdatePopup ? 'Automatic update popups enabled' : 'Startup update popups muted');
       await loadAllData(); renderHome();
     });
     document.getElementById('btn-set-autobk')?.addEventListener('click', async () => {
@@ -3413,11 +3443,63 @@ window.addEventListener('keydown', (e) => {
     }, Math.max(0, 520 - elapsed));
   }
 
+// Automatic Startup Update Popup (with "Ignore update popups" checkbox + 1-click Update & Restart!)
+async function checkAutoUpdateOnStartup() {
+  if (!state.status || state.status.offlineMode || state.status.ignoreUpdatePopup) return;
+  try {
+    const r = await api('/api/self-update/check', {});
+    if (!r.reachable || !r.updateAvailable) return;
+    if (state.status.skipUpdateVersion && state.status.skipUpdateVersion === r.availableVersion) return;
+    if (document.getElementById('od-update-popup-flag')) return;
+
+    const bodyHtml = `
+      <div id="od-update-popup-flag" style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+        <img src="/opendesk-logo.png" alt="OpenDesk" width="48" height="48" style="display:block;flex-shrink:0;">
+        <div>
+          <strong style="font-size:15.5px;color:var(--text);">OpenDesk v${esc(r.availableVersion)} is Available</strong>
+          <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
+            Installed: v${esc(r.currentVersion)} · Click <strong>Update &amp; Restart Now</strong> to upgrade both the OpenDesk application and UI automatically (BCrypt SHA-256 verified) without downloading any installer manually.
+          </div>
+        </div>
+      </div>
+      ${r.needsElevation ? `<div style="font-size:12px;color:var(--text2);background:var(--subtle);padding:8px 11px;border-radius:7px;margin-bottom:12px;">Windows UAC will ask permission once to update OpenDesk inside <code>${esc(r.installDir || 'Program Files')}</code>.</div>` : ''}
+      <div id="od-upd-popup-status" style="font-size:12.5px;color:var(--brand);font-weight:600;min-height:18px;margin-bottom:8px;"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text2);cursor:pointer;padding-top:8px;border-top:1px solid var(--border);">
+        <input type="checkbox" id="chk-ignore-upd-popup" style="width:15px;height:15px;accent-color:var(--brand);cursor:pointer;">
+        <span>Ignore future update popups (don't ask on startup — I'll check manually in Apps &amp; Updates)</span>
+      </label>
+    `;
+    showModal(`Update Available — OpenDesk v${r.availableVersion}`, bodyHtml, [
+      { label: 'Remind Me Later', onClick: async (bg) => {
+        if (bg.querySelector('#chk-ignore-upd-popup')?.checked) {
+          state.status = await api('/api/settings', { ignoreUpdatePopup: '1' });
+          toast('Startup update popups ignored (re-enable anytime in Settings)');
+        }
+      }},
+      { label: `Skip v${r.availableVersion}`, onClick: async (bg) => {
+        const ign = bg.querySelector('#chk-ignore-upd-popup')?.checked ? '1' : '0';
+        state.status = await api('/api/settings', { skipUpdateVersion: r.availableVersion, ignoreUpdatePopup: ign });
+        toast(`Skipped OpenDesk v${r.availableVersion}`);
+      }},
+      { label: 'Update & Restart Now', primary: true, onClick: async (bg) => {
+        const stEl = bg.querySelector('#od-upd-popup-status');
+        if (stEl) stEl.textContent = 'Downloading & SHA-256 verifying OpenDesk v' + r.availableVersion + '…';
+        const res = await api('/api/self-update/apply', {});
+        if (res.updated) {
+          toast(res.message || 'Updating & restarting OpenDesk...');
+        } else {
+          toast(res.error || 'Auto-update failed. Try again from Apps & Updates.');
+        }
+      }}
+    ], true);
+  } catch {}
+}
+
   const maybeShowSetupWizard = () => {
     const anyMissing = state.status.modules.some(m => !m.installed);
     const anyOutdated = !state.status.offlineMode && state.status.modules.some(m => m.outdated);
     if ((anyMissing && !state.status.firstSetupDone) || anyOutdated) {
-      // Auto-start WPS-style download of all 4 offline engines with animated loading screen!
+      // Auto-start WPS-style download of all 4 offline engines with calm zero-blink progress screen
       openSetupWizard(true);
       return;
     }
@@ -3430,6 +3512,8 @@ window.addEventListener('keydown', (e) => {
         if (last && APP_META[last]) openAppTab(last);
       }
     }
+    // Check quietly for newer OpenDesk app versions on startup (honors Ignore checkbox & Offline Mode)
+    setTimeout(checkAutoUpdateOnStartup, 1800);
   };
 
   if (!state.status.termsAccepted) {

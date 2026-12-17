@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.0.0";
+static const char*    APP_VERSION_A   = "4.0.1";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -1502,6 +1502,8 @@ static std::string BuildStatusJson() {
        << "\"termsAccepted\":" << (ReadSettingStr(L"Legal", L"TermsAccepted", L"0") == "1" ? "true" : "false") << ","
        << "\"firstSetupDone\":" << (ReadSettingStr(L"UI", L"FirstSetupDone", L"0") == "1" ? "true" : "false") << ","
        << "\"confirmClose\":" << (ReadSettingStr(L"UI", L"ConfirmClose", L"1") == "1" ? "true" : "false") << ","
+       << "\"ignoreUpdatePopup\":" << (ReadSettingStr(L"Updates", L"IgnorePopup", L"0") == "1" ? "true" : "false") << ","
+       << "\"skipUpdateVersion\":\"" << JsonEsc(ReadSettingStr(L"Updates", L"SkipVersion", L"")) << "\","
        << "\"offlineMode\":" << (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1" ? "true" : "false") << ","
        << "\"backupRetention\":" << std::max(5, atoi(ReadSettingStr(L"Backup", L"Retention", L"100").c_str())) << ","
        << "\"autoBackupOnSave\":" << (ReadSettingStr(L"Backup", L"AutoOnSave", L"1") == "1" ? "true" : "false") << ","
@@ -2062,6 +2064,8 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         WriteSettingStr(L"UI", L"GpuMode", "webgl");
         WriteSettingStr(L"UI", L"ToolbarItems", "new,open,backup,defaults,lang,theme");
         WriteSettingStr(L"UI", L"ConfirmClose", "1");
+        WriteSettingStr(L"Updates", L"IgnorePopup", "0");
+        WriteSettingStr(L"Updates", L"SkipVersion", "");
         WriteSettingStr(L"Privacy", L"OfflineMode", "0");
         WriteSettingStr(L"Backup", L"AutoOnSave", "1");
         WriteSettingStr(L"Backup", L"Retention", "100");
@@ -2092,6 +2096,8 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         std::string author = JsonGetStr(body, "authorName");
         std::string firstDone = JsonGetStr(body, "firstSetupDone");
         std::string confClose = JsonGetStr(body, "confirmClose");
+        std::string ignUpd = JsonGetStr(body, "ignoreUpdatePopup");
+        std::string skipVer = JsonGetStr(body, "skipUpdateVersion");
         std::string offlineM = JsonGetStr(body, "offlineMode");
         std::string retention = JsonGetStr(body, "backupRetention");
         if (!theme.empty()) WriteSettingStr(L"UI", L"Theme", theme);
@@ -2105,6 +2111,8 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         if (!terms.empty()) WriteSettingStr(L"Legal", L"TermsAccepted", terms);
         if (!firstDone.empty()) WriteSettingStr(L"UI", L"FirstSetupDone", firstDone);
         if (!confClose.empty()) WriteSettingStr(L"UI", L"ConfirmClose", confClose);
+        if (!ignUpd.empty()) WriteSettingStr(L"Updates", L"IgnorePopup", ignUpd);
+        if (body.find("\"skipUpdateVersion\"") != std::string::npos) WriteSettingStr(L"Updates", L"SkipVersion", skipVer);
         if (!offlineM.empty()) WriteSettingStr(L"Privacy", L"OfflineMode", offlineM);
         if (!autoBk.empty()) WriteSettingStr(L"Backup", L"AutoOnSave", autoBk);
         if (!retention.empty()) WriteSettingStr(L"Backup", L"Retention", retention);
