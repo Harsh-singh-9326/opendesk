@@ -27,6 +27,28 @@ function hashPass(pass, salt) {
   return crypto.scryptSync(pass, salt, 32).toString('hex');
 }
 
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const ba = Buffer.from(a, 'utf8');
+  const bb = Buffer.from(b, 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function escapeXmlAttr(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/'/g, '&apos;');
+}
+
+function sanitizeHostHeader(h) {
+  const s = String(h || 'localhost:8082').trim();
+  return /^[a-zA-Z0-9._-]+(?::\d{1,5})?$/.test(s) ? s : 'localhost:8082';
+}
+
 async function readBody(req, maxBytes = 64 * 1024 * 1024) {
   const chunks = [];
   let len = 0;
@@ -48,7 +70,23 @@ export async function createEnterpriseServer(opts = {}) {
   const stateFile = path.join(dataDir, 'state.json');
   const audit = new AuditLog(path.join(dataDir, 'audit.jsonl'));
   const startedAt = Date.now();
+  const tokenTtlMs = opts.tokenTtlMs ?? 24 * 60 * 60 * 1000; // 24 hours
+  const rateLimitMax = opts.rateLimitMax ?? 20;
+  const rateLimitWindowMs = opts.rateLimitWindowMs ?? 60 * 1000;
+  const authBuckets = new Map();
   let totalHttpRequests = 0;
+
+  function checkAuthRateLimit(ip) {
+    const now = Date.now();
+    const arr = (authBuckets.get(ip) || []).filter(ts => now - ts < rateLimitWindowMs);
+    if (arr.length >= rateLimitMax) {
+      authBuckets.set(ip, arr);
+      return false;
+    }
+    arr.push(now);
+    authBuckets.set(ip, arr);
+    return true;
+  }
 
   async function loadState() {
     try {
@@ -72,7 +110,9 @@ export async function createEnterpriseServer(opts = {}) {
     }
   }
   async function saveState(st) {
-    await fs.writeFile(stateFile, JSON.stringify(st, null, 2));
+    const tmp = `${stateFile}.${process.pid}.${Date.now()}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(st, null, 2), { mode: 0o600 });
+    await fs.rename(tmp, stateFile);
   }
 
   function json(res, code, obj) {
@@ -80,7 +120,10 @@ export async function createEnterpriseServer(opts = {}) {
     res.writeHead(code, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Access-Control-Allow-Origin': process.env.OPENDESK_CORS_ORIGIN || '*',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS'
     });
@@ -94,7 +137,11 @@ export async function createEnterpriseServer(opts = {}) {
     const tok = m[1].trim();
     const st = await loadState();
     for (const [email, user] of Object.entries(st.users)) {
-      if (user.token === tok) {
+      if (user.token && safeEqual(user.token, tok)) {
+        if (user.tokenExpiresAt && Date.now() > user.tokenExpiresAt) {
+          json(res, 401, { error: 'Session token expired. Please sign in again.' });
+          return null;
+        }
         if (perm && !hasPermission(user.role, perm)) {
           await audit.append({ actor: email, role: user.role, action: 'rbac.denied', resource: req.url, status: 'denied', details: { required: perm } });
           json(res, 403, { error: `Forbidden: role '${user.role}' lacks '${perm}' permission` });
@@ -118,10 +165,15 @@ export async function createEnterpriseServer(opts = {}) {
 
       // Health & Prometheus Monitoring
       if (p === '/health' || p === '/api/v1/health') {
-        json(res, 200, { ok: true, service: 'opendesk-enterprise-server', version: '3.1.0', uptimeSec: Math.floor((Date.now() - startedAt) / 1000) });
+        json(res, 200, { ok: true, service: 'opendesk-enterprise-server', version: '3.6.0', uptimeSec: Math.floor((Date.now() - startedAt) / 1000) });
         return;
       }
       if (p === '/metrics') {
+        const metricsTok = process.env.OPENDESK_METRICS_TOKEN;
+        if (metricsTok) {
+          const got = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+          if (!safeEqual(got, metricsTok)) { json(res, 401, { error: 'Metrics token required' }); return; }
+        }
         const st = await loadState();
         const auditVerify = await audit.verifyChain();
         const mem = process.memoryUsage();
@@ -154,7 +206,13 @@ export async function createEnterpriseServer(opts = {}) {
       // Admin Console UI
       if (p === '/' || p === '/admin') {
         const html = await fs.readFile(path.join(__dirname, 'admin-ui.html'), 'utf8');
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Referrer-Policy': 'no-referrer',
+          'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+        });
         res.end(html);
         return;
       }
@@ -169,28 +227,31 @@ export async function createEnterpriseServer(opts = {}) {
         }
       }
 
-      // SAML 2.0 Service Provider Metadata XML
+      // SAML 2.0 Service Provider Metadata XML (strictly XML-escaped + Host validated)
       if (p === '/api/v1/sso/saml/metadata') {
         const st = await loadState();
-        const entityId = st.idp.samlEntityId || 'urn:opendesk:enterprise';
+        const entityId = escapeXmlAttr(st.idp.samlEntityId || 'urn:opendesk:enterprise');
+        const safeHost = escapeXmlAttr(sanitizeHostHeader(req.headers.host));
         const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="${entityId}">
   <SPSSODescriptor AuthnRequestsSigned="false" WantAssertionsSigned="true" protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
     <NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</NameIDFormat>
-    <AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="http://${req.headers.host || 'localhost:8082'}/api/v1/sso/saml/acs" index="1"/>
+    <AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://${safeHost}/api/v1/sso/saml/acs" index="1"/>
   </SPSSODescriptor>
 </EntityDescriptor>`;
-        res.writeHead(200, { 'Content-Type': 'application/samlmetadata+xml; charset=utf-8' });
+        res.writeHead(200, { 'Content-Type': 'application/samlmetadata+xml; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
         res.end(xml);
         return;
       }
 
       // === Authentication & TOTP 2FA ===
       if (p === '/api/v1/auth/register' && req.method === 'POST') {
+        if (!checkAuthRateLimit(ip)) { json(res, 429, { error: 'Too many authentication attempts. Try again later.' }); return; }
         const body = JSON.parse((await readBody(req, 65536)).toString('utf8') || '{}');
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
         const displayName = String(body.displayName || '').trim() || email.split('@')[0];
+        const orgId = String(body.orgId || 'default').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 64) || 'default';
         if (!email.includes('@') || password.length < 8) {
           json(res, 400, { error: 'Valid email and password (min 8 chars) required.' });
           return;
@@ -201,20 +262,22 @@ export async function createEnterpriseServer(opts = {}) {
         const role = isFirst ? 'admin' : (isValidRole(body.role) && body.role !== 'admin' ? body.role : 'editor');
         const salt = crypto.randomBytes(16).toString('hex');
         const token = crypto.randomBytes(32).toString('hex');
-        st.users[email] = { email, displayName, role, salt, passHash: hashPass(password, salt), token, totpEnabled: false, totpSecret: null };
+        const tokenExpiresAt = Date.now() + tokenTtlMs;
+        st.users[email] = { email, displayName, orgId, role, salt, passHash: hashPass(password, salt), token, tokenExpiresAt, totpEnabled: false, totpSecret: null };
         await saveState(st);
         await audit.append({ actor: email, role, action: 'auth.register', resource: email, ip });
-        json(res, 200, { token, email, displayName, role, permissions: ROLES[role] });
+        json(res, 200, { token, email, displayName, orgId, role, permissions: ROLES[role] });
         return;
       }
 
       if (p === '/api/v1/auth/login' && req.method === 'POST') {
+        if (!checkAuthRateLimit(ip)) { json(res, 429, { error: 'Too many login attempts. Please wait a minute.' }); return; }
         const body = JSON.parse((await readBody(req, 65536)).toString('utf8') || '{}');
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
         const st = await loadState();
         const user = st.users[email];
-        if (!user || hashPass(password, user.salt) !== user.passHash) {
+        if (!user || !safeEqual(hashPass(password, user.salt), user.passHash)) {
           await audit.append({ actor: email, role: 'none', action: 'auth.login_failed', resource: email, status: 'failed', ip });
           json(res, 401, { error: 'Invalid credentials.' });
           return;
@@ -227,9 +290,21 @@ export async function createEnterpriseServer(opts = {}) {
           }
         }
         user.token = crypto.randomBytes(32).toString('hex');
+        user.tokenExpiresAt = Date.now() + tokenTtlMs;
         await saveState(st);
         await audit.append({ actor: email, role: user.role, action: 'auth.login', resource: email, ip });
-        json(res, 200, { token: user.token, email, displayName: user.displayName, role: user.role, totpEnabled: user.totpEnabled, permissions: ROLES[user.role] });
+        json(res, 200, { token: user.token, email, displayName: user.displayName, orgId: user.orgId || 'default', role: user.role, totpEnabled: user.totpEnabled, permissions: ROLES[user.role] });
+        return;
+      }
+
+      if (p === '/api/v1/auth/logout' && req.method === 'POST') {
+        const ctx = await requireAuth(req, res);
+        if (!ctx) return;
+        ctx.user.token = null;
+        ctx.user.tokenExpiresAt = 0;
+        await saveState(ctx.st);
+        await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'auth.logout', resource: ctx.email, ip });
+        json(res, 200, { loggedOut: true });
         return;
       }
 
@@ -245,6 +320,7 @@ export async function createEnterpriseServer(opts = {}) {
       }
 
       if (p === '/api/v1/auth/2fa/verify' && req.method === 'POST') {
+        if (!checkAuthRateLimit(ip)) { json(res, 429, { error: 'Too many 2FA attempts.' }); return; }
         const ctx = await requireAuth(req, res);
         if (!ctx) return;
         const body = JSON.parse((await readBody(req, 8192)).toString('utf8') || '{}');
@@ -342,6 +418,12 @@ export async function createEnterpriseServer(opts = {}) {
         const buf = Buffer.from(contentB64, 'base64');
         const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
         const existing = ctx.st.docs[docId];
+        const userOrg = ctx.user.orgId || 'default';
+        if (existing && (existing.orgId || 'default') !== userOrg && ctx.user.role !== 'admin') {
+          await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'tenant.denied', resource: docId, status: 'denied', ip });
+          json(res, 403, { error: 'Forbidden: document belongs to another organization tenant.' });
+          return;
+        }
         const currentVersion = existing ? existing.version : 0;
 
         if (existing && baseVersion !== currentVersion) {
@@ -364,7 +446,7 @@ export async function createEnterpriseServer(opts = {}) {
         await fs.writeFile(verFile, buf);
         const meta = { version: nextVersion, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: new Date().toISOString(), file: verFile };
         ctx.st.docs[docId] = {
-          docId, name, version: nextVersion, sha256, size: buf.length,
+          docId, name, orgId: existing?.orgId || userOrg, version: nextVersion, sha256, size: buf.length,
           updatedBy: ctx.email, updatedAt: meta.updatedAt,
           history: [meta, ...(existing?.history || [])].slice(0, 50)
         };
@@ -427,6 +509,10 @@ export async function createEnterpriseServer(opts = {}) {
         const docId = p.replace('/api/v1/sync/history/', '').replace(/[^a-zA-Z0-9._-]/g, '');
         const doc = ctx.st.docs[docId];
         if (!doc) { json(res, 404, { error: 'Document not found' }); return; }
+        if ((doc.orgId || 'default') !== (ctx.user.orgId || 'default') && ctx.user.role !== 'admin') {
+          json(res, 403, { error: 'Forbidden: cross-tenant document access denied.' });
+          return;
+        }
         json(res, 200, {
           docId, name: doc.name, version: doc.version,
           history: doc.history.map(({ version, sha256, size, updatedBy, updatedAt }) => ({ version, sha256, size, updatedBy, updatedAt }))
@@ -439,12 +525,16 @@ export async function createEnterpriseServer(opts = {}) {
       if (wopiMatch) {
         const accessTok = u.searchParams.get('access_token') || '';
         const st = await loadState();
-        const wopiUser = Object.values(st.users).find(x => x.token === accessTok);
-        if (!wopiUser) { json(res, 401, { error: 'Invalid WOPI access_token' }); return; }
+        const wopiUser = Object.values(st.users).find(x => x.token && safeEqual(x.token, accessTok) && (!x.tokenExpiresAt || Date.now() <= x.tokenExpiresAt));
+        if (!wopiUser) { json(res, 401, { error: 'Invalid or expired WOPI access_token' }); return; }
         const docId = wopiMatch[1];
         const isContents = !!wopiMatch[2];
         const doc = st.docs[docId];
         if (!doc) { json(res, 404, { error: 'WOPI file not found' }); return; }
+        if ((doc.orgId || 'default') !== (wopiUser.orgId || 'default') && wopiUser.role !== 'admin') {
+          json(res, 403, { error: 'Forbidden: cross-tenant WOPI access denied' });
+          return;
+        }
 
         if (!isContents && req.method === 'GET') {
           json(res, 200, {
@@ -492,7 +582,8 @@ export async function createEnterpriseServer(opts = {}) {
 
       json(res, 404, { error: 'Endpoint not found' });
     } catch (err) {
-      json(res, 500, { error: err.message });
+      const status = err && err.message === 'Payload too large' ? 413 : (err instanceof SyntaxError ? 400 : 500);
+      json(res, status, { error: status === 413 ? 'Payload too large' : (status === 400 ? 'Invalid JSON request body' : 'Internal server error') });
     }
   });
 

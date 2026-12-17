@@ -955,14 +955,21 @@ async function api(url, body = null) {
 }
 
 function showModal(title, contentHtmlOrText, buttons = [{ label: 'Close', primary: true }], isHtml = false) {
+  const prevFocus = document.activeElement;
+  const titleId = 'modal_title_' + Date.now();
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal"><div class="modal-h"><span>${esc(title)}</span><button class="tab-close" data-x>${I.x}</button></div><div class="modal-b"></div><div class="modal-f"></div></div>`;
+  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="${titleId}" tabindex="-1"><div class="modal-h"><span id="${titleId}">${esc(title)}</span><button class="tab-close" data-x aria-label="Close dialog">${I.x}</button></div><div class="modal-b"></div><div class="modal-f"></div></div>`;
   const bodyEl = bg.querySelector('.modal-b');
   if (isHtml) bodyEl.innerHTML = contentHtmlOrText;
   else { bodyEl.style.whiteSpace = 'pre-wrap'; bodyEl.textContent = contentHtmlOrText; }
   const foot = bg.querySelector('.modal-f');
-  const close = () => bg.remove();
+  const close = () => {
+    bg.remove();
+    if (prevFocus && typeof prevFocus.focus === 'function') { try { prevFocus.focus(); } catch {} }
+  };
+  bg.dataset.closeable = '1';
+  bg._closeFn = close;
   bg.querySelector('[data-x]').onclick = close;
   bg.onclick = (e) => { if (e.target === bg) close(); };
   buttons.forEach(b => {
@@ -973,6 +980,7 @@ function showModal(title, contentHtmlOrText, buttons = [{ label: 'Close', primar
     foot.appendChild(btn);
   });
   document.body.appendChild(bg);
+  (bg.querySelector('.btn-p') || bg.querySelector('.modal'))?.focus();
 }
 
 function setTheme(tMode) {
@@ -1016,6 +1024,9 @@ async function loadAllData() {
   updateSidebarAndChrome();
   if (st.pendingOpens && st.pendingOpens.length) {
     for (const p of st.pendingOpens) openLocalFilePath(p);
+  }
+  if (st.pendingApps && st.pendingApps.length) {
+    for (const a of st.pendingApps) openAppTab(a);
   }
 }
 
@@ -1072,9 +1083,37 @@ function hideEngineLoader(tab) {
   }
 }
 
-// === Two-Way craft-web-host (?host=parent) Bridge ===
+// === Two-Way craft-web-host (?host=parent) + Iframe Shortcut Bridge ===
+function handleShellShortcut(action) {
+  if (action === 'closeTab') {
+    if (state.activeTab) closeTab(state.activeTab);
+  } else if (action === 'nextTab' || action === 'prevTab') {
+    if (state.tabs.length === 0) return;
+    const ids = [null, ...state.tabs.map(t => t.id)];
+    const cur = ids.indexOf(state.activeTab);
+    const nextIdx = (cur + (action === 'nextTab' ? 1 : -1) + ids.length) % ids.length;
+    activateTab(ids[nextIdx]);
+  } else if (action === 'exit') {
+    showExitModal();
+  } else if (action === 'newModal') {
+    showCreateNewModal();
+  } else if (action === 'openFile') {
+    openLocalFileDialog();
+  } else if (action === 'search') {
+    activateTab(null);
+    setTimeout(() => { const inp = document.getElementById('global-search-input'); inp?.focus(); inp?.select(); }, 30);
+  } else if (['app1', 'app2', 'app3', 'app4'].includes(action)) {
+    const map = { app1: 'word', app2: 'grid', app3: 'deck', app4: 'pdf' };
+    openAppTab(map[action], { switchIfOpen: true });
+  }
+}
+
 window.addEventListener('message', async (e) => {
   if (e.origin !== location.origin || !e.data || typeof e.data.type !== 'string') return;
+  if (e.data.type === 'opendesk:shortcut') {
+    handleShellShortcut(e.data.action);
+    return;
+  }
   const tab = state.tabs.find(t => t.iframe && t.iframe.contentWindow === e.source);
   if (!tab) return;
   const prefix = APP_META[tab.key].prefix;
@@ -2588,12 +2627,15 @@ function renderHome() {
       <div class="two-col">
         <div class="card">
           <h3 style="margin:0 0 10px;font-size:14.5px;">Keyboard Shortcuts &amp; Workflow</h3>
-          <div class="setting-row"><span>Open Local File Dialog</span><span class="code-pill">Ctrl + O</span></div>
-          <div class="setting-row"><span>Create New Document / Tab</span><span class="code-pill">Ctrl + N</span></div>
-          <div class="setting-row"><span>Focus Global Search</span><span class="code-pill">Ctrl + K</span></div>
-          <div class="setting-row"><span>Save Active Document (Atomic + Auto-Backup)</span><span class="code-pill">Ctrl + S</span></div>
-          <div class="setting-row"><span>Confirm &amp; Exit OpenDesk</span><span class="code-pill">Ctrl + Q</span></div>
-          <div class="setting-row"><span>File Explorer Double-Click</span><span class="code-pill">Opens directly in OpenDesk tab</span></div>
+          <div class="setting-row"><span>Open Local File Dialog (from Shell / Editor)</span><span class="code-pill">Ctrl + O / Ctrl + Alt + O</span></div>
+          <div class="setting-row"><span>Create New Document / Tab</span><span class="code-pill">Ctrl + N / Ctrl + Alt + N</span></div>
+          <div class="setting-row"><span>Close Active Document Tab</span><span class="code-pill">Ctrl + W</span></div>
+          <div class="setting-row"><span>Switch Between Open Tabs</span><span class="code-pill">Ctrl + Tab / Ctrl + Shift + Tab</span></div>
+          <div class="setting-row"><span>Quick Switch Word / Excel / Slides / PDF</span><span class="code-pill">Ctrl + 1 / 2 / 3 / 4</span></div>
+          <div class="setting-row"><span>Focus Global Search</span><span class="code-pill">Ctrl + K / Ctrl + Alt + K</span></div>
+          <div class="setting-row"><span>Save / Print / Find inside Editors</span><span class="code-pill">Ctrl + S · Ctrl + P · Ctrl + F</span></div>
+          <div class="setting-row"><span>Workspace Zoom In / Out / Reset</span><span class="code-pill">Ctrl + = · Ctrl + - · Ctrl + 0</span></div>
+          <div class="setting-row"><span>Close Dialog / Exit OpenDesk</span><span class="code-pill">Esc · Ctrl + Q</span></div>
         </div>
 
         <div class="card">
@@ -2708,17 +2750,45 @@ function showExitModal() {
 document.getElementById('btn-exit-app')?.addEventListener('click', showExitModal);
 
 window.addEventListener('keydown', (e) => {
-  if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+  if (e.key === 'Escape') {
+    const modals = document.querySelectorAll('.modal-bg');
+    if (modals.length) {
+      e.preventDefault();
+      const top = modals[modals.length - 1];
+      if (top._closeFn) top._closeFn(); else top.remove();
+      return;
+    }
+  }
+  if (!e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'k') {
     e.preventDefault();
-    const inp = document.getElementById('global-search-input');
-    inp.focus(); inp.select();
-  } else if (e.ctrlKey && e.key.toLowerCase() === 'o') {
+    handleShellShortcut('search');
+  } else if (k === 'o') {
     e.preventDefault();
     openLocalFileDialog();
-  } else if (e.ctrlKey && e.key.toLowerCase() === 'n') {
+  } else if (k === 'n') {
     e.preventDefault();
     showCreateNewModal();
-  } else if (e.ctrlKey && e.key.toLowerCase() === 'q') {
+  } else if (k === 'w') {
+    e.preventDefault();
+    handleShellShortcut('closeTab');
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    handleShellShortcut(e.shiftKey ? 'prevTab' : 'nextTab');
+  } else if (['1', '2', '3', '4'].includes(k) && !e.altKey) {
+    e.preventDefault();
+    handleShellShortcut('app' + k);
+  } else if (k === '=' || k === '+') {
+    e.preventDefault();
+    setUiZoom((state.status?.uiZoom || 100) + 10);
+  } else if (k === '-') {
+    e.preventDefault();
+    setUiZoom((state.status?.uiZoom || 100) - 10);
+  } else if (k === '0') {
+    e.preventDefault();
+    setUiZoom(100);
+  } else if (k === 'q') {
     e.preventDefault();
     showExitModal();
   }

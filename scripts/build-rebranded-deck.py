@@ -176,6 +176,17 @@ def main():
     html = open(index_path, "r", encoding="utf-8").read()
     html = html.replace("<title>DeckCraft</title>", "<title>OpenDesk Presentation</title>")
     html = html.replace("Loading DeckCraft&hellip;", "Starting OpenDesk Presentation&hellip;")
+    shortcut_js = (
+        "<script>window.addEventListener('keydown',(e)=>{"
+        "if(window.parent===window||!e.ctrlKey)return;const k=e.key.toLowerCase();let a=null;"
+        "if(!e.altKey&&k==='w')a='closeTab';else if(!e.altKey&&k==='q')a='exit';"
+        "else if(!e.altKey&&e.key==='Tab')a=e.shiftKey?'prevTab':'nextTab';"
+        "else if(e.altKey&&k==='n')a='newModal';else if(e.altKey&&k==='o')a='openFile';"
+        "else if(e.altKey&&k==='k')a='search';else if(!e.altKey&&['1','2','3','4'].includes(k))a='app'+k;"
+        "if(a){e.preventDefault();e.stopPropagation();window.parent.postMessage({type:'opendesk:shortcut',action:a},location.origin);}"
+        "},true);</script>\n"
+    )
+    html = html.replace('<script type="module">', shortcut_js + '<script type="module">', 1)
     icon_data_uri = "data:image/svg+xml," + (
         "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E"
         "%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%23D24726'/%3E"

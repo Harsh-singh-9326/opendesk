@@ -1,8 +1,8 @@
 1 ICON "../installer/windows/artoffice.ico"
 
 1 VERSIONINFO
-FILEVERSION     3,5,0,0
-PRODUCTVERSION  3,5,0,0
+FILEVERSION     3,6,0,0
+PRODUCTVERSION  3,6,0,0
 FILEOS          0x40004
 FILETYPE        0x1
 BEGIN
@@ -12,12 +12,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName",      "OpenDesk Contributors"
       VALUE "FileDescription",  "OpenDesk — Free Open-Source Alternative to WPS Office (Made in India)"
-      VALUE "FileVersion",      "3.5.0.0"
+      VALUE "FileVersion",      "3.6.0.0"
       VALUE "InternalName",     "OpenDesk"
       VALUE "LegalCopyright",   "Apache-2.0 — OpenDesk Contributors (Proudly Made in India)"
       VALUE "OriginalFilename", "ArtOffice.exe"
       VALUE "ProductName",      "OpenDesk Suite"
-      VALUE "ProductVersion",   "3.5.0"
+      VALUE "ProductVersion",   "3.6.0"
     END
   END
   BLOCK "VarFileInfo"

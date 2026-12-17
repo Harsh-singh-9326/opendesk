@@ -56,10 +56,26 @@ async function loadUsers() {
   try { return JSON.parse(await fs.readFile(usersFile, 'utf8')); } catch { return {}; }
 }
 async function saveUsers(u) {
-  await fs.writeFile(usersFile, JSON.stringify(u, null, 2));
+  const tmp = `${usersFile}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(u, null, 2), { mode: 0o600 });
+  await fs.rename(tmp, usersFile);
 }
 function hashPassword(pass, salt) {
   return crypto.scryptSync(pass, salt, 32).toString('hex');
+}
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const ba = Buffer.from(a, 'utf8'), bb = Buffer.from(b, 'utf8');
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+const cloudRateBuckets = new Map();
+function allowCloudAuth(ip) {
+  const now = Date.now();
+  const arr = (cloudRateBuckets.get(ip) || []).filter(ts => now - ts < 60000);
+  if (arr.length >= 20) { cloudRateBuckets.set(ip, arr); return false; }
+  arr.push(now);
+  cloudRateBuckets.set(ip, arr);
+  return true;
 }
 async function readReqBody(req, maxBytes = 64 * 1024 * 1024) {
   const chunks = [];
@@ -78,7 +94,7 @@ async function authUser(req) {
   const tok = m[1].trim();
   const users = await loadUsers();
   for (const [email, rec] of Object.entries(users)) {
-    if (rec.token && rec.token === tok) return { email, rec, users };
+    if (rec.token && safeEqual(rec.token, tok)) return { email, rec, users };
   }
   return null;
 }
@@ -104,9 +120,12 @@ function streamFile(res, fullPath, contentType, downloadName = null) {
 async function renderDownloadPage(reqHost) {
   const hostOnly = (reqHost || 'localhost:8080').split(':')[0];
   const liveUrl = `http://${hostOnly}:${APP_PORT}/`;
-  let sums = [];
-  try { sums = JSON.parse(await fs.readFile(path.join(distDir, 'SHA256SUMS.json'), 'utf8')); } catch { sums = []; }
-  const sumMap = Object.fromEntries(sums.map(s => [s.file, s]));
+  let sumMap = {};
+  try {
+    const rawSums = JSON.parse(await fs.readFile(path.join(distDir, 'SHA256SUMS.json'), 'utf8'));
+    if (Array.isArray(rawSums)) sumMap = Object.fromEntries(rawSums.map(s => [s.file, s]));
+    else if (rawSums && rawSums.files) sumMap = rawSums.files;
+  } catch { sumMap = {}; }
 
   const card = (file, title, badge, desc, cmd) => {
     const fullPath = path.join(distDir, file);
@@ -130,7 +149,7 @@ async function renderDownloadPage(reqHost) {
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenDesk v3.5.0 — Free &amp; Open-Source Alternative to WPS Office · Made in India</title>
+<title>OpenDesk v3.6.0 — Free &amp; Open-Source Alternative to WPS Office · Made in India</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/opendesk-logo.png">
 <style>
@@ -154,7 +173,7 @@ async function renderDownloadPage(reqHost) {
     <div style="display:flex;align-items:center;gap:14px;">
       <img src="/opendesk-logo.png" alt="OpenDesk" width="56" height="56" style="display:block;flex-shrink:0;filter:drop-shadow(0 6px 14px rgba(27,101,216,.24));">
       <div>
-        <h1 style="margin:0;font-size:21px;">OpenDesk Suite v3.5.0 — Free &amp; Open-Source Alternative to WPS Office</h1>
+        <h1 style="margin:0;font-size:21px;">OpenDesk Suite v3.6.0 — Free &amp; Open-Source Alternative to WPS Office</h1>
         <p style="margin:4px 0 0;color:#475467;font-size:13px;">Proudly Made in India · Word, Excel, Presentation &amp; PDF (+ Local OCR) · Zero Ads · Zero Subscriptions · Zero Mandatory Paid AI</p>
         <div style="color:#475467;font-size:13px;">Apache-2.0 · Default App Manager · Hindi &amp; Arabic RTL · WCAG 2.2 AA · Self-Hosted Enterprise Server (2FA/SSO/RBAC/Audit/Sync/WOPI)</div>
       </div>
@@ -166,8 +185,8 @@ async function renderDownloadPage(reqHost) {
   </div>
 
   <div class="grid">
-    ${card('OpenDesk-Setup.exe', 'OpenDesk v3.5.0 Lightweight Online Installer (.exe)', 'Recommended · ~688 KB · All Users / Current User', 'WPS-style installer with All Users (Admin) or Current User scope, single-window tabbed experience (never fills taskbar), modern Windows 11 IFileOpenDialog (fixes Open/Save/Folder), direct blank Word editor (zero Start Screen/Discord/WordCraft User), centered native exit modal & flagship logo!', '')}
-    ${card('OpenDesk-Offline-Setup.exe', 'OpenDesk v3.5.0 Full Offline Installer (.exe)', 'Air-Gapped · All 4 Apps Bundled · v3.5.0', 'Complete standalone offline v3.5.0 installer with All Users / Current User scope, single-window tabbed PDF/Word/Excel/Presentation, modern IFileOpenDialog, direct blank Word editor (zero Discord/WordCraft refs), centered native exit modal & flagship logo—zero internet required!', '')}
+    ${card('OpenDesk-Setup.exe', 'OpenDesk v3.6.0 Lightweight Online Installer (.exe)', 'Recommended · ~730 KB · Security Hardened + All Shortcuts', 'All Users / Current User installer with working Start Menu shortcuts (Word, Excel, Presentation, PDF), full shell & iframe keyboard shortcuts (Ctrl+W/Tab/1..4/N/O/S/Q/Esc), localhost CSRF/exec hardening, modern IFileOpenDialog, direct blank Word editor & flagship logo!', '')}
+    ${card('OpenDesk-Offline-Setup.exe', 'OpenDesk v3.6.0 Full Offline Installer (.exe)', 'Air-Gapped · All 4 Apps Bundled · v3.6.0', 'Complete standalone offline v3.6.0 installer with all 4 engines bundled, working Start Menu & keyboard shortcuts, localhost CSRF/exec hardening, modern IFileOpenDialog, direct blank Word editor & flagship logo—zero internet required!', '')}
     ${card('artoffice_1.0.0_amd64.deb', 'Ubuntu / Debian Native Installer (.deb)', 'Linux x86_64 ELF Binary', 'Compiled native Linux launcher (/usr/bin/artoffice) + /opt/artoffice + Applications Menu & MIME integration.', 'sudo dpkg -i artoffice_1.0.0_amd64.deb && artoffice')}
   </div>
 </div>
@@ -195,7 +214,7 @@ const portal = http.createServer(async (req, res) => {
       const uiHash = fsSync.existsSync(uiPath) ? crypto.createHash('sha256').update(await fs.readFile(uiPath)).digest('hex') : '';
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
-        version: '3.5.0',
+        version: '3.6.0',
         exeUrl: 'http://103.135.121.152:8080/native/ArtOffice.exe',
         sha256: hash,
         uiUrl: 'http://103.135.121.152:8080/native/ui/index.html',
@@ -253,19 +272,21 @@ const portal = http.createServer(async (req, res) => {
     }
 
     // === Optional Encrypted Cloud Backup API (/api/cloud/*) ===
+    const ip = req.socket.remoteAddress || '';
     if (p === '/api/cloud/register' && req.method === 'POST') {
+      if (!allowCloudAuth(ip)) { res.writeHead(429, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify({ error: 'Too many requests. Please wait.' })); return; }
       const body = JSON.parse((await readReqBody(req, 65536)).toString('utf8') || '{}');
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       const displayName = String(body.displayName || '').trim() || email.split('@')[0];
-      if (!email.includes('@') || password.length < 6) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Valid email and password (min 6 chars) are required.' }));
+      if (!email.includes('@') || password.length < 8) {
+        res.writeHead(400, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+        res.end(JSON.stringify({ error: 'Valid email and password (min 8 chars) are required.' }));
         return;
       }
       const users = await loadUsers();
       if (users[email]) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.writeHead(409, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
         res.end(JSON.stringify({ error: 'An account with that email already exists. Use Sign In instead.' }));
         return;
       }
@@ -274,25 +295,26 @@ const portal = http.createServer(async (req, res) => {
       const userId = crypto.createHash('sha256').update(email).digest('hex').slice(0, 16);
       users[email] = { userId, displayName, salt, passHash: hashPassword(password, salt), token, items: [] };
       await saveUsers(users);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ token, email, displayName, quotaBytes: QUOTA_BYTES }));
       return;
     }
 
     if (p === '/api/cloud/login' && req.method === 'POST') {
+      if (!allowCloudAuth(ip)) { res.writeHead(429, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify({ error: 'Too many login attempts. Please wait.' })); return; }
       const body = JSON.parse((await readReqBody(req, 65536)).toString('utf8') || '{}');
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
       const users = await loadUsers();
       const rec = users[email];
-      if (!rec || hashPassword(password, rec.salt) !== rec.passHash) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
+      if (!rec || !safeEqual(hashPassword(password, rec.salt), rec.passHash)) {
+        res.writeHead(401, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
         res.end(JSON.stringify({ error: 'Invalid email or password.' }));
         return;
       }
       rec.token = crypto.randomBytes(32).toString('hex');
       await saveUsers(users);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ token: rec.token, email, displayName: rec.displayName, quotaBytes: QUOTA_BYTES }));
       return;
     }
@@ -339,6 +361,7 @@ const portal = http.createServer(async (req, res) => {
       const auth = await authUser(req);
       if (!auth) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Unauthorized' })); return; }
       const id = path.basename(u.searchParams.get('id') || '');
+      if (!/^[a-f0-9]{16,32}$/.test(id)) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Invalid backup ID' })); return; }
       const full = path.join(cloudDir, auth.rec.userId, id + '.bin');
       if (!fsSync.existsSync(full)) { res.writeHead(404); res.end('Not found'); return; }
       streamFile(res, full, 'application/octet-stream');
@@ -349,6 +372,7 @@ const portal = http.createServer(async (req, res) => {
       const auth = await authUser(req);
       if (!auth) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Unauthorized' })); return; }
       const id = path.basename(u.searchParams.get('id') || '');
+      if (!/^[a-f0-9]{16,32}$/.test(id)) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Invalid backup ID' })); return; }
       try { await fs.unlink(path.join(cloudDir, auth.rec.userId, id + '.bin')); } catch {}
       auth.rec.items = (auth.rec.items || []).filter(it => it.id !== id);
       await saveUsers(auth.users);

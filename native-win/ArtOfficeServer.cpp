@@ -38,7 +38,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "3.5.0";
+static const char*    APP_VERSION_A   = "3.6.0";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -57,31 +57,31 @@ struct ModuleSpec {
 
 static const ModuleSpec MODULES[4] = {
     {
-        "word", L"word", "Word", L"Word", "3.5.0",
+        "word", L"word", "Word", L"Word", "3.6.0",
         "Full Offline Word Processor — 683 commands, Ribbon UI, Track Changes, Citations, Mail Merge, DOCX/ODT/RTF/PDF",
         L"http://103.135.121.152:8080/packages/word.zip",
-        L"238a0468fb5426a4654e900029cea00bd21b23ecbdc6037a0fa740c9d65fa9af",
+        L"77f63a68bbaf1da029980cc3400cc7ee79abdf88cb702bf08d1e1ca562ec8db2",
         42
     },
     {
-        "grid", L"grid", "Excel", L"Excel", "3.5.0",
+        "grid", L"grid", "Excel", L"Excel", "3.6.0",
         "Full Offline Excel Spreadsheet — 507 Excel functions (XLOOKUP/LET/LAMBDA), PivotTables, Charts, Solver, XLSX/XLS/CSV",
         L"http://103.135.121.152:8080/packages/grid.zip",
-        L"0bebaabfae07fa78de6a44997ebc928a1fdd53f9803731708f7a391f8fe54e86",
+        L"1cf919744f0e7862266b9218c8b580e63a29691bf458f4a96ee7e4a7953a0f88",
         14
     },
     {
-        "deck", L"deck", "Presentation", L"Presentation", "3.5.0",
+        "deck", L"deck", "Presentation", L"Presentation", "3.6.0",
         "Full Offline Presentation Studio — 180 shapes, 48 transitions, Animations, Slide Masters, Presenter View, PPTX/PPT/PDF",
         L"http://103.135.121.152:8080/packages/deck.zip",
-        L"762050dc1b14121ce22f0ba768e1ff03f7fde558d8198505a0f2edd5701321b6",
+        L"1f1c3179156f2c1c73cf34c001f89ba04378a1d27ce95235a4b195826a72157b",
         14
     },
     {
-        "pdf", L"pdf", "PDF", L"PDF", "3.5.0",
+        "pdf", L"pdf", "PDF", L"PDF", "3.6.0",
         "Full Offline PDF Studio — High-DPI Viewer, Local OCR, Redaction, Forms, Signatures, Merge/Split, Encryption, PDF/A",
         L"http://103.135.121.152:8080/packages/pdf.zip",
-        L"a8b09fd9328c5dc532e55aed270a79911c1e3274423a7454518e911f4b722cd8",
+        L"1d66e1b9e81b1a73b32190c3100663353eb4da69e658a87613e418c57b366643",
         47
     }
 };
@@ -124,6 +124,43 @@ static std::wstring g_uiDir;
 static std::wstring g_modulesDir;
 static std::wstring g_defaultDocsDir;
 static std::vector<std::string> g_pendingExternalOpens;
+static std::vector<std::string> g_pendingAppLaunches;
+
+static bool IsBlockedExecutablePath(const std::string& p) {
+    size_t d = p.find_last_of('.');
+    if (d == std::string::npos) return false;
+    std::string ext = p.substr(d);
+    for (auto& c : ext) c = (char)tolower((unsigned char)c);
+    static const char* blocked[] = {
+        ".exe", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse",
+        ".wsf", ".wsh", ".msi", ".msp", ".scr", ".com", ".pif", ".hta",
+        ".reg", ".lnk", ".dll", ".cpl", ".msc", ".jar"
+    };
+    for (auto* b : blocked) if (ext == b) return true;
+    return false;
+}
+
+static std::string GetHttpHeaderValue(const std::string& reqHdrs, const std::string& nameLower) {
+    size_t pos = 0;
+    while (pos < reqHdrs.size()) {
+        size_t eol = reqHdrs.find("\r\n", pos);
+        if (eol == std::string::npos) eol = reqHdrs.size();
+        std::string line = reqHdrs.substr(pos, eol - pos);
+        size_t col = line.find(':');
+        if (col != std::string::npos) {
+            std::string k = line.substr(0, col);
+            for (auto& c : k) c = (char)tolower((unsigned char)c);
+            if (k == nameLower) {
+                std::string v = line.substr(col + 1);
+                while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.erase(v.begin());
+                while (!v.empty() && (v.back() == ' ' || v.back() == '\t')) v.pop_back();
+                return v;
+            }
+        }
+        pos = eol + 2;
+    }
+    return "";
+}
 
 // --- String & Encoding Helpers ---
 static std::string WideToUtf8(const std::wstring& w) {
@@ -1295,7 +1332,7 @@ static const char* MimeForPath(const std::wstring& p) {
     return "application/octet-stream";
 }
 
-static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool /*immutable*/, const char* forceMime = nullptr, bool headOnly = false) {
+static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSameOriginCors, const char* forceMime = nullptr, bool headOnly = false) {
     HANDLE hf = CreateFileW(fullPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
     if (hf == INVALID_HANDLE_VALUE) { SendHttp(s, 404, "Not Found", "text/plain", "Not Found"); return; }
     LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
@@ -1304,9 +1341,10 @@ static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool /*immut
     hdr << "HTTP/1.1 200 OK\r\n"
         << "Content-Type: " << (forceMime ? forceMime : MimeForPath(fullPath)) << "\r\n"
         << "Content-Length: " << sz.QuadPart << "\r\n"
-        << "Access-Control-Allow-Origin: *\r\n"
+        << (allowSameOriginCors ? "Access-Control-Allow-Origin: http://127.0.0.1:47290\r\n" : "")
         << "Cache-Control: no-cache\r\n"
         << "X-Content-Type-Options: nosniff\r\n"
+        << "Referrer-Policy: no-referrer\r\n"
         << "Connection: close\r\n\r\n";
     std::string h = hdr.str();
     if (!SendAll(s, h.data(), h.size()) || headOnly) { CloseHandle(hf); return; }
@@ -1386,6 +1424,8 @@ static std::string BuildStatusJson() {
     EnterCriticalSection(&g_lock);
     auto pending = g_pendingExternalOpens;
     g_pendingExternalOpens.clear();
+    auto pendingApps = g_pendingAppLaunches;
+    g_pendingAppLaunches.clear();
     auto recentCount = LoadRecentUnlocked().size();
     auto backupCount = LoadBackupsUnlocked().size();
     LeaveCriticalSection(&g_lock);
@@ -1423,6 +1463,11 @@ static std::string BuildStatusJson() {
     for (size_t i = 0; i < pending.size(); ++i) {
         if (i > 0) ss << ",";
         ss << "\"" << JsonEsc(pending[i]) << "\"";
+    }
+    ss << "],\"pendingApps\":[";
+    for (size_t i = 0; i < pendingApps.size(); ++i) {
+        if (i > 0) ss << ",";
+        ss << "\"" << JsonEsc(pendingApps[i]) << "\"";
     }
     ss << "],\"modules\":[";
 
@@ -1508,16 +1553,37 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         }
     }
 
-    // Security: block path traversal on URL routes
+    // Security: block path traversal, DNS rebinding (Host check), and Cross-Origin CSRF on /api/*
     if (pathStr.find("..") != std::string::npos || pathStr.find('\\') != std::string::npos) {
         SendHttp(s, 403, "Forbidden", "text/plain", "Forbidden");
         closesocket(s);
         return 0;
     }
+    std::string hdrBlock = req.substr(0, hdrEnd);
+    std::string hostHdr = GetHttpHeaderValue(hdrBlock, "host");
+    if (!hostHdr.empty() && hostHdr != "127.0.0.1:47290" && hostHdr != "localhost:47290") {
+        SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Invalid Host header\"}");
+        closesocket(s);
+        return 0;
+    }
+    if (pathStr.rfind("/api/", 0) == 0) {
+        std::string originHdr = GetHttpHeaderValue(hdrBlock, "origin");
+        std::string fetchSite = GetHttpHeaderValue(hdrBlock, "sec-fetch-site");
+        if (!originHdr.empty() && originHdr != "http://127.0.0.1:47290" && originHdr != "http://localhost:47290") {
+            SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Cross-origin API request blocked\"}");
+            closesocket(s);
+            return 0;
+        }
+        if (fetchSite == "cross-site") {
+            SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Cross-site API request blocked\"}");
+            closesocket(s);
+            return 0;
+        }
+    }
 
     if (pathStr == "/health" || pathStr == "/api/heartbeat") {
         EnterCriticalSection(&g_lock);
-        bool hasPending = !g_pendingExternalOpens.empty();
+        bool hasPending = !g_pendingExternalOpens.empty() || !g_pendingAppLaunches.empty();
         LeaveCriticalSection(&g_lock);
         SendHttp(s, 200, "OK", "application/json",
             std::string("{\"ok\":true,\"version\":\"") + APP_VERSION_A + "\",\"hasPending\":" + (hasPending ? "true" : "false") + "}",
@@ -1526,11 +1592,11 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         SendHttp(s, 200, "OK", "application/json", BuildStatusJson(), "Cache-Control: no-store\r\n");
     } else if (pathStr == "/api/open-external" && method == "POST") {
         std::string p = JsonGetStr(body, "path");
-        if (!p.empty()) {
-            EnterCriticalSection(&g_lock);
-            g_pendingExternalOpens.push_back(p);
-            LeaveCriticalSection(&g_lock);
-        }
+        std::string app = JsonGetStr(body, "app");
+        EnterCriticalSection(&g_lock);
+        if (!p.empty()) g_pendingExternalOpens.push_back(p);
+        if (!app.empty()) g_pendingAppLaunches.push_back(app);
+        LeaveCriticalSection(&g_lock);
         SendHttp(s, 200, "OK", "application/json", "{\"queued\":true}");
     } else if (pathStr == "/api/recent" && method == "GET") {
         SendHttp(s, 200, "OK", "application/json", BuildRecentJson(), "Cache-Control: no-store\r\n");
@@ -1614,6 +1680,8 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         std::string p = GetQueryParam(rawUrl, "path");
         if (p.empty()) {
             SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Missing path\"}");
+        } else if (IsBlockedExecutablePath(p)) {
+            SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Writing executable file types is blocked for security\"}");
         } else {
             std::wstring pw = Utf8ToWide(p);
             std::string err;
@@ -1642,7 +1710,9 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
     } else if (pathStr == "/api/file/open-default" && method == "POST") {
         std::string p = JsonGetStr(body, "path");
         std::wstring pw = Utf8ToWide(p);
-        if (!p.empty() && FileExistsW(pw)) {
+        if (IsBlockedExecutablePath(p)) {
+            SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Launching executable files via document API is blocked\"}");
+        } else if (!p.empty() && FileExistsW(pw)) {
             ShellExecuteW(nullptr, L"open", pw.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
         } else {
@@ -2063,7 +2133,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
             } else {
                 std::wstring relW = Utf8ToWide(rel);
                 std::replace(relW.begin(), relW.end(), L'/', L'\\');
-                StreamLocalFile(s, root + L"\\" + relW, false, nullptr, method == "HEAD");
+                StreamLocalFile(s, root + L"\\" + relW, true, nullptr, method == "HEAD");
             }
         }
     } else {
@@ -2181,14 +2251,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         g_defaultDocsDir = g_dataDir;
     }
 
-    // Collect any files passed via Windows Explorer / Open With
+    // Collect any files or --app=<word|grid|deck|pdf> shortcuts passed via Explorer / Start Menu
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     std::vector<std::string> cmdFiles;
+    std::vector<std::string> cmdApps;
     if (argv) {
         for (int i = 1; i < argc; ++i) {
             std::wstring arg = argv[i];
-            if (!arg.empty() && arg[0] != L'-' && FileExistsW(arg)) {
+            if (arg.rfind(L"--app=", 0) == 0) {
+                std::string k = WideToUtf8(arg.substr(6));
+                if (k == "word" || k == "grid" || k == "deck" || k == "pdf") cmdApps.push_back(k);
+            } else if (!arg.empty() && arg[0] != L'-' && FileExistsW(arg)) {
                 cmdFiles.push_back(WideToUtf8(arg));
             }
         }
@@ -2196,11 +2270,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     // If already running on 127.0.0.1:47290, NEVER spawn duplicate taskbar windows!
-    // Forward any double-clicked files into tabs of the ONE running OpenDesk window and focus it.
+    // Forward any double-clicked files or Start Menu app shortcuts into tabs of the ONE running OpenDesk window.
     if (IsPortHealthy()) {
-        if (!cmdFiles.empty()) {
+        if (!cmdFiles.empty() || !cmdApps.empty()) {
             for (const auto& f : cmdFiles) {
                 WinHttpPostJsonLocal(L"/api/open-external", "{\"path\":\"" + JsonEsc(f) + "\"}");
+            }
+            for (const auto& a : cmdApps) {
+                WinHttpPostJsonLocal(L"/api/open-external", "{\"app\":\"" + JsonEsc(a) + "\"}");
             }
             if (!FocusExistingOpenDeskWindow()) {
                 HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
@@ -2214,9 +2291,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return 0;
     }
 
-    if (!cmdFiles.empty()) {
-        g_pendingExternalOpens = cmdFiles;
-    }
+    if (!cmdFiles.empty()) g_pendingExternalOpens = cmdFiles;
+    if (!cmdApps.empty())  g_pendingAppLaunches = cmdApps;
 
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return 1;
