@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.1.0";
+static const char*    APP_VERSION_A   = "4.1.1";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -151,6 +151,21 @@ static std::wstring g_modulesDir;
 static std::wstring g_defaultDocsDir;
 static std::vector<std::string> g_pendingExternalOpens;
 static std::vector<std::string> g_pendingAppLaunches;
+
+static void LogLine(const std::string& msg) {
+    if (g_dataDir.empty()) return;
+    std::wstring lp = g_dataDir + L"\\opendesk.log";
+    HANDLE hf = CreateFileW(lp.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf != INVALID_HANDLE_VALUE) {
+        SYSTEMTIME st{}; GetLocalTime(&st);
+        char ts[40];
+        snprintf(ts, sizeof(ts), "[%04u-%02u-%02u %02u:%02u:%02u] ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        std::string line = std::string(ts) + msg + "\r\n";
+        DWORD wr = 0;
+        WriteFile(hf, line.data(), (DWORD)line.size(), &wr, nullptr);
+        CloseHandle(hf);
+    }
+}
 
 static bool IsBlockedExecutablePath(const std::string& p) {
     size_t d = p.find_last_of('.');
@@ -2463,10 +2478,13 @@ public:
     }
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, ICoreWebView2Controller* ctrl) override {
         if (FAILED(hr) || !ctrl) {
+            char buf[96]; snprintf(buf, sizeof(buf), "Wv2CtrlHandler failed hr=0x%08lX", (unsigned long)hr);
+            LogLine(buf);
             InterlockedExchange(&g_wvFailed, 1);
             if (g_mainWnd) PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
             return hr;
         }
+        LogLine("Wv2CtrlHandler succeeded — WebView2 active inside native Win32 window");
         g_wvController = ctrl;
         g_wvController->AddRef();
         g_wvController->get_CoreWebView2(&g_wv);
@@ -2527,10 +2545,13 @@ public:
     }
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, ICoreWebView2Environment* env) override {
         if (FAILED(hr) || !env || !g_mainWnd) {
+            char buf[96]; snprintf(buf, sizeof(buf), "Wv2EnvHandler failed hr=0x%08lX", (unsigned long)hr);
+            LogLine(buf);
             InterlockedExchange(&g_wvFailed, 1);
             if (g_mainWnd) PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
             return hr;
         }
+        LogLine("Wv2EnvHandler succeeded — creating WebView2 controller");
         auto* ch = new Wv2CtrlHandler();
         HRESULT hr2 = env->CreateCoreWebView2Controller(g_mainWnd, ch);
         ch->Release();
@@ -2599,7 +2620,41 @@ typedef HRESULT (STDAPICALLTYPE *PFN_CreateCoreWebView2EnvironmentWithOptions)(
     ICoreWebView2EnvironmentOptions* environmentOptions,
     ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler* environmentCreatedHandler);
 
+static bool EnsureWebView2RuntimeInstalled() {
+    HKEY hk = nullptr;
+    const wchar_t* k1 = L"SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+    const wchar_t* k2 = L"SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k1, 0, KEY_READ, &hk) == ERROR_SUCCESS) { RegCloseKey(hk); return true; }
+    if (RegOpenKeyExW(HKEY_CURRENT_USER,  k2, 0, KEY_READ, &hk) == ERROR_SUCCESS) { RegCloseKey(hk); return true; }
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k2, 0, KEY_READ, &hk) == ERROR_SUCCESS) { RegCloseKey(hk); return true; }
+
+    LogLine("WebView2 Runtime not detected — downloading official Microsoft Edge WebView2 Bootstrapper...");
+    wchar_t tmpDir[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, tmpDir);
+    std::wstring setupExe = std::wstring(tmpDir) + L"MicrosoftEdgeWebview2Setup.exe";
+    std::string err;
+    if (!WinHttpDownload(-1, L"https://go.microsoft.com/fwlink/p/?LinkId=2124703", setupExe, err)) {
+        LogLine("WebView2 Runtime download failed: " + err);
+        return false;
+    }
+    STARTUPINFOW si{}; si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = L"\"" + setupExe + L"\" /silent /install";
+    std::vector<wchar_t> cbuf(cmd.begin(), cmd.end()); cbuf.push_back(0);
+    if (CreateProcessW(nullptr, cbuf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, 180000);
+        DWORD rc = 1; GetExitCodeProcess(pi.hProcess, &rc);
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+        DeleteFileW(setupExe.c_str());
+        char buf[64]; snprintf(buf, sizeof(buf), "WebView2 Runtime installer exited rc=%lu", (unsigned long)rc);
+        LogLine(buf);
+        return rc == 0;
+    }
+    return false;
+}
+
 static bool RunNativeWebView2Window(HINSTANCE hInst, const std::wstring& url) {
+    EnsureWebView2RuntimeInstalled();
     std::wstring dllPath = g_exeDir + L"\\WebView2Loader.dll";
     if (!FileExistsW(dllPath)) {
         std::string err;
@@ -2607,11 +2662,15 @@ static bool RunNativeWebView2Window(HINSTANCE hInst, const std::wstring& url) {
     }
     HMODULE hLoader = LoadLibraryW(dllPath.c_str());
     if (!hLoader) hLoader = LoadLibraryW(L"WebView2Loader.dll");
-    if (!hLoader) return false;
+    if (!hLoader) {
+        char buf[96]; snprintf(buf, sizeof(buf), "LoadLibrary(WebView2Loader.dll) failed err=%lu", (unsigned long)GetLastError());
+        LogLine(buf);
+        return false;
+    }
 
     auto pfnCreate = reinterpret_cast<PFN_CreateCoreWebView2EnvironmentWithOptions>(
         GetProcAddress(hLoader, "CreateCoreWebView2EnvironmentWithOptions"));
-    if (!pfnCreate) { FreeLibrary(hLoader); return false; }
+    if (!pfnCreate) { LogLine("GetProcAddress(CreateCoreWebView2EnvironmentWithOptions) failed"); FreeLibrary(hLoader); return false; }
 
     g_startUrl = url;
     InterlockedExchange(&g_wvReady, 0);
@@ -2769,6 +2828,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     g_modulesDir = g_dataDir + L"\\modules";
     EnsureDirRecursive(g_modulesDir);
     EnsureDirRecursive(GetBackupDirW());
+    LogLine(std::string("OpenDesk starting v") + APP_VERSION_A + " from " + WideToUtf8(g_exeDir));
 
     wchar_t docsPath[MAX_PATH] = {};
     if (SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docsPath) == S_OK) {
