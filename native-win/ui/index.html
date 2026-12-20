@@ -316,16 +316,18 @@ svg { display: inline-block; flex-shrink: 0; }
 .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; color: var(--text); }
 .kpi-sub { font-size: 11.5px; color: var(--text2); margin-top: 3px; }
 
-/* === Editor Tab Pane (Real Rust Engine Container) === */
-.tab-pane { flex: 1; display: none; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+/* === Editor Tab Pane (Real Rust Engine Container + Side-by-Side Split View) === */
+.tab-pane { flex: 1; display: none; flex-direction: column; width: 100%; height: 100%; min-height: 0; min-width: 0; }
 .tab-pane.active { display: flex; }
+.tab-pane.split-left { display: flex; flex: 1; border-right: 2px solid var(--border-s); }
+.tab-pane.split-right { display: flex; flex: 1; }
 .doc-ctx-bar {
   height: 34px; background: var(--sidebar); border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 10px;
-  font-size: 12px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 10px; gap: 10px;
+  font-size: 12px; flex-shrink: 0; position: relative;
 }
 .doc-ctx-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.doc-ctx-path { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 480px; }
+.doc-ctx-path { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 440px; }
 .ctx-pill {
   font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px;
   background: var(--ok-s); color: var(--ok); flex-shrink: 0;
@@ -333,6 +335,28 @@ svg { display: inline-block; flex-shrink: 0; }
 .ctx-pill.unsaved { background: var(--warn-s); color: var(--warn); }
 .doc-frame-wrap { flex: 1; position: relative; min-height: 0; width: 100%; }
 .doc-frame-wrap iframe { width: 100%; height: 100%; border: none; display: block; }
+
+/* === Desktop Context & File Dropdown Menu === */
+.od-menu {
+  position: fixed; z-index: 2600; min-width: 215px; background: var(--surface);
+  border: 1px solid var(--border-s); border-radius: 8px; box-shadow: var(--shadow-lg);
+  padding: 5px; display: flex; flex-direction: column; gap: 2px;
+}
+.od-menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 7px 10px; border: none; border-radius: 5px; background: transparent;
+  color: var(--text); font-size: 12.5px; font-weight: 500; cursor: pointer; text-align: left; width: 100%;
+}
+.od-menu-item:hover:not(:disabled) { background: var(--brand-s); color: var(--brand); }
+.od-menu-item:disabled { opacity: .45; cursor: not-allowed; }
+.od-menu-sep { height: 1px; background: var(--border); margin: 3px 6px; }
+.od-menu-kbd { font-size: 11px; color: var(--muted); font-family: Consolas, monospace; }
+
+/* === Session & Crash Recovery Banner === */
+.recovery-banner {
+  background: var(--brand-s); border: 1px solid var(--brand); border-radius: 9px;
+  padding: 11px 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
 
 /* === In-Tab Module Setup Progress === */
 .dl-center { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 28px; background: var(--bg); }
@@ -1164,6 +1188,8 @@ const state = {
   search: '',
   tabs: [],
   activeTab: null,
+  splitTab: null,
+  recoverySession: null,
   poll: null,
   setupVisible: false,
   setupDownloading: false,
@@ -1485,7 +1511,70 @@ window.addEventListener('message', async (e) => {
   }
 });
 
-// === Tab Management ===
+// === Tab Management, Window Title Sync, Split View & Context Menus ===
+function updateDocumentTitle() {
+  const active = state.tabs.find(t => t.id === state.activeTab);
+  document.title = active
+    ? `${active.title}${active.dirty ? ' *' : ''} — OpenDesk`
+    : 'OpenDesk Suite';
+}
+
+function saveSessionSnapshot() {
+  try {
+    const open = state.tabs.map(t => ({ key: t.key, title: t.title, filePath: t.filePath || null }));
+    if (open.length) localStorage.setItem('opendesk_session_v1', JSON.stringify(open));
+    else localStorage.removeItem('opendesk_session_v1');
+  } catch {}
+}
+
+function closeOpenMenus() {
+  document.querySelectorAll('.od-menu').forEach(m => m.remove());
+}
+window.addEventListener('click', closeOpenMenus);
+
+function showContextMenu(x, y, items) {
+  closeOpenMenus();
+  const menu = document.createElement('div');
+  menu.className = 'od-menu';
+  menu.onclick = (e) => e.stopPropagation();
+  for (const it of items) {
+    if (it === 'sep') {
+      const sep = document.createElement('div');
+      sep.className = 'od-menu-sep';
+      menu.appendChild(sep);
+      continue;
+    }
+    const btn = document.createElement('button');
+    btn.className = 'od-menu-item';
+    if (it.disabled) btn.disabled = true;
+    btn.innerHTML = `<span>${esc(it.label)}</span>${it.kbd ? `<span class="od-menu-kbd">${esc(it.kbd)}</span>` : ''}`;
+    btn.onclick = () => { closeOpenMenus(); it.onClick(); };
+    menu.appendChild(btn);
+  }
+  document.body.appendChild(menu);
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(6, Math.min(x, vw - r.width - 8)) + 'px';
+  menu.style.top  = Math.max(6, Math.min(y, vh - r.height - 8)) + 'px';
+}
+
+function toggleSplitView(tid) {
+  if (!tid || state.tabs.length < 2) {
+    toast('Open at least two documents to use Side-by-Side Split View');
+    return;
+  }
+  if (state.splitTab === tid) {
+    state.splitTab = null;
+  } else {
+    state.splitTab = tid;
+    if (state.activeTab === tid) {
+      const other = state.tabs.find(t => t.id !== tid);
+      if (other) state.activeTab = other.id;
+    }
+  }
+  activateTab(state.activeTab);
+}
+
 function renderTabs() {
   document.getElementById('btn-home').classList.toggle('active', state.activeTab === null);
   const el = document.getElementById('tabs');
@@ -1493,16 +1582,33 @@ function renderTabs() {
     <div class="doc-tab ${t.id === state.activeTab ? 'active' : ''}" data-app="${t.key}" data-tid="${t.id}" title="${esc(t.filePath || t.title)}">
       ${appBadge(t.key, 'app-badge-xs')}
       <span class="doc-tab-title">${esc(t.title)}</span>
+      ${t.id === state.splitTab ? `<span class="ctx-pill" style="font-size:9.5px;padding:0 5px;">Split</span>` : ''}
       ${t.dirty ? `<span class="dirty-dot" title="Unsaved changes"></span>` : ''}
       <button class="tab-close" data-close="${t.id}" title="Close Tab">${I.x}</button>
     </div>
   `).join('');
+  updateDocumentTitle();
+  saveSessionSnapshot();
 }
 
 function activateTab(tid) {
+  if (tid === null) state.splitTab = null;
+  if (state.splitTab && !state.tabs.some(t => t.id === state.splitTab)) state.splitTab = null;
+  if (state.splitTab === tid) {
+    const other = state.tabs.find(t => t.id !== tid);
+    state.splitTab = other ? other.id : null;
+  }
   state.activeTab = tid;
   document.getElementById('home-view').style.display = tid === null ? 'flex' : 'none';
-  for (const t of state.tabs) t.pane.classList.toggle('active', t.id === tid);
+  for (const t of state.tabs) {
+    t.pane.classList.remove('active', 'split-left', 'split-right');
+    if (tid !== null && state.splitTab && state.splitTab !== tid) {
+      if (t.id === tid) t.pane.classList.add('split-left');
+      else if (t.id === state.splitTab) t.pane.classList.add('split-right');
+    } else if (t.id === tid) {
+      t.pane.classList.add('active');
+    }
+  }
   renderTabs();
   if (tid === null) renderHome();
 }
@@ -1513,10 +1619,12 @@ function closeTab(id) {
   const tab = state.tabs[idx];
   const doClose = () => {
     if (tab.slowTimer) { clearTimeout(tab.slowTimer); tab.slowTimer = null; }
+    if (state.splitTab === id) state.splitTab = null;
     tab.pane.remove();
     state.tabs.splice(idx, 1);
     syncHostDirtyFlag();
-    activateTab(state.tabs[Math.max(0, idx - 1)]?.id ?? null);
+    const nextId = state.activeTab === id ? (state.tabs[Math.max(0, idx - 1)]?.id ?? null) : state.activeTab;
+    activateTab(nextId);
     updateSidebarAndChrome();
   };
   if (tab.dirty) {
@@ -1534,15 +1642,18 @@ function updateTabCtxBar(tab) {
   if (!bar) return;
   const recItem = tab.filePath ? state.recent.find(r => r.path.toLowerCase() === tab.filePath.toLowerCase()) : null;
   const pinned = recItem?.pinned;
+  const isSplit = state.splitTab === tab.id || (state.splitTab && state.activeTab === tab.id);
   bar.innerHTML = `
     <div class="doc-ctx-left">
+      <button class="btn btn-sm" data-file-menu style="height:24px;padding:0 9px;font-weight:700;">File ▾</button>
       ${appBadge(tab.key, 'app-badge-xs')}
       <strong>${esc(tab.title)}</strong>
       <span class="ctx-pill ${tab.dirty ? 'unsaved' : ''}">${tab.dirty ? 'Unsaved changes' : (tab.filePath ? 'Saved locally' : 'New draft')}</span>
-      ${tab.filePath ? `<span class="doc-ctx-path" title="${esc(tab.filePath)}">${esc(tab.filePath)}</span>` : `<span class="doc-ctx-path">Use File → Save or Ctrl+S to save directly to your PC</span>`}
+      ${tab.filePath ? `<span class="doc-ctx-path" title="${esc(tab.filePath)}">${esc(tab.filePath)}</span>` : `<span class="doc-ctx-path">Use Ctrl+S inside editor to save locally</span>`}
     </div>
-    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+    <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
       ${tab.failedError ? `<button class="btn btn-sm btn-p" data-webgl-retry>Retry in WebGL2 Mode</button>` : ''}
+      ${state.tabs.length >= 2 ? `<button class="btn btn-sm ${isSplit ? 'btn-p' : 'btn-ghost'}" data-split-tab title="Compare two documents side-by-side">${isSplit ? 'Exit Split' : 'Split View'}</button>` : ''}
       ${tab.filePath ? `
         <button class="btn btn-sm btn-ghost" data-pin-tab title="${pinned ? 'Unpin' : 'Star / Pin file'}">${pinned ? I.starFill : I.star} ${pinned ? 'Starred' : 'Star'}</button>
         <button class="btn btn-sm btn-ghost" data-bk-tab title="Create Backup Snapshot Now">${I.shield} Back Up</button>
@@ -1550,6 +1661,22 @@ function updateTabCtxBar(tab) {
       ` : ''}
     </div>
   `;
+  bar.querySelector('[data-file-menu]')?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const rc = ev.currentTarget.getBoundingClientRect();
+    showContextMenu(rc.left, rc.bottom + 4, [
+      { label: 'New Document…', kbd: 'Ctrl+N', onClick: showCreateNewModal },
+      { label: 'Open Local File…', kbd: 'Ctrl+O', onClick: openLocalFileDialog },
+      'sep',
+      { label: 'Create Local Backup Snapshot', disabled: !tab.filePath, onClick: () => runBackupSingle(tab.filePath) },
+      { label: 'Show in File Explorer', disabled: !tab.filePath, onClick: () => api('/api/file/reveal', { path: tab.filePath }) },
+      { label: isSplit ? 'Exit Side-by-Side Split' : 'Open in Split View', disabled: state.tabs.length < 2, onClick: () => toggleSplitView(tab.id) },
+      'sep',
+      { label: 'Return to Home', onClick: () => activateTab(null) },
+      { label: 'Close Tab', kbd: 'Ctrl+W', onClick: () => closeTab(tab.id) }
+    ]);
+  });
+  bar.querySelector('[data-split-tab]')?.addEventListener('click', () => toggleSplitView(tab.id));
   bar.querySelector('[data-webgl-retry]')?.addEventListener('click', () => {
     tab.failedError = null;
     tab.loadedIframe = false;
@@ -1692,7 +1819,7 @@ function openAppTab(key, opts = {}) {
 
   const title = opts.filePath ? baseName(opts.filePath)
     : (opts.memoryName ? opts.memoryName
-    : (opts.templateData ? opts.templateData.title : `OpenDesk ${APP_META[key].name}`));
+    : (opts.templateData ? opts.templateData.title : (opts.title || `OpenDesk ${APP_META[key].name}`)));
 
   const tab = {
     id, key, title, pane,
@@ -2252,6 +2379,22 @@ function renderHome() {
         </div>
       </div>
 
+      ${state.recoverySession && state.recoverySession.length ? `
+        <div class="recovery-banner" id="od-recovery-banner">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${I.restore}
+            <div>
+              <strong>Previous Session Available (${state.recoverySession.length} document${state.recoverySession.length > 1 ? 's' : ''})</strong>
+              <div style="font-size:12px;color:var(--text2);">Restore tabs that were open before OpenDesk last closed: ${esc(state.recoverySession.map(x => x.title).join(', '))}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-sm" id="btn-rec-dismiss">Dismiss</button>
+            <button class="btn btn-p btn-sm" id="btn-rec-restore">${I.restore} Restore Session</button>
+          </div>
+        </div>
+      ` : ''}
+
       <!-- WPS Compact Quick-Create Strip -->
       <div class="quick-strip">
         ${['word','grid','deck','pdf'].map(k => {
@@ -2272,6 +2415,22 @@ function renderHome() {
             <div class="quick-tile-sub">DOCX, XLSX, PPTX, PDF</div>
           </div>
         </button>
+      </div>
+
+      <!-- PDF & Quick Document Tools Hub -->
+      <div class="card" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          ${appBadge('pdf', 'app-badge-sm')}
+          <div>
+            <strong style="font-size:13px;">PDF &amp; Document Quick Tools</strong>
+            <div style="font-size:11.5px;color:var(--muted);">View, Merge, Split, Compress, Sign, Annotate &amp; Local OCR — 100% offline</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm" onclick="openAppTab('pdf')">Open PDF Studio</button>
+          <button class="btn btn-sm" onclick="openLocalFileDialog()">Open PDF / Office File</button>
+          <button class="btn btn-sm" onclick="state.sec='backups';renderHome();">Version History</button>
+        </div>
       </div>
 
       <!-- Featured Enterprise Templates Strip -->
@@ -2303,6 +2462,21 @@ function renderHome() {
       </div>
     `;
     wireTableActions(c);
+    document.getElementById('btn-rec-dismiss')?.addEventListener('click', () => {
+      state.recoverySession = null;
+      try { localStorage.removeItem('opendesk_session_v1'); } catch {}
+      renderHome();
+    });
+    document.getElementById('btn-rec-restore')?.addEventListener('click', () => {
+      const items = state.recoverySession || [];
+      state.recoverySession = null;
+      try { localStorage.removeItem('opendesk_session_v1'); } catch {}
+      for (const it of items) {
+        if (it.filePath) openLocalFilePath(it.filePath, it.key);
+        else openAppTab(it.key, { forceNew: true });
+      }
+      renderHome();
+    });
 
   } else if (state.sec === 'recent' || state.sec === 'starred') {
     const isStar = state.sec === 'starred';
@@ -2330,6 +2504,21 @@ function renderHome() {
       </div>
     `;
     wireTableActions(c);
+    document.getElementById('btn-rec-dismiss')?.addEventListener('click', () => {
+      state.recoverySession = null;
+      try { localStorage.removeItem('opendesk_session_v1'); } catch {}
+      renderHome();
+    });
+    document.getElementById('btn-rec-restore')?.addEventListener('click', () => {
+      const items = state.recoverySession || [];
+      state.recoverySession = null;
+      try { localStorage.removeItem('opendesk_session_v1'); } catch {}
+      for (const it of items) {
+        if (it.filePath) openLocalFilePath(it.filePath, it.key);
+        else openAppTab(it.key, { forceNew: true });
+      }
+      renderHome();
+    });
 
   } else if (state.sec === 'templates') {
     const q = state.search.trim().toLowerCase();
@@ -3224,6 +3413,28 @@ document.getElementById('tabs').onclick = (e) => {
   if (tabEl) activateTab(tabEl.dataset.tid);
 };
 
+document.getElementById('tabs').oncontextmenu = (e) => {
+  const tabEl = e.target.closest('[data-tid]');
+  if (!tabEl) return;
+  e.preventDefault();
+  const tid = tabEl.dataset.tid;
+  const idx = state.tabs.findIndex(t => t.id === tid);
+  const tab = state.tabs[idx];
+  if (!tab) return;
+  showContextMenu(e.clientX, e.clientY, [
+    { label: state.splitTab === tid ? 'Exit Split View' : 'Open in Split View', disabled: state.tabs.length < 2, onClick: () => toggleSplitView(tid) },
+    { label: 'Show in File Explorer', disabled: !tab.filePath, onClick: () => api('/api/file/reveal', { path: tab.filePath }) },
+    'sep',
+    { label: 'Close Tab', kbd: 'Ctrl+W', onClick: () => closeTab(tid) },
+    { label: 'Close Other Tabs', disabled: state.tabs.length < 2, onClick: () => {
+      state.tabs.filter(t => t.id !== tid).forEach(t => closeTab(t.id));
+    }},
+    { label: 'Close Tabs to the Right', disabled: idx >= state.tabs.length - 1, onClick: () => {
+      state.tabs.slice(idx + 1).forEach(t => closeTab(t.id));
+    }}
+  ]);
+};
+
 document.querySelectorAll('.nav-item[data-sec]').forEach(n => {
   n.onclick = () => { state.sec = n.dataset.sec; activateTab(null); };
 });
@@ -3254,6 +3465,7 @@ function showExitModal() {
     { label: 'Stay Open', primary: true },
     { label: 'Exit OpenDesk', onClick: async () => {
       state.allowDirectClose = true;
+      try { localStorage.removeItem('opendesk_session_v1'); } catch {}
       try { await api('/api/app/exit', {}); } catch {}
       window.close();
     }}
@@ -3396,6 +3608,11 @@ window.addEventListener('keydown', (e) => {
       if (hb.hasPending) await loadAllData();
     } catch {}
   }, 1500);
+
+  try {
+    const prevSess = JSON.parse(localStorage.getItem('opendesk_session_v1') || '[]');
+    if (Array.isArray(prevSess) && prevSess.length > 0) state.recoverySession = prevSess;
+  } catch {}
 
   await loadAllData();
   setTheme(state.status.theme || 'light');

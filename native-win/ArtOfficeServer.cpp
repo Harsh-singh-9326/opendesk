@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.0.2";
+static const char*    APP_VERSION_A   = "4.1.0";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
