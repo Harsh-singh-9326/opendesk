@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.1.6";
+static const char*    APP_VERSION_A   = "4.2.0";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -390,6 +390,30 @@ static std::string DetectAppKeyFromPath(const std::string& p) {
     if (ext == ".pptx" || ext == ".ppt" || ext == ".potx" || ext == ".ppsx" || ext == ".odp" || ext == ".deckcraft") return "deck";
     if (ext == ".pdf") return "pdf";
     return "word";
+}
+
+static bool IsSupportedOfficeFile(const std::string& p) {
+    size_t d = p.find_last_of('.');
+    if (d == std::string::npos) return false;
+    std::string ext = p.substr(d);
+    for (auto& c : ext) c = (char)tolower((unsigned char)c);
+    static const char* exts[] = {
+        ".docx", ".doc", ".odt", ".rtf", ".txt", ".md", ".html", ".htm",
+        ".xlsx", ".xls", ".csv", ".tsv", ".ods", ".gridcraft",
+        ".pptx", ".ppt", ".potx", ".ppsx", ".odp", ".deckcraft",
+        ".pdf"
+    };
+    for (auto* e : exts) if (ext == e) return true;
+    return false;
+}
+
+static std::string FormatFileTimeLocal(const FILETIME& ft) {
+    FILETIME lft{};
+    SYSTEMTIME st{};
+    if (!FileTimeToLocalFileTime(&ft, &lft) || !FileTimeToSystemTime(&lft, &st)) return "";
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%04u-%02u-%02u %02u:%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    return buf;
 }
 
 static std::wstring SettingsIni() { return g_dataDir + L"\\settings.ini"; }
@@ -1877,6 +1901,229 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
             SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
         } else {
             SendHttp(s, 404, "Not Found", "application/json", "{\"error\":\"File not found\"}");
+        }
+    } else if (pathStr == "/api/fs/places" && method == "GET") {
+        struct Place { std::string id; std::string label; std::string kind; std::string path; };
+        std::vector<Place> places;
+        auto addPlace = [&](const std::string& id, const std::string& label, const std::string& kind, const std::wstring& dir) {
+            if (!dir.empty() && DirExistsW(dir)) {
+                std::string u8 = WideToUtf8(dir);
+                for (const auto& ex : places) if (_stricmp(ex.path.c_str(), u8.c_str()) == 0) return;
+                places.push_back({ id, label, kind, u8 });
+            }
+        };
+        wchar_t prof[MAX_PATH] = {}, docs[MAX_PATH] = {}, desk[MAX_PATH] = {};
+        if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROFILE, nullptr, 0, prof))) {
+            addPlace("downloads", "Downloads", "folder", std::wstring(prof) + L"\\Downloads");
+        }
+        if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs))) {
+            addPlace("documents", "Documents", "folder", docs);
+        }
+        if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_DESKTOPDIRECTORY, nullptr, 0, desk))) {
+            addPlace("desktop", "Desktop", "folder", desk);
+        }
+        if (prof[0]) {
+            addPlace("onedrive", "OneDrive", "cloud", std::wstring(prof) + L"\\OneDrive");
+            addPlace("home", "User Folder", "folder", prof);
+        }
+        DWORD mask = GetLogicalDrives();
+        for (int i = 0; i < 26; ++i) {
+            if (mask & (1u << i)) {
+                wchar_t root[4] = { (wchar_t)(L'A' + i), L':', L'\\', 0 };
+                UINT dt = GetDriveTypeW(root);
+                if (dt == DRIVE_FIXED || dt == DRIVE_REMOVABLE || dt == DRIVE_REMOTE) {
+                    std::string lbl = std::string("Local Disk (") + (char)('A' + i) + ":)";
+                    if (dt == DRIVE_REMOVABLE) lbl = std::string("Removable (") + (char)('A' + i) + ":)";
+                    else if (dt == DRIVE_REMOTE) lbl = std::string("Network (") + (char)('A' + i) + ":)";
+                    addPlace(std::string("drive_") + (char)('a' + i), lbl, "drive", root);
+                }
+            }
+        }
+        std::ostringstream out;
+        out << "{\"places\":[";
+        for (size_t i = 0; i < places.size(); ++i) {
+            if (i > 0) out << ",";
+            out << "{\"id\":\"" << JsonEsc(places[i].id)
+                << "\",\"label\":\"" << JsonEsc(places[i].label)
+                << "\",\"kind\":\"" << JsonEsc(places[i].kind)
+                << "\",\"path\":\"" << JsonEsc(places[i].path) << "\"}";
+        }
+        out << "]}";
+        SendHttp(s, 200, "OK", "application/json", out.str(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/fs/list" && method == "POST") {
+        std::string reqDir = JsonGetStr(body, "path");
+        bool showAll = JsonHasTrue(body, "showAll");
+        std::wstring dirW = Utf8ToWide(reqDir);
+        if (dirW.empty() || !DirExistsW(dirW)) {
+            wchar_t prof[MAX_PATH] = {};
+            if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PROFILE, nullptr, 0, prof)) && DirExistsW(std::wstring(prof) + L"\\Downloads")) {
+                dirW = std::wstring(prof) + L"\\Downloads";
+            } else {
+                dirW = g_defaultDocsDir;
+            }
+        }
+        while (dirW.size() > 3 && (dirW.back() == L'\\' || dirW.back() == L'/')) dirW.pop_back();
+        std::wstring parentW;
+        if (dirW.size() > 3) {
+            size_t sl = dirW.find_last_of(L"\\/");
+            if (sl != std::wstring::npos) {
+                parentW = (sl <= 2) ? dirW.substr(0, sl + 1) : dirW.substr(0, sl);
+            }
+        }
+        struct FsEntry {
+            std::string name, path, appKey, modified;
+            bool isDir = false;
+            bool isCloudOnly = false;
+            ULONGLONG size = 0;
+        };
+        std::vector<FsEntry> entries;
+        std::wstring pattern = dirW;
+        if (!pattern.empty() && pattern.back() != L'\\') pattern += L'\\';
+        pattern += L"*";
+        WIN32_FIND_DATAW fd{};
+        HANDLE hFind = FindFirstFileW(pattern.c_str(), &fd);
+        if (hFind != INVALID_HANDLE_VALUE) {
+            do {
+                if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+                if (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) continue;
+                if (wcsncmp(fd.cFileName, L"~$", 2) == 0) continue;
+                bool isDir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+                std::string name = WideToUtf8(fd.cFileName);
+                if (!isDir && !showAll && !IsSupportedOfficeFile(name)) continue;
+                std::wstring fullW = dirW;
+                if (!fullW.empty() && fullW.back() != L'\\') fullW += L'\\';
+                fullW += fd.cFileName;
+                FsEntry e;
+                e.name = name;
+                e.path = WideToUtf8(fullW);
+                e.isDir = isDir;
+                e.appKey = isDir ? "folder" : DetectAppKeyFromPath(name);
+                e.isCloudOnly = !isDir && ((fd.dwFileAttributes & 0x00401000u) != 0);
+                ULARGE_INTEGER ui{}; ui.LowPart = fd.nFileSizeLow; ui.HighPart = fd.nFileSizeHigh;
+                e.size = ui.QuadPart;
+                e.modified = FormatFileTimeLocal(fd.ftLastWriteTime);
+                entries.push_back(std::move(e));
+                if (entries.size() >= 600) break;
+            } while (FindNextFileW(hFind, &fd));
+            FindClose(hFind);
+        }
+        std::sort(entries.begin(), entries.end(), [](const FsEntry& a, const FsEntry& b) {
+            if (a.isDir != b.isDir) return a.isDir > b.isDir;
+            return _stricmp(a.name.c_str(), b.name.c_str()) < 0;
+        });
+        std::ostringstream out;
+        out << "{\"path\":\"" << JsonEsc(WideToUtf8(dirW))
+            << "\",\"parent\":\"" << JsonEsc(WideToUtf8(parentW))
+            << "\",\"entries\":[";
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (i > 0) out << ",";
+            out << "{\"name\":\"" << JsonEsc(entries[i].name)
+                << "\",\"path\":\"" << JsonEsc(entries[i].path)
+                << "\",\"isDir\":" << (entries[i].isDir ? "true" : "false")
+                << ",\"appKey\":\"" << JsonEsc(entries[i].appKey)
+                << "\",\"isCloudOnly\":" << (entries[i].isCloudOnly ? "true" : "false")
+                << ",\"size\":" << entries[i].size
+                << ",\"modified\":\"" << JsonEsc(entries[i].modified) << "\"}";
+        }
+        out << "]}";
+        SendHttp(s, 200, "OK", "application/json", out.str(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/file/rename" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        std::string newName = JsonGetStr(body, "newName");
+        bool badName = newName.empty() || newName == "." || newName == ".." ||
+            newName.find_first_of("\\/:*?\"<>|") != std::string::npos;
+        std::wstring srcW = Utf8ToWide(p);
+        if (p.empty() || badName || !FileExistsW(srcW)) {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Invalid file path or file name.\"}");
+        } else {
+            std::string dir = DirNameUtf8(p);
+            std::string dst = dir.empty() ? newName : (dir + "\\" + newName);
+            std::wstring dstW = Utf8ToWide(dst);
+            if (IsBlockedExecutablePath(dst)) {
+                SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Renaming to an executable extension is blocked.\"}");
+            } else if (FileExistsW(dstW)) {
+                SendHttp(s, 409, "Conflict", "application/json", "{\"error\":\"A file with that name already exists in this folder.\"}");
+            } else if (!MoveFileW(srcW.c_str(), dstW.c_str())) {
+                DWORD err = GetLastError();
+                SendHttp(s, 500, "Internal Server Error", "application/json",
+                    "{\"error\":\"Could not rename file (Win32 error " + std::to_string(err) + "). Make sure it is not open in another app.\"}");
+            } else {
+                EnterCriticalSection(&g_lock);
+                auto items = LoadRecentUnlocked();
+                for (auto& it : items) {
+                    if (_stricmp(it.path.c_str(), p.c_str()) == 0) {
+                        it.path = dst;
+                        it.appKey = DetectAppKeyFromPath(dst);
+                    }
+                }
+                SaveRecentUnlocked(items);
+                LeaveCriticalSection(&g_lock);
+                SendHttp(s, 200, "OK", "application/json",
+                    "{\"renamed\":true,\"path\":\"" + JsonEsc(dst) + "\",\"name\":\"" + JsonEsc(newName) + "\"}");
+            }
+        }
+    } else if (pathStr == "/api/file/duplicate" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        std::wstring srcW = Utf8ToWide(p);
+        if (p.empty() || !FileExistsW(srcW)) {
+            SendHttp(s, 404, "Not Found", "application/json", "{\"error\":\"Source file not found.\"}");
+        } else if (IsBlockedExecutablePath(p)) {
+            SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Duplicating executable files is blocked.\"}");
+        } else {
+            std::string dir = DirNameUtf8(p);
+            std::string base = BaseNameUtf8(p);
+            size_t dot = base.find_last_of('.');
+            std::string stem = dot == std::string::npos ? base : base.substr(0, dot);
+            std::string ext  = dot == std::string::npos ? "" : base.substr(dot);
+            std::string dst;
+            for (int n = 1; n <= 99; ++n) {
+                std::string cand = stem + (n == 1 ? " (Copy)" : (" (Copy " + std::to_string(n) + ")")) + ext;
+                std::string full = dir.empty() ? cand : (dir + "\\" + cand);
+                if (!FileExistsW(Utf8ToWide(full))) { dst = full; break; }
+            }
+            if (dst.empty()) {
+                SendHttp(s, 409, "Conflict", "application/json", "{\"error\":\"Could not allocate a unique copy name.\"}");
+            } else if (!CopyFileW(srcW.c_str(), Utf8ToWide(dst).c_str(), TRUE)) {
+                DWORD err = GetLastError();
+                bool isCloud = IsCloudProviderWin32Err(err);
+                SendHttp(s, 502, "Bad Gateway", "application/json",
+                    std::string("{\"error\":\"Could not duplicate file (Win32 error ") + std::to_string(err) +
+                    (isCloud ? " — OneDrive cloud provider is not running)." : ").") +
+                    "\",\"cloudError\":" + (isCloud ? "true" : "false") + "}");
+            } else {
+                TouchRecentDocument(dst, DetectAppKeyFromPath(dst));
+                SendHttp(s, 200, "OK", "application/json",
+                    "{\"duplicated\":true,\"path\":\"" + JsonEsc(dst) + "\",\"name\":\"" + JsonEsc(BaseNameUtf8(dst)) + "\"}");
+            }
+        }
+    } else if (pathStr == "/api/file/delete" && method == "POST") {
+        std::string p = JsonGetStr(body, "path");
+        std::wstring pw = Utf8ToWide(p);
+        if (p.empty() || !FileExistsW(pw)) {
+            SendHttp(s, 404, "Not Found", "application/json", "{\"error\":\"File not found.\"}");
+        } else {
+            // Safely move to Windows Recycle Bin (FOF_ALLOWUNDO) so accidental deletions can be recovered
+            std::vector<wchar_t> fromBuf(pw.begin(), pw.end());
+            fromBuf.push_back(0);
+            fromBuf.push_back(0);
+            SHFILEOPSTRUCTW op{};
+            op.wFunc = FO_DELETE;
+            op.pFrom = fromBuf.data();
+            op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+            int rc = SHFileOperationW(&op);
+            if (rc != 0 || op.fAnyOperationsAborted) {
+                SendHttp(s, 500, "Internal Server Error", "application/json",
+                    "{\"error\":\"Could not move file to Recycle Bin (code " + std::to_string(rc) + "). Make sure it is not locked by another app.\"}");
+            } else {
+                EnterCriticalSection(&g_lock);
+                auto items = LoadRecentUnlocked();
+                items.erase(std::remove_if(items.begin(), items.end(), [&](const RecentItem& it) {
+                    return _stricmp(it.path.c_str(), p.c_str()) == 0;
+                }), items.end());
+                SaveRecentUnlocked(items);
+                LeaveCriticalSection(&g_lock);
+                SendHttp(s, 200, "OK", "application/json", "{\"deleted\":true,\"recycled\":true}");
+            }
         }
     } else if (pathStr == "/api/backups" && method == "GET") {
         SendHttp(s, 200, "OK", "application/json", BuildBackupsJson(), "Cache-Control: no-store\r\n");
