@@ -1,0 +1,72 @@
+name: Build & Publish Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - 'apps/desktop-tauri/**'
+      - 'native-win/ui/android-bridge.js'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: |
+            aarch64-linux-android
+            armv7-linux-androideabi
+            i686-linux-android
+            x86_64-linux-android
+
+      - name: Configure Android SDK & NDK from runner
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+          NDK_DIR=$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -n1)
+          echo "NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "GRADLE_OPTS=-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g" >> $GITHUB_ENV
+          echo "Found SDK=$SDK NDK=$NDK_DIR"
+
+      - name: Bundle Offline Office Engines for Android APK
+        run: |
+          for m in word grid deck pdf; do
+            mkdir -p "native-win/ui/modules/$m"
+            curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip"
+            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m"
+          done
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Generate Android App Icons & Build APK
+        working-directory: apps/desktop-tauri
+        run: |
+          cargo tauri icon ../../assets/opendesk-app-logo.png
+          cargo tauri android init --ci
+          cargo tauri android build --apk --target aarch64 --debug
+          mkdir -p ../../dist
+          APK_PATH=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n1)
+          test -n "$APK_PATH"
+          cp "$APK_PATH" ../../dist/OpenDesk-Android.apk
+          ls -lh ../../dist/OpenDesk-Android.apk
+
+      - name: Attach OpenDesk-Android.apk to Latest Release (v4.4.2)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.4.2
+          files: dist/OpenDesk-Android.apk

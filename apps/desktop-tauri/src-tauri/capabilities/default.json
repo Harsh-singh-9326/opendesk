@@ -1,0 +1,10 @@
+{
+  "identifier": "default",
+  "description": "Default capabilities for OpenDesk cross-platform shell",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "fs:default"
+  ]
+}
