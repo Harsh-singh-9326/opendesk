@@ -1868,6 +1868,10 @@ async function openInMemoryFile(file) {
 async function openLocalFileDialog() {
   try {
     const res = await api('/api/dialog/open', {});
+    if (res && res.error) {
+      toast(res.error);
+      return;
+    }
     if (res && !res.cancelled && res.path) {
       openAppTab(res.appKey || detectAppFromPath(res.path), { filePath: res.path, forceNew: true });
       refreshRecent();

@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.2.0";
+static const char*    APP_VERSION_A   = "4.2.1";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -974,43 +974,107 @@ static void SetDialogInitialFolder(IFileDialog* pfd, const std::wstring& dir) {
     }
 }
 
+static void SetDialogDefaultFolder(IFileDialog* pfd, const std::wstring& dir) {
+    if (!dir.empty() && DirExistsW(dir)) {
+        IShellItem* pFolder = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(dir.c_str(), nullptr, IID_PPV_ARGS(&pFolder))) && pFolder) {
+            pfd->SetDefaultFolder(pFolder);
+            pFolder->Release();
+        }
+    }
+}
+
 static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
-    wchar_t buf[MAX_PATH * 4] = {};
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = owner;
-    ofn.lpstrFilter =
-        L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf\0"
-        L"Word Documents (*.docx;*.doc;*.odt;*.rtf;*.txt)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html\0"
-        L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.tsv;*.ods)\0*.xlsx;*.xls;*.csv;*.tsv;*.ods\0"
-        L"Presentations (*.pptx;*.ppt;*.odp)\0*.pptx;*.ppt;*.odp\0"
-        L"PDF Documents (*.pdf)\0*.pdf\0"
-        L"All Files (*.*)\0*.*\0";
-    ofn.nFilterIndex = 1;
-    ofn.lpstrFile = buf;
-    ofn.nMaxFile = MAX_PATH * 4;
-    std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
-    std::wstring activeInitDir = DirExistsW(initDir) ? initDir : g_defaultDocsDir;
-    if (!activeInitDir.empty() && DirExistsW(activeInitDir)) {
-        ofn.lpstrInitialDir = activeInitDir.c_str();
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    bool ok = false;
+    bool triedCom = false;
+    IFileOpenDialog* pfd = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pfd))) && pfd) {
+        triedCom = true;
+        DWORD opts = 0;
+        pfd->GetOptions(&opts);
+        // Clear FOS_PICKFOLDERS, FOS_FILEMUSTEXIST, FOS_STRICTFILETYPES, and FOS_OKBUTTONNEEDSINTERACTION (0x200000)
+        // and set FOS_NOVALIDATE so Windows Shell never blanks/disables the Open button when selecting
+        // cloud-backed (OneDrive Files On-Demand) or reparse-point files; OpenDesk validates & hydrates on read.
+        const DWORD clearMask = FOS_PICKFOLDERS | FOS_FILEMUSTEXIST | FOS_STRICTFILETYPES | 0x00200000u;
+        pfd->SetOptions((opts & ~clearMask) | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_NOVALIDATE);
+        pfd->SetTitle(L"Open File — OpenDesk");
+        pfd->SetOkButtonLabel(L"Open");
+        static const COMDLG_FILTERSPEC filters[] = {
+            { L"All Supported Office Files", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf" },
+            { L"Word Documents (*.docx;*.doc;*.odt;*.rtf;*.txt)", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm" },
+            { L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)", L"*.xlsx;*.xls;*.csv;*.tsv;*.ods" },
+            { L"Presentations (*.pptx;*.ppt;*.odp)", L"*.pptx;*.ppt;*.odp" },
+            { L"PDF Documents (*.pdf)", L"*.pdf" },
+            { L"All Files (*.*)", L"*.*" }
+        };
+        pfd->SetFileTypes(6, filters);
+        pfd->SetFileTypeIndex(1);
+        std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
+        SetDialogDefaultFolder(pfd, DirExistsW(initDir) ? initDir : g_defaultDocsDir);
+        LogLine("Opening native file dialog (IFileOpenDialog)");
+        HRESULT showHr = pfd->Show(owner);
+        if (SUCCEEDED(showHr)) {
+            IShellItem* psi = nullptr;
+            if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
+                PWSTR pszPath = nullptr;
+                if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath) {
+                    outPath = pszPath;
+                    CoTaskMemFree(pszPath);
+                    ok = true;
+                    LogLine(std::string("IFileOpenDialog selected: ") + WideToUtf8(outPath));
+                }
+                psi->Release();
+            }
+        } else if (showHr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+            LogLine("IFileOpenDialog cancelled by user");
+        } else {
+            char hbuf[96]; snprintf(hbuf, sizeof(hbuf), "IFileOpenDialog::Show failed hr=0x%08lX — falling back to GetOpenFileNameW", (unsigned long)showHr);
+            LogLine(hbuf);
+            triedCom = false;
+        }
+        pfd->Release();
     }
-    ofn.lpstrTitle = L"Open Local File — OpenDesk";
-    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
-    LogLine("Opening native file dialog (GetOpenFileNameW)");
-    if (GetOpenFileNameW(&ofn)) {
-        outPath = buf;
-        LogLine(std::string("GetOpenFileNameW selected: ") + WideToUtf8(outPath));
-        return true;
+    if (!triedCom && !ok) {
+        wchar_t buf[MAX_PATH * 4] = {};
+        OPENFILENAMEW ofn{};
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = owner;
+        ofn.lpstrFilter =
+            L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf\0"
+            L"Word Documents (*.docx;*.doc;*.odt;*.rtf;*.txt)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm\0"
+            L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.tsv;*.ods)\0*.xlsx;*.xls;*.csv;*.tsv;*.ods\0"
+            L"Presentations (*.pptx;*.ppt;*.odp)\0*.pptx;*.ppt;*.odp\0"
+            L"PDF Documents (*.pdf)\0*.pdf\0"
+            L"All Files (*.*)\0*.*\0";
+        ofn.nFilterIndex = 1;
+        ofn.lpstrFile = buf;
+        ofn.nMaxFile = MAX_PATH * 4;
+        std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
+        std::wstring activeInitDir = DirExistsW(initDir) ? initDir : g_defaultDocsDir;
+        if (!activeInitDir.empty() && DirExistsW(activeInitDir)) {
+            ofn.lpstrInitialDir = activeInitDir.c_str();
+        }
+        ofn.lpstrTitle = L"Open File — OpenDesk";
+        ofn.Flags = OFN_EXPLORER | OFN_NOVALIDATE | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+        LogLine("Opening native file dialog (GetOpenFileNameW fallback)");
+        if (GetOpenFileNameW(&ofn)) {
+            outPath = buf;
+            ok = true;
+            LogLine(std::string("GetOpenFileNameW selected: ") + WideToUtf8(outPath));
+        } else {
+            DWORD cdErr = CommDlgExtendedError();
+            if (cdErr != 0) {
+                std::ostringstream oss;
+                oss << "GetOpenFileNameW failed with CommDlgExtendedError=0x" << std::hex << cdErr;
+                LogLine(oss.str());
+            } else {
+                LogLine("GetOpenFileNameW cancelled by user");
+            }
+        }
     }
-    DWORD cdErr = CommDlgExtendedError();
-    if (cdErr != 0) {
-        std::ostringstream oss;
-        oss << "GetOpenFileNameW failed with CommDlgExtendedError=0x" << std::hex << cdErr;
-        LogLine(oss.str());
-    } else {
-        LogLine("GetOpenFileNameW cancelled by user");
-    }
-    return false;
+    if (SUCCEEDED(hr)) CoUninitialize();
+    return ok;
 }
 
 static bool ShowSaveFileDialogDirectW(HWND owner, const std::wstring& suggestedName, const std::string& appKey, std::wstring& outPath) {
@@ -1814,15 +1878,19 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
     } else if (pathStr == "/api/dialog/open" && method == "POST") {
         std::wstring chosen;
         if (ShowOpenFileDialogW(chosen)) {
-            std::string p = WideToUtf8(chosen);
-            std::string appKey = DetectAppKeyFromPath(p);
-            TouchRecentDocument(p, appKey);
-            std::ostringstream out;
-            out << "{\"cancelled\":false,\"path\":\"" << JsonEsc(p)
-                << "\",\"name\":\"" << JsonEsc(BaseNameUtf8(p))
-                << "\",\"appKey\":\"" << appKey
-                << "\",\"size\":" << GetFileSizeWPath(chosen) << "}";
-            SendHttp(s, 200, "OK", "application/json", out.str());
+            if (!FileExistsW(chosen)) {
+                SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":false,\"error\":\"The selected path does not exist or is a folder. Please choose a valid document file.\"}");
+            } else {
+                std::string p = WideToUtf8(chosen);
+                std::string appKey = DetectAppKeyFromPath(p);
+                TouchRecentDocument(p, appKey);
+                std::ostringstream out;
+                out << "{\"cancelled\":false,\"path\":\"" << JsonEsc(p)
+                    << "\",\"name\":\"" << JsonEsc(BaseNameUtf8(p))
+                    << "\",\"appKey\":\"" << appKey
+                    << "\",\"size\":" << GetFileSizeWPath(chosen) << "}";
+                SendHttp(s, 200, "OK", "application/json", out.str());
+            }
         } else {
             SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
         }
