@@ -13,6 +13,9 @@ craft-web/
 *.res
 *.o
 *.log
+*.pfx
+*.p12
+*.key
 
 # Local runtime / user data
 .data/

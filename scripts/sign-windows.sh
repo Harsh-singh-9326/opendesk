@@ -40,7 +40,11 @@ for target in "$DIST/ArtOffice.exe" "$DIST/OpenDesk-Setup.exe" "$DIST/OpenDesk-O
       -in "$target" \
       -out "$tmp"
     mv -f "$tmp" "$target"
-    osslsigncode verify -in "$target" | tail -n 5
+    if [ -n "${SIGN_CAFILE:-}" ] && [ -f "$SIGN_CAFILE" ]; then
+      osslsigncode verify -CAfile "$SIGN_CAFILE" -in "$target" | tail -n 5
+    else
+      osslsigncode verify -in "$target" | tail -n 5
+    fi
   fi
 done
 
