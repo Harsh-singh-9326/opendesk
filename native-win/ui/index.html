@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OpenDesk Suite</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/opendesk-logo.png">
@@ -79,7 +79,7 @@ html, body {
 button, input, select { font-family: inherit; }
 svg { display: inline-block; flex-shrink: 0; }
 
-.shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+.shell { display: flex; flex-direction: column; height: 100vh; height: 100dvh; width: 100vw; overflow: hidden; }
 
 /* === Branded Office Desktop Top Tab Strip (Microsoft Office / WPS Desktop Chrome) === */
 .topbar {
@@ -605,23 +605,142 @@ svg { display: inline-block; flex-shrink: 0; }
 }
 .zoom-btn:hover { background: var(--hover); }
 
-/* === Responsive Mobile / Phone Bottom Toolbar === */
+/* === Responsive Mobile / Phone Bottom Toolbar & Native Android Layout === */
 .mobile-nav {
-  display: none; height: 52px; background: var(--surface); border-top: 1px solid var(--border);
-  align-items: center; justify-content: space-around; flex-shrink: 0; padding: 0 4px;
+  display: none; min-height: 58px; background: var(--surface); border-top: 1px solid var(--border);
+  align-items: center; justify-content: space-around; flex-shrink: 0;
+  padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)); gap: 2px;
 }
 .mobile-nav button {
-  flex: 1; height: 44px; border: none; background: transparent; color: var(--text2);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: var(--radius-sm);
+  flex: 1; min-width: 0; height: 48px; border: none; background: transparent; color: var(--text2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 10.5px; font-weight: 600; cursor: pointer; border-radius: var(--radius);
+  padding: 2px 4px; overflow: hidden;
 }
+.mobile-nav button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .mobile-nav button.active { color: var(--brand); background: var(--brand-s); }
+
+.ext-cards-grid { padding: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+.dev-studio-grid { padding: 16px; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px; }
+.dev-studio-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.help-cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 14px; }
+
 @media (max-width: 768px) {
-  .sidebar { display: none; }
-  .global-search { display: none; }
-  .workspace { padding: 12px; }
+  html, body { font-size: 14px; }
+  .sidebar { display: none !important; }
+  .menubar { display: none !important; }
+  .statusbar { display: none !important; }
+  .global-search { display: none !important; }
   .mobile-nav { display: flex; }
-  .statusbar { display: none; }
+
+  /* Native Android-style Top App Bar */
+  .topbar {
+    height: auto; min-height: calc(50px + env(safe-area-inset-top, 0px));
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+    align-items: center; gap: 6px;
+  }
+  .home-tab {
+    height: 34px; padding: 0 10px; border-radius: 6px; font-size: 13px; flex-shrink: 0;
+  }
+  .home-tab.active { top: 0; height: 34px; border-top-width: 0; }
+  .tabs-strip { align-items: center; gap: 5px; height: 34px; }
+  .doc-tab {
+    height: 32px; min-width: 96px; max-width: 152px; border-radius: 6px; padding: 0 6px 0 9px;
+  }
+  .doc-tab.active { top: 0; height: 32px; border-top-width: 0; }
+  .tab-close { width: 22px; height: 22px; }
+  .new-tab-btn, .icon-btn { width: 34px; height: 34px; margin-bottom: 0; border-radius: 6px; }
+  .topbar-right { margin-bottom: 0; gap: 4px; }
+
+  /* Workspace & Home Shelf */
+  .workspace { padding: 12px 12px 20px; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+  .workspace.home-edge { padding: 0; }
+  .ws-inner { min-width: 0; width: 100%; }
+  .empty-state { padding: 24px 12px; }
+  .empty-state > div { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+  .ws-header { flex-direction: column; align-items: stretch; gap: 8px; }
+  .ws-title { font-size: 16px; }
+
+  .office-shelf { padding: 12px 12px 14px; gap: 12px; }
+  .office-shelf-head { flex-direction: column; align-items: stretch; gap: 6px; }
+  .office-shelf-head > div:first-child { flex-direction: column; align-items: flex-start !important; gap: 2px !important; }
+  .office-shelf-head > div:last-child { justify-content: flex-start; flex-wrap: wrap; }
+  .doc-thumb-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .doc-paper { height: 74px; padding: 8px; gap: 4px; }
+  .doc-thumb-lbl { font-size: 12.5px; }
+  .doc-thumb-sub { font-size: 11px; }
+
+  .office-tools-strip {
+    flex-direction: column; align-items: stretch; gap: 8px; padding-top: 10px;
+  }
+  .office-tools-strip > div:first-child { flex-direction: column; align-items: flex-start !important; gap: 2px !important; }
+  .office-tools-strip > div:last-child { flex-wrap: nowrap !important; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+
+  .office-tabs-bar {
+    flex-direction: column; align-items: stretch; gap: 4px; padding: 0 12px 8px;
+  }
+  .office-underline-tabs { overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+  .office-utab { padding: 10px 10px 8px; font-size: 13px; flex-shrink: 0; }
+  .filter-pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .pill { flex-shrink: 0; padding: 5px 11px; font-size: 12px; }
+  .office-list-pad { padding: 4px 10px 18px; }
+
+  /* Responsive Document Tables — Never crush or overlap columns on narrow phones */
+  .doc-table { table-layout: fixed; width: 100%; }
+  .doc-table thead { display: none; }
+  .doc-table tr > th:not(:first-child):not(:last-child),
+  .doc-table tr > td:not(:first-child):not(:last-child) { display: none; }
+  .doc-table td { padding: 10px 8px; }
+  .doc-table td:last-child { width: 84px; text-align: right; }
+  .row-actions { flex-wrap: nowrap; justify-content: flex-end; max-width: 100%; }
+  .row-actions .row-act:not([data-act-pin]):not([data-act-more]) { display: none; }
+  .file-cell { gap: 8px; }
+  .file-cell > div { min-width: 0; flex: 1; }
+  .file-name { max-width: 100%; font-size: 13px; }
+  .file-dir { max-width: 100%; font-size: 11.5px; }
+  .row-act { width: 32px; height: 32px; flex-shrink: 0; }
+
+  /* Open Document Editor Context Bar on Phone */
+  .doc-ctx-bar { height: 42px; padding: 0 8px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .doc-ctx-left { gap: 6px; flex: 1; min-width: 0; }
+  .doc-ctx-left strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; font-size: 12.5px; }
+  .doc-ctx-path, [data-split-tab], [data-rev-tab] { display: none !important; }
+  .tab-pane.split-left, .tab-pane.split-right { border-right: none; }
+
+  /* Grids, Cards, Settings, Help, Extensions, Modals */
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+  .ext-cards-grid, .dev-studio-grid, .dev-studio-fields, .help-cards-grid {
+    grid-template-columns: minmax(0, 1fr) !important; padding: 12px;
+  }
+  .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .lang-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+
+  .settings-shell { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .settings-nav {
+    flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; padding: 6px;
+  }
+  .settings-nav-btn { flex: 0 0 auto; width: auto; white-space: nowrap; padding: 8px 12px; }
+  .settings-pane { padding: 14px; }
+  .setting-row { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 0; }
+  .field-input, .field-select { width: 100% !important; max-width: 100%; height: 38px; font-size: 14px; }
+
+  .panel-bar { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; }
+  .seg-tabs { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .seg-btn { white-space: nowrap; flex-shrink: 0; padding: 6px 10px; }
+
+  .browser-shell { grid-template-columns: minmax(0, 1fr); min-height: 340px; }
+  .browser-places { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  .browser-place-btn { width: auto; flex: 0 0 auto; white-space: nowrap; }
+  .browser-pathbar { min-width: 0; width: 100%; }
+
+  .modal, .terms-card, .setup-card { width: calc(100vw - 20px); max-height: 88dvh; }
+  .setup-card { padding: 16px; }
+  .modal-f { flex-wrap: wrap; }
+  .btn { min-height: 34px; padding: 0 12px; }
+  .btn-sm { min-height: 30px; padding: 0 10px; }
+  .toast-host { left: 10px; right: 10px; bottom: 68px; align-items: center; }
+  .toast { max-width: 100%; width: 100%; }
 }
 
 @keyframes odSpin { to { transform: rotate(360deg); } }
@@ -726,6 +845,17 @@ svg { display: inline-block; flex-shrink: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+@media (max-width: 768px) {
+  .settings-shell { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .settings-nav {
+    flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; padding: 6px;
+  }
+  .settings-nav::-webkit-scrollbar { display: none; }
+  .settings-nav-btn { flex: 0 0 auto; width: auto; white-space: nowrap; padding: 8px 12px; }
+  .settings-pane { padding: 14px; }
+  .lang-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .terms-card { width: calc(100vw - 20px); max-height: 88dvh; }
 }
 </style>
 </head>
@@ -2540,10 +2670,10 @@ function updateSidebarAndChrome() {
   document.getElementById('mob-home').innerHTML = `${I.home}<span>${t('home')}</span>`;
   document.getElementById('mob-new').innerHTML = `${I.plus}<span>${t('newBtn')}</span>`;
   document.getElementById('mob-open').innerHTML = `${I.folder}<span>${t('openBtn')}</span>`;
-  document.getElementById('mob-backups').innerHTML = `${I.shield}<span>${t('backups').split(' ')[0]}</span>`;
+  document.getElementById('mob-backups').innerHTML = `${I.puzzle}<span>Plugins</span>`;
   document.getElementById('mob-settings').innerHTML = `${I.settings}<span>${t('settings')}</span>`;
   document.getElementById('mob-home').classList.toggle('active', state.activeTab === null && state.sec === 'home');
-  document.getElementById('mob-backups').classList.toggle('active', state.activeTab === null && state.sec === 'backups');
+  document.getElementById('mob-backups').classList.toggle('active', state.activeTab === null && state.sec === 'extensions');
   document.getElementById('mob-settings').classList.toggle('active', state.activeTab === null && state.sec === 'settings');
 
   document.querySelectorAll('.nav-item[data-sec]').forEach(n => n.classList.toggle('active', n.dataset.sec === state.sec));
@@ -3293,7 +3423,7 @@ function renderHome() {
         </div>
 
         ${state.extTab === 'marketplace' ? `
-          <div style="padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;">
+          <div class="ext-cards-grid">
             ${filteredMarket.map(ext => {
               const inst = installedMap.get(ext.id);
               const cmds = state.pluginCommands.filter(x => x.pluginId === ext.id);
@@ -3360,11 +3490,11 @@ function renderHome() {
             </div>
           </div>`}
         ` : `
-          <div style="padding:16px;display:grid;grid-template-columns:1.15fr 0.85fr;gap:14px;">
-            <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="dev-studio-grid">
+            <div style="display:flex;flex-direction:column;gap:10px;min-width:0;">
               <strong style="font-size:13.5px;color:var(--text);">Live Extension Builder &amp; Installer</strong>
               <div style="font-size:12px;color:var(--muted);">Write JavaScript against the OpenDesk Extension SDK and install it directly into your local plugins directory.</div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div class="dev-studio-fields">
                 <div><label style="font-size:11.5px;font-weight:600;display:block;margin-bottom:3px;">Extension ID (lowercase)</label><input id="dev-ext-id" class="field-input" style="width:100%;" value="dev.my-tool"></div>
                 <div><label style="font-size:11.5px;font-weight:600;display:block;margin-bottom:3px;">Display Name</label><input id="dev-ext-name" class="field-input" style="width:100%;" value="My Custom Utility"></div>
               </div>
@@ -3977,7 +4107,7 @@ api.toast('My Custom Utility extension activated!');</textarea>
       hpane = `
         <h2 class="settings-pane-h">OpenDesk Help &amp; User Guide</h2>
         <div class="settings-pane-sub">Everything you need to work productively with Word, Excel, Presentation, PDF, Browse PC, and Extensions.</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:14px;">
+        <div class="help-cards-grid">
           <div class="card" style="background:var(--sidebar);">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">${appBadge('word','app-badge-sm')}<strong>Word Processor (.docx / .odt / .rtf)</strong></div>
             <div style="font-size:12px;color:var(--text2);line-height:1.55;">Styles, tables, images, headers/footers, comments, track changes, find &amp; replace, zoom, word count, and PDF export.</div>
@@ -4229,7 +4359,7 @@ document.getElementById('btn-zoom-reset').onclick = () => setUiZoom(100);
 document.getElementById('mob-home').onclick = () => { state.sec = 'home'; activateTab(null); };
 document.getElementById('mob-new').onclick = showCreateNewModal;
 document.getElementById('mob-open').onclick = openLocalFileDialog;
-document.getElementById('mob-backups').onclick = () => { state.sec = 'backups'; activateTab(null); };
+document.getElementById('mob-backups').onclick = () => { state.sec = 'extensions'; activateTab(null); };
 document.getElementById('mob-settings').onclick = () => { state.sec = 'settings'; activateTab(null); };
 
 document.getElementById('global-search-input').addEventListener('input', (e) => {

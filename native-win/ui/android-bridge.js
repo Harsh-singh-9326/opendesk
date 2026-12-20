@@ -284,8 +284,48 @@
     if (p === '/api/associations') {
       return jsonResp({ groups: [] });
     }
+    if (p === '/api/plugins') {
+      const list = readJson('od_android_plugins_v1', []);
+      return jsonResp({ pluginsDir: 'Android App Storage / Plugins', plugins: list.map(({ code, ...rest }) => rest) });
+    }
+    if (p === '/api/plugins/install') {
+      const list = readJson('od_android_plugins_v1', []).filter(x => x.id !== body.id);
+      list.push({
+        id: body.id, name: body.name, version: body.version || '1.0.0',
+        author: body.author || 'Developer', description: body.description || '',
+        category: body.category || 'Utilities', permissions: body.permissions || 'ui',
+        source: body.source || 'marketplace', enabled: true, code: body.code || ''
+      });
+      writeJson('od_android_plugins_v1', list);
+      return jsonResp({ installed: true, id: body.id, name: body.name });
+    }
+    if (p === '/api/plugins/toggle') {
+      const list = readJson('od_android_plugins_v1', []).map(x => x.id === body.id ? { ...x, enabled: !!body.enabled } : x);
+      writeJson('od_android_plugins_v1', list);
+      return jsonResp({ ok: true });
+    }
+    if (p === '/api/plugins/uninstall') {
+      const list = readJson('od_android_plugins_v1', []).filter(x => x.id !== body.id);
+      writeJson('od_android_plugins_v1', list);
+      return jsonResp({ ok: true });
+    }
+    if (p === '/api/plugins/code') {
+      const id = u.searchParams.get('id');
+      const found = readJson('od_android_plugins_v1', []).find(x => x.id === id);
+      return new Response(found ? (found.code || '') : '', { status: 200, headers: { 'Content-Type': 'application/javascript' } });
+    }
+    if (p === '/api/fs/places') {
+      return jsonResp({ places: [{ id: 'android-docs', label: 'Android Documents', path: 'android://documents' }] });
+    }
+    if (p === '/api/fs/list') {
+      const rec = readJson(LS_RECENT, []);
+      return jsonResp({
+        dir: 'android://documents', parent: '',
+        entries: rec.map(r => ({ isDir: false, name: r.name, path: r.path, size: r.size || 0, modified: r.modified || '', appKey: r.appKey || 'word', cloudOnly: false }))
+      });
+    }
     if (p === '/api/self-update/check') {
-      return jsonResp({ reachable: true, currentVersion: '4.0.1', availableVersion: '4.0.1', updateAvailable: false });
+      return jsonResp({ reachable: true, currentVersion: '4.4.2', availableVersion: '4.4.2', updateAvailable: false });
     }
     return jsonResp({ ok: true });
   };

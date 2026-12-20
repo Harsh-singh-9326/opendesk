@@ -6,6 +6,7 @@ on:
     branches: ["main"]
     paths:
       - 'apps/desktop-tauri/**'
+      - 'native-win/ui/index.html'
       - 'native-win/ui/android-bridge.js'
       - '.github/workflows/build-android-apk.yml'
 
