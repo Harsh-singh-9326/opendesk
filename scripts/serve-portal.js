@@ -216,7 +216,7 @@ const portal = http.createServer(async (req, res) => {
       const dllHash = fsSync.existsSync(dllPath) ? crypto.createHash('sha256').update(await fs.readFile(dllPath)).digest('hex') : '';
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
-        version: '4.4.1',
+        version: '4.4.2',
         exeUrl: 'http://103.135.121.152:8080/native/ArtOffice.exe',
         sha256: hash,
         uiUrl: 'http://103.135.121.152:8080/native/ui/index.html',

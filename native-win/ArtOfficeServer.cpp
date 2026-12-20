@@ -41,12 +41,14 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.4.1";
+static const char*    APP_VERSION_A   = "4.4.2";
 static const wchar_t* SELF_UPDATE_URL = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/version.json";
 static const wchar_t* SELF_UPDATE_URL_FALLBACK = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* GH_RELEASE_LATEST_BASE   = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
-static const int      SERVER_PORT     = 47290;
+static const int      SERVER_PORT_DEFAULT = 47290;
+static const int      SERVER_PORT_MAX     = 47390;
+static int            g_serverPort        = SERVER_PORT_DEFAULT;
 static const wchar_t* OPENDESK_WND_CLASS = L"OpenDeskMainWindowClass";
 
 #define WM_APP_FORCE_CLOSE (WM_APP + 1)
@@ -161,7 +163,9 @@ static std::wstring g_exeDir;
 static std::wstring g_dataDir;
 static std::wstring g_uiDir;
 static std::wstring g_modulesDir;
+static std::wstring g_sharedModulesDir;
 static std::wstring g_defaultDocsDir;
+static bool g_isAllUsersInstall = false;
 static std::vector<std::string> g_pendingExternalOpens;
 static std::vector<std::string> g_pendingAppLaunches;
 
@@ -528,18 +532,73 @@ static std::wstring FindModuleInBase(const std::wstring& base) {
     return found;
 }
 
+static bool IsDirWritableW(const std::wstring& dir) {
+    if (dir.empty()) return false;
+    EnsureDirRecursive(dir);
+    std::wstring probe = dir + L"\\.od_write_probe_" + std::to_wstring(GetCurrentProcessId());
+    HANDLE h = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
+    return true;
+}
+
+static bool DetectAllUsersInstallW() {
+    HKEY hk = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenDesk", 0, KEY_READ, &hk) == ERROR_SUCCESS) {
+        RegCloseKey(hk);
+        return true;
+    }
+    std::wstring low = g_exeDir;
+    std::transform(low.begin(), low.end(), low.begin(), ::towlower);
+    return low.find(L"\\program files") != std::wstring::npos;
+}
+
+static std::wstring GetModuleInstallRootDirW() {
+    // Enterprise All-Users installs store engines in C:\ProgramData\OpenDesk\modules so EVERY Windows user shares one offline copy!
+    if (g_isAllUsersInstall && !g_sharedModulesDir.empty() && IsDirWritableW(g_sharedModulesDir)) {
+        return g_sharedModulesDir;
+    }
+    EnsureDirRecursive(g_modulesDir);
+    return g_modulesDir;
+}
+
+static std::string ReadModuleVersionMarker(const std::wstring& modRootDir) {
+    std::wstring vf = modRootDir + L"\\.opendesk-version";
+    HANDLE hf = CreateFileW(vf.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return "";
+    char buf[64] = {};
+    DWORD rd = 0;
+    bool ok = ReadFile(hf, buf, sizeof(buf) - 1, &rd, nullptr) != 0;
+    CloseHandle(hf);
+    if (!ok || rd == 0) return "";
+    std::string s(buf, rd);
+    while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back();
+    return s;
+}
+
+static void WriteModuleVersionMarker(const std::wstring& modRootDir, const char* ver) {
+    if (!ver || !ver[0]) return;
+    std::wstring vf = modRootDir + L"\\.opendesk-version";
+    HANDLE hf = CreateFileW(vf.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf != INVALID_HANDLE_VALUE) {
+        DWORD wr = 0;
+        WriteFile(hf, ver, (DWORD)strlen(ver), &wr, nullptr);
+        CloseHandle(hf);
+    }
+}
+
 static std::wstring FindModuleIndexDir(int idx) {
     // 1. Check bundled offline module inside installer directory ($INSTDIR\modules\<key>) FIRST
     std::wstring bundled = FindModuleInBase(g_exeDir + L"\\modules\\" + MODULES[idx].keyW);
     if (!bundled.empty()) return bundled;
-    // 2. Check active user data directory
+    // 2. Check machine-wide All-Users shared module store (C:\ProgramData\OpenDesk\modules\<key>)
+    if (!g_sharedModulesDir.empty()) {
+        std::wstring inShared = FindModuleInBase(g_sharedModulesDir + L"\\" + MODULES[idx].keyW);
+        if (!inShared.empty()) return inShared;
+    }
+    // 3. Check active user data directory (%LOCALAPPDATA%\ArtOffice\modules\<key>)
     std::wstring inData = FindModuleInBase(g_modulesDir + L"\\" + MODULES[idx].keyW);
     if (!inData.empty()) return inData;
-    // 3. Seamless fallback to legacy ArtOffice modules directory on in-place upgrade
-    wchar_t localApp[MAX_PATH] = {};
-    if (SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, localApp) == S_OK) {
-        return FindModuleInBase(std::wstring(localApp) + L"\\ArtOffice\\modules\\" + MODULES[idx].keyW);
-    }
     return L"";
 }
 
@@ -1435,10 +1494,37 @@ static bool WinHttpGetText(const std::wstring& url, std::string& out) {
     return ok;
 }
 
-static void WinHttpPostJsonLocal(const wchar_t* path, const std::string& body) {
-    HINTERNET hS = WinHttpOpen(L"ArtOffice/2.2", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
+static int ReadSessionPort() {
+    if (g_dataDir.empty()) return SERVER_PORT_DEFAULT;
+    std::wstring pf = g_dataDir + L"\\session.port";
+    HANDLE hf = CreateFileW(pf.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return SERVER_PORT_DEFAULT;
+    char buf[32] = {};
+    DWORD rd = 0;
+    bool ok = ReadFile(hf, buf, sizeof(buf) - 1, &rd, nullptr) != 0;
+    CloseHandle(hf);
+    if (!ok || rd == 0) return SERVER_PORT_DEFAULT;
+    int p = atoi(buf);
+    return (p >= SERVER_PORT_DEFAULT && p <= SERVER_PORT_MAX) ? p : SERVER_PORT_DEFAULT;
+}
+
+static void WriteSessionPort(int port) {
+    if (g_dataDir.empty()) return;
+    std::wstring pf = g_dataDir + L"\\session.port";
+    HANDLE hf = CreateFileW(pf.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf != INVALID_HANDLE_VALUE) {
+        std::string s = std::to_string(port);
+        DWORD wr = 0;
+        WriteFile(hf, s.data(), (DWORD)s.size(), &wr, nullptr);
+        CloseHandle(hf);
+    }
+}
+
+static void WinHttpPostJsonLocal(const wchar_t* path, const std::string& body, int port = 0) {
+    if (port <= 0) port = g_serverPort;
+    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.4.2", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
     if (!hS) return;
-    HINTERNET hC = WinHttpConnect(hS, L"127.0.0.1", SERVER_PORT, 0);
+    HINTERNET hC = WinHttpConnect(hS, L"127.0.0.1", (INTERNET_PORT)port, 0);
     HINTERNET hR = hC ? WinHttpOpenRequest(hC, L"POST", path, nullptr, nullptr, nullptr, 0) : nullptr;
     if (hR) {
         const wchar_t* hdr = L"Content-Type: application/json\r\n";
@@ -1566,7 +1652,8 @@ static DWORD WINAPI ModuleInstallWorker(LPVOID param) {
     g_tasks[idx].message = std::string("Installing ") + mod.name + " into OpenDesk...";
     LeaveCriticalSection(&g_lock);
 
-    std::wstring destDir = g_modulesDir + L"\\" + mod.keyW;
+    std::wstring installRoot = GetModuleInstallRootDirW();
+    std::wstring destDir = installRoot + L"\\" + mod.keyW;
     RemoveDirRecursiveW(destDir);
     if (!ExtractZipNative(zipPath, destDir)) {
         DeleteFileW(zipPath.c_str());
@@ -1577,6 +1664,7 @@ static DWORD WINAPI ModuleInstallWorker(LPVOID param) {
         return 0;
     }
     DeleteFileW(zipPath.c_str());
+    WriteModuleVersionMarker(destDir, mod.version);
     WriteSettingStr(L"Modules", mod.keyW, mod.version);
 
     EnterCriticalSection(&g_lock);
@@ -1717,7 +1805,7 @@ static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSa
     hdr << "HTTP/1.1 200 OK\r\n"
         << "Content-Type: " << (forceMime ? forceMime : MimeForPath(fullPath)) << "\r\n"
         << "Content-Length: " << sz.QuadPart << "\r\n"
-        << (allowSameOriginCors ? "Access-Control-Allow-Origin: http://127.0.0.1:47290\r\n" : "")
+        << (allowSameOriginCors ? ("Access-Control-Allow-Origin: http://127.0.0.1:" + std::to_string(g_serverPort) + "\r\n") : "")
         << "Cache-Control: no-store, no-cache, must-revalidate\r\n"
         << "Pragma: no-cache\r\n"
         << "X-Content-Type-Options: nosniff\r\n"
@@ -1814,6 +1902,10 @@ static std::string BuildStatusJson() {
        << "\"engine\":\"Native 64-bit C++ Win32 + WebView2 Host + Offline Rust Engines (Zero Node.js)\","
        << "\"nativeWindow\":" << (g_mainWnd != nullptr ? "true" : "false") << ","
        << "\"installDir\":\"" << JsonEsc(WideToUtf8(g_exeDir)) << "\","
+       << "\"installScope\":\"" << (g_isAllUsersInstall ? "all-users" : "current-user") << "\","
+       << "\"modulesDir\":\"" << JsonEsc(WideToUtf8(GetModuleInstallRootDirW())) << "\","
+       << "\"sharedModulesDir\":\"" << JsonEsc(WideToUtf8(g_sharedModulesDir)) << "\","
+       << "\"serverPort\":" << g_serverPort << ","
        << "\"ramGB\":" << totalRamGB << ","
        << "\"theme\":\"" << JsonEsc(ReadSettingStr(L"UI", L"Theme", L"light")) << "\","
        << "\"lang\":\"" << JsonEsc(ReadSettingStr(L"UI", L"Lang", L"en")) << "\","
@@ -1860,16 +1952,22 @@ static std::string BuildStatusJson() {
         if (i > 0) ss << ",";
         bool inst = !FindModuleIndexDir(i).empty();
         bool bundled = !FindModuleInBase(g_exeDir + L"\\modules\\" + MODULES[i].keyW).empty();
-        std::string instVer = bundled ? MODULES[i].version : ReadSettingStr(L"Modules", MODULES[i].keyW, L"");
+        bool shared = !g_sharedModulesDir.empty() && !FindModuleInBase(g_sharedModulesDir + L"\\" + MODULES[i].keyW).empty();
+        std::string instVer = bundled ? MODULES[i].version : "";
+        if (instVer.empty() && shared) instVer = ReadModuleVersionMarker(g_sharedModulesDir + L"\\" + MODULES[i].keyW);
+        if (instVer.empty()) instVer = ReadModuleVersionMarker(g_modulesDir + L"\\" + MODULES[i].keyW);
+        if (instVer.empty()) instVer = ReadSettingStr(L"Modules", MODULES[i].keyW, L"");
+        if (instVer.empty() && shared) instVer = MODULES[i].version; // Pre-populated shared ProgramData folder without marker
         bool outdated = inst && !bundled && (instVer != MODULES[i].version);
         TaskState st = g_tasks[i];
-        if (inst && st.phase == "idle") { st.phase = "installed"; st.percent = 100; st.message = bundled ? "Bundled Offline inside Installer" : (outdated ? "Update available (v3.3.0 clean brand)" : "Ready Offline inside OpenDesk"); }
+        if (inst && st.phase == "idle") { st.phase = "installed"; st.percent = 100; st.message = bundled ? "Bundled Offline inside Installer" : (shared ? "Ready Offline (Shared All-Users)" : (outdated ? "Update available" : "Ready Offline inside OpenDesk")); }
         ss << "{"
            << "\"key\":\"" << MODULES[i].key << "\","
            << "\"name\":\"" << MODULES[i].name << "\","
            << "\"version\":\"" << MODULES[i].version << "\","
            << "\"installedVersion\":\"" << JsonEsc(instVer) << "\","
            << "\"outdated\":" << (outdated ? "true" : "false") << ","
+           << "\"shared\":" << (shared ? "true" : "false") << ","
            << "\"desc\":\"" << JsonEsc(MODULES[i].desc) << "\","
            << "\"sizeMB\":" << MODULES[i].sizeMB << ","
            << "\"installed\":" << (inst ? "true" : "false") << ","
@@ -1945,7 +2043,8 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
     }
     std::string hdrBlock = req.substr(0, hdrEnd);
     std::string hostHdr = GetHttpHeaderValue(hdrBlock, "host");
-    if (!hostHdr.empty() && hostHdr != "127.0.0.1:47290" && hostHdr != "localhost:47290") {
+    std::string portStr = std::to_string(g_serverPort);
+    if (!hostHdr.empty() && hostHdr != ("127.0.0.1:" + portStr) && hostHdr != ("localhost:" + portStr)) {
         SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Invalid Host header\"}");
         closesocket(s);
         return 0;
@@ -1953,7 +2052,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
     if (pathStr.rfind("/api/", 0) == 0) {
         std::string originHdr = GetHttpHeaderValue(hdrBlock, "origin");
         std::string fetchSite = GetHttpHeaderValue(hdrBlock, "sec-fetch-site");
-        if (!originHdr.empty() && originHdr != "http://127.0.0.1:47290" && originHdr != "http://localhost:47290") {
+        if (!originHdr.empty() && originHdr != ("http://127.0.0.1:" + portStr) && originHdr != ("http://localhost:" + portStr)) {
             SendHttp(s, 403, "Forbidden", "application/json", "{\"error\":\"Cross-origin API request blocked\"}");
             closesocket(s);
             return 0;
@@ -2429,6 +2528,9 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         for (int i = 0; i < 4; ++i) {
             if (target == MODULES[i].key) {
                 RemoveDirRecursiveW(g_modulesDir + L"\\" + MODULES[i].keyW);
+                if (!g_sharedModulesDir.empty() && IsDirWritableW(g_sharedModulesDir)) {
+                    RemoveDirRecursiveW(g_sharedModulesDir + L"\\" + MODULES[i].keyW);
+                }
                 EnterCriticalSection(&g_lock);
                 g_tasks[i] = TaskState{};
                 LeaveCriticalSection(&g_lock);
@@ -3069,7 +3171,8 @@ public:
             std::wstring u(uri);
             CoTaskMemFree(uri);
             args->put_Handled(TRUE);
-            if (u.rfind(L"http://127.0.0.1:47290", 0) == 0 || u.rfind(L"http://localhost:47290", 0) == 0) {
+            std::wstring pW = std::to_wstring(g_serverPort);
+            if (u.rfind(L"http://127.0.0.1:" + pW, 0) == 0 || u.rfind(L"http://localhost:" + pW, 0) == 0) {
                 if (g_wv) g_wv->Navigate(u.c_str());
             } else if (u.rfind(L"http://", 0) == 0 || u.rfind(L"https://", 0) == 0) {
                 ShellExecuteW(nullptr, L"open", u.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -3438,9 +3541,10 @@ static bool FocusExistingOpenDeskWindow() {
     return true;
 }
 
-static bool IsPortHealthy() {
+static bool IsPortHealthy(int port) {
     std::string out;
-    return WinHttpGetText(L"http://127.0.0.1:47290/health", out) && out.find("\"ok\":true") != std::string::npos;
+    std::wstring u = L"http://127.0.0.1:" + std::to_wstring(port) + L"/health";
+    return WinHttpGetText(u, out) && out.find("\"ok\":true") != std::string::npos;
 }
 
 static HANDLE LaunchDedicatedAppWindow(const std::wstring& url) {
@@ -3523,7 +3627,15 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     g_modulesDir = g_dataDir + L"\\modules";
     EnsureDirRecursive(g_modulesDir);
     EnsureDirRecursive(GetBackupDirW());
-    LogLine(std::string("OpenDesk starting v") + APP_VERSION_A + " from " + WideToUtf8(g_exeDir));
+
+    wchar_t commonApp[MAX_PATH] = {};
+    if (SHGetFolderPathW(nullptr, CSIDL_COMMON_APPDATA, nullptr, 0, commonApp) == S_OK) {
+        g_sharedModulesDir = std::wstring(commonApp) + L"\\OpenDesk\\modules";
+    }
+    g_isAllUsersInstall = DetectAllUsersInstallW();
+    LogLine(std::string("OpenDesk starting v") + APP_VERSION_A + " from " + WideToUtf8(g_exeDir)
+        + " scope=" + (g_isAllUsersInstall ? "all-users" : "current-user")
+        + " sharedModules=" + WideToUtf8(g_sharedModulesDir));
 
     wchar_t docsPath[MAX_PATH] = {};
     if (SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docsPath) == S_OK) {
@@ -3550,20 +3662,24 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         LocalFree(argv);
     }
 
-    // Strict Single-Instance Mutex + Port Handoff: NEVER allow a second OpenDesk window!
+    // Strict Per-User Single-Instance Mutex + Isolated Session Port Handoff:
+    // NEVER allow a second OpenDesk window in THIS user's session, AND never collide across Windows RDS / Fast User Switching!
     HANDLE hSingleMutex = CreateMutexW(nullptr, TRUE, L"Local\\OpenDesk_SingleInstance_Mutex_v4");
     bool alreadyExists = (hSingleMutex && GetLastError() == ERROR_ALREADY_EXISTS);
-    if (alreadyExists || IsPortHealthy()) {
-        // Wait briefly if primary instance is still binding port 47290
-        for (int wait = 0; wait < 20 && !IsPortHealthy(); ++wait) Sleep(150);
+    if (alreadyExists) {
+        int existingPort = ReadSessionPort();
+        for (int wait = 0; wait < 25 && !IsPortHealthy(existingPort); ++wait) {
+            Sleep(150);
+            existingPort = ReadSessionPort();
+        }
         for (const auto& f : cmdFiles) {
-            WinHttpPostJsonLocal(L"/api/open-external", "{\"path\":\"" + JsonEsc(f) + "\"}");
+            WinHttpPostJsonLocal(L"/api/open-external", "{\"path\":\"" + JsonEsc(f) + "\"}", existingPort);
         }
         for (const auto& a : cmdApps) {
-            WinHttpPostJsonLocal(L"/api/open-external", "{\"app\":\"" + JsonEsc(a) + "\"}");
+            WinHttpPostJsonLocal(L"/api/open-external", "{\"app\":\"" + JsonEsc(a) + "\"}", existingPort);
         }
         if (!FocusExistingOpenDeskWindow()) {
-            HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
+            HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:" + std::to_wstring(existingPort) + L"/");
             if (h) CloseHandle(h);
         }
         if (hSingleMutex) CloseHandle(hSingleMutex);
@@ -3578,28 +3694,41 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) { OleUninitialize(); return 1; }
 
-    SOCKET listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    BOOL reuse = TRUE;
-    setsockopt(listenSock, SOL_SOCKET, SO_REUSEADDR, (const char*)&reuse, sizeof(reuse));
+    SOCKET listenSock = INVALID_SOCKET;
+    bool bound = false;
+    for (int candPort = SERVER_PORT_DEFAULT; candPort <= SERVER_PORT_MAX; ++candPort) {
+        SOCKET sTry = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (sTry == INVALID_SOCKET) continue;
+        BOOL excl = TRUE;
+        setsockopt(sTry, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char*)&excl, sizeof(excl));
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons((u_short)candPort);
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (bind(sTry, (sockaddr*)&addr, sizeof(addr)) == 0 && listen(sTry, SOMAXCONN) == 0) {
+            listenSock = sTry;
+            g_serverPort = candPort;
+            bound = true;
+            break;
+        }
+        closesocket(sTry);
+    }
 
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(SERVER_PORT);
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-
-    if (bind(listenSock, (sockaddr*)&addr, sizeof(addr)) != 0 || listen(listenSock, SOMAXCONN) != 0) {
-        closesocket(listenSock);
+    if (!bound) {
         WSACleanup();
+        if (hSingleMutex) CloseHandle(hSingleMutex);
         OleUninitialize();
-        MessageBoxW(nullptr, L"Could not bind OpenDesk local service on port 47290.", L"OpenDesk Suite", MB_ICONERROR);
+        MessageBoxW(nullptr, L"Could not bind OpenDesk local service on ports 47290-47390.", L"OpenDesk Suite", MB_ICONERROR);
         return 1;
     }
+    WriteSessionPort(g_serverPort);
+    LogLine("OpenDesk local service bound to 127.0.0.1:" + std::to_string(g_serverPort));
 
     g_lastActivity = GetTickCount64();
     HANDLE hSrv = CreateThread(nullptr, 0, ServerAcceptLoop, (LPVOID)(UINT_PTR)listenSock, 0, nullptr);
 
     // Primary Path: True Native Win32 + Embedded WebView2 Desktop Window (own taskbar icon, maximized, WM_CLOSE protected!)
-    std::wstring startUrl = std::wstring(L"http://127.0.0.1:47290/?v=") + Utf8ToWide(APP_VERSION_A);
+    std::wstring startUrl = L"http://127.0.0.1:" + std::to_wstring(g_serverPort) + L"/?v=" + Utf8ToWide(APP_VERSION_A);
     bool ranNative = RunNativeWebView2Window(hInst, startUrl);
 
     // Fallback Path ONLY if Microsoft Edge WebView2 Runtime is missing on an older PC
@@ -3630,6 +3759,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     InterlockedExchange(&g_running, 0);
     closesocket(listenSock);
     if (hSrv) { WaitForSingleObject(hSrv, 1500); CloseHandle(hSrv); }
+    DeleteFileW((g_dataDir + L"\\session.port").c_str());
+    if (hSingleMutex) CloseHandle(hSingleMutex);
     WSACleanup();
     DeleteCriticalSection(&g_lock);
     OleUninitialize();

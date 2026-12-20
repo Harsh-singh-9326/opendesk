@@ -9,7 +9,7 @@
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 
-Name "OpenDesk Suite 4.4.1"
+Name "OpenDesk Suite 4.4.2"
 OutFile "../../dist/OpenDesk-Setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\OpenDesk"
@@ -18,17 +18,17 @@ SetCompressor /SOLID lzma
 
 !define PRODUCT_NAME "OpenDesk"
 !define PRODUCT_PUBLISHER "OpenDesk Contributors"
-!define PRODUCT_VERSION "4.4.1"
+!define PRODUCT_VERSION "4.4.2"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenDesk"
 !define LEGACY_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtOffice"
 
-VIProductVersion "4.4.1.0"
+VIProductVersion "4.4.2.0"
 VIAddVersionKey "ProductName" "OpenDesk Suite"
 VIAddVersionKey "CompanyName" "OpenDesk Contributors"
 VIAddVersionKey "LegalCopyright" "Apache-2.0 — OpenDesk Contributors (Proudly Made in India)"
-VIAddVersionKey "FileDescription" "OpenDesk Suite v4.4.1 Lightweight Online Installer"
-VIAddVersionKey "FileVersion" "4.4.1.0"
-VIAddVersionKey "ProductVersion" "4.4.1"
+VIAddVersionKey "FileDescription" "OpenDesk Suite v4.4.2 Lightweight Online Installer"
+VIAddVersionKey "FileVersion" "4.4.2.0"
+VIAddVersionKey "ProductVersion" "4.4.2"
 
 !define MUI_ICON "artoffice.ico"
 !define MUI_UNICON "artoffice.ico"
@@ -38,7 +38,7 @@ VIAddVersionKey "ProductVersion" "4.4.1"
 !define MUI_HEADERIMAGE_BITMAP "wizard-header.bmp"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.4.1"
+!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.4.2"
 !define MUI_WELCOMEPAGE_TEXT "Install or upgrade OpenDesk — Free & Open-Source Alternative to WPS Office (Proudly Made in India):$\r$\n$\r$\n• Unified Word, Excel, Presentation & PDF (+ Local OCR) in one fast native desktop app$\r$\n• Choose All Users (Program Files) or Current User Only, plus custom install folder$\r$\n• 100% Free, Local-First, Zero Ads, Zero Subscriptions, Zero Mandatory Paid AI$\r$\n• Smart In-Place Upgrade preserves all your documents, backups & settings"
 
 ; Installer Pages (WPS-Style Flow)
@@ -100,7 +100,7 @@ Function .onInit
       SetShellVarContext all
       StrCpy $INSTDIR $0
       ReadRegStr $1 HKLM "${UNINST_KEY}" "DisplayVersion"
-      MessageBox MB_ICONINFORMATION|MB_OKCANCEL "OpenDesk v$1 is already installed for All Users in:$\r$\n$INSTDIR$\r$\n$\r$\nClick OK to upgrade in place to v${PRODUCT_VERSION} (your documents, backups, and settings will be preserved)." IDOK +2
+      MessageBox MB_ICONINFORMATION|MB_OKCANCEL "OpenDesk v$1 is already installed for All Users in:$\r$\n$INSTDIR$\r$\n$\r$\nClick OK to upgrade in place to v${PRODUCT_VERSION} (your documents, backups, and settings will be preserved)." /SD IDOK IDOK +2
       Abort
       Return
     ${EndIf}
@@ -117,7 +117,7 @@ Function .onInit
     StrCpy $InstallAllUsers "0"
     SetShellVarContext current
     StrCpy $INSTDIR $0
-    MessageBox MB_ICONINFORMATION|MB_OKCANCEL "OpenDesk v$1 is already installed in:$\r$\n$INSTDIR$\r$\n$\r$\nClick OK to upgrade in place to v${PRODUCT_VERSION} (your documents, backups, and settings will be preserved)." IDOK +2
+    MessageBox MB_ICONINFORMATION|MB_OKCANCEL "OpenDesk v$1 is already installed in:$\r$\n$INSTDIR$\r$\n$\r$\nClick OK to upgrade in place to v${PRODUCT_VERSION} (your documents, backups, and settings will be preserved)." /SD IDOK IDOK +2
     Abort
   ${EndIf}
 FunctionEnd
@@ -211,6 +211,15 @@ Section "OpenDesk Native Desktop Suite (Required)" SecCore
   WriteRegStr SHCTX "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr SHCTX "${UNINST_KEY}" "Publisher" "${PRODUCT_PUBLISHER}"
   WriteRegStr SHCTX "${UNINST_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\ArtOffice.exe" "" "$INSTDIR\ArtOffice.exe"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\ArtOffice.exe" "Path" "$INSTDIR"
+
+  ; Enterprise All-Users Shared Offline Engine Store (C:\ProgramData\OpenDesk\modules)
+  ; When Admin installs for All Users, every Windows user account shares one offline copy of Word/Excel/Presentation/PDF!
+  ${If} $InstallAllUsers == "1"
+    CreateDirectory "$APPDATA\OpenDesk\modules"
+    nsExec::Exec '"$SYSDIR\icacls.exe" "$APPDATA\OpenDesk\modules" /grant *S-1-5-32-545:(OI)(CI)RX /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q'
+  ${EndIf}
 SectionEnd
 
 Section "Desktop Shortcut" SecDesktop
@@ -358,6 +367,7 @@ Section "Uninstall"
   DeleteRegKey SHCTX "Software\Classes\OpenDesk.PDF"
   DeleteRegKey SHCTX "Software\OpenDesk"
   DeleteRegValue SHCTX "Software\RegisteredApplications" "OpenDesk"
+  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\ArtOffice.exe"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 
   RMDir /r "$INSTDIR\ui"
@@ -367,11 +377,14 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\.staging"
   Delete "$INSTDIR\ArtOffice.exe"
   Delete "$INSTDIR\ArtOffice.exe.old"
+  Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\artoffice.ico"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES.md"
   Delete "$INSTDIR\Uninstall.exe"
 
   ${If} $UnKeepDataState != ${BST_CHECKED}
+    RMDir /r "$APPDATA\OpenDesk\modules"
+    RMDir "$APPDATA\OpenDesk"
     RMDir /r "$LOCALAPPDATA\ArtOffice\backups"
     Delete "$LOCALAPPDATA\ArtOffice\settings.ini"
     Delete "$LOCALAPPDATA\ArtOffice\recent.tsv"
