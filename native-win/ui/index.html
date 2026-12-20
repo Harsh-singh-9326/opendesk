@@ -468,8 +468,23 @@ svg { display: inline-block; flex-shrink: 0; }
   background: var(--ok-s); color: var(--ok); flex-shrink: 0;
 }
 .ctx-pill.unsaved { background: var(--warn-s); color: var(--warn); }
-.doc-frame-wrap { flex: 1; position: relative; min-height: 0; width: 100%; }
-.doc-frame-wrap iframe { width: 100%; height: 100%; border: none; display: block; }
+.doc-frame-wrap { flex: 1; position: relative; min-height: 0; width: 100%; overflow: hidden; background: var(--bg); }
+.doc-frame-wrap.pan-mode { overflow: auto; -webkit-overflow-scrolling: touch; }
+.doc-frame-stage { position: relative; width: 100%; height: 100%; }
+.doc-frame-wrap iframe { width: 100%; height: 100%; border: none; display: block; transform-origin: 0 0; }
+.mob-eng-ctrls { display: none; align-items: center; gap: 4px; flex-shrink: 0; }
+.mob-fs-exit {
+  position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: 10px; z-index: 3000;
+  display: none; align-items: center; gap: 5px; height: 30px; padding: 0 11px;
+  border-radius: 999px; border: 1px solid rgba(255,255,255,.25);
+  background: rgba(21,62,111,.88); color: #fff; font: 600 12px/1 inherit; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0,0,0,.28); backdrop-filter: blur(6px);
+}
+body.od-mobile-fs .topbar, body.od-mobile-fs .doc-ctx-bar, body.od-mobile-fs .mobile-nav { display: none !important; }
+body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
+@media (max-width: 960px) {
+  .mob-eng-ctrls { display: inline-flex; }
+}
 
 /* === Desktop Context & File Dropdown Menu === */
 .od-menu {
@@ -957,6 +972,7 @@ svg { display: inline-block; flex-shrink: 0; }
 </div>
 
 <div class="toast-host" id="toast-host" role="status" aria-live="polite"></div>
+<button class="mob-fs-exit" id="btn-mob-fs-exit" onclick="document.body.classList.remove('od-mobile-fs');state.tabs.forEach(applyResponsiveEngineViewport);">✕ Exit Fullscreen</button>
 <div class="setup-overlay" id="setup-overlay" style="display:none;"></div>
 <div class="terms-overlay" id="terms-overlay"></div>
 <div class="drop-overlay" id="drop-overlay">
@@ -1873,6 +1889,7 @@ function closeTab(id) {
   const tab = state.tabs[idx];
   const doClose = () => {
     if (tab.slowTimer) { clearTimeout(tab.slowTimer); tab.slowTimer = null; }
+    if (tab._ro) { try { tab._ro.disconnect(); } catch {} tab._ro = null; }
     if (state.splitTab === id) state.splitTab = null;
     tab.pane.remove();
     state.tabs.splice(idx, 1);
@@ -1907,6 +1924,12 @@ function updateTabCtxBar(tab) {
     </div>
     <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
       ${tab.failedError ? `<button class="btn btn-sm btn-p" data-webgl-retry>Retry in WebGL2 Mode</button>` : ''}
+      <div class="mob-eng-ctrls">
+        <button class="btn btn-sm ${(!tab.mobView || tab.mobView === 'fit') ? 'btn-p' : ''}" data-mob-view="fit" title="Fit full 1024px engine to screen">Fit</button>
+        <button class="btn btn-sm ${tab.mobView === 'compact' ? 'btn-p' : ''}" data-mob-view="compact" title="Larger readable compact view">860</button>
+        <button class="btn btn-sm ${tab.mobView === 'pan' ? 'btn-p' : ''}" data-mob-view="pan" title="Zoomed touch-pan editing mode">Zoom</button>
+        <button class="btn btn-sm" data-mob-fs title="Fullscreen editing">⛶</button>
+      </div>
       ${state.tabs.length >= 2 ? `<button class="btn btn-sm ${isSplit ? 'btn-p' : 'btn-ghost'}" data-split-tab title="Compare two documents side-by-side">${isSplit ? 'Exit Split' : 'Split View'}</button>` : ''}
       ${tab.filePath ? `
         <button class="btn btn-sm btn-ghost" data-pin-tab title="${pinned ? 'Unpin' : 'Star / Pin file'}">${pinned ? I.starFill : I.star} ${pinned ? 'Starred' : 'Star'}</button>
@@ -1939,6 +1962,17 @@ function updateTabCtxBar(tab) {
     tab.loadedIframe = false;
     mountRealRustIframe(tab, true);
   });
+  bar.querySelectorAll('[data-mob-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      tab.mobView = btn.dataset.mobView;
+      applyResponsiveEngineViewport(tab);
+      updateTabCtxBar(tab);
+    });
+  });
+  bar.querySelector('[data-mob-fs]')?.addEventListener('click', () => {
+    document.body.classList.toggle('od-mobile-fs');
+    setTimeout(() => applyResponsiveEngineViewport(tab), 60);
+  });
   bar.querySelector('[data-pin-tab]')?.addEventListener('click', async () => {
     await togglePin(tab.filePath);
     updateTabCtxBar(tab);
@@ -1947,20 +1981,73 @@ function updateTabCtxBar(tab) {
   bar.querySelector('[data-rev-tab]')?.addEventListener('click', () => api('/api/file/reveal', { path: tab.filePath }));
 }
 
+function applyResponsiveEngineViewport(tab) {
+  if (!tab || !tab.pane || !tab.iframe) return;
+  const wrap = tab.pane.querySelector('.doc-frame-wrap');
+  const stage = tab.pane.querySelector('.doc-frame-stage');
+  if (!wrap || !stage) return;
+  const wrapW = wrap.clientWidth;
+  const wrapH = wrap.clientHeight;
+  if (!wrapW || !wrapH) return;
+
+  // Desktop widths (>= 960px): 100% native 1:1 Rust engine viewport (zero scaling)
+  if (wrapW >= 960 && !window.__OD_ANDROID__) {
+    wrap.classList.remove('pan-mode');
+    stage.style.width = '100%';
+    stage.style.height = '100%';
+    tab.iframe.style.width = '100%';
+    tab.iframe.style.height = '100%';
+    tab.iframe.style.transform = 'none';
+    return;
+  }
+
+  // Mobile / Android / Tablet (< 960px): Give Rust egui engine a clean desktop logical resolution
+  // so its Ribbon & Toolbars NEVER cluster or overlap, then scale accurately with CSS transform!
+  const mode = tab.mobView || 'fit';
+  let logicalW = 1024;
+  let scale = wrapW / logicalW;
+  let logicalH = Math.ceil(wrapH / scale);
+
+  if (mode === 'compact') {
+    logicalW = 860;
+    scale = wrapW / logicalW;
+    logicalH = Math.ceil(wrapH / scale);
+    wrap.classList.remove('pan-mode');
+    stage.style.width = wrapW + 'px';
+    stage.style.height = wrapH + 'px';
+  } else if (mode === 'pan') {
+    logicalW = 1024;
+    scale = Math.max(wrapW / logicalW, 0.78);
+    logicalH = Math.max(Math.ceil(wrapH / scale), 760);
+    wrap.classList.add('pan-mode');
+    stage.style.width = Math.ceil(logicalW * scale) + 'px';
+    stage.style.height = Math.ceil(logicalH * scale) + 'px';
+  } else {
+    // 'fit' mode: full 1024px Ribbon cleanly scaled to exact device width, full height filled
+    logicalW = wrapW >= 820 ? Math.max(wrapW, 960) : 1024;
+    scale = Math.min(1, wrapW / logicalW);
+    logicalH = Math.ceil(wrapH / scale);
+    wrap.classList.remove('pan-mode');
+    stage.style.width = wrapW + 'px';
+    stage.style.height = wrapH + 'px';
+  }
+
+  tab.iframe.style.width = logicalW + 'px';
+  tab.iframe.style.height = logicalH + 'px';
+  tab.iframe.style.transform = scale < 0.999 ? `scale(${scale})` : 'none';
+}
+
 function mountRealRustIframe(tab, forceWebgl = false) {
   if (tab.loadedIframe) return;
   tab.loadedIframe = true;
-  // Default to universal GPU WebGL2 (ANGLE D3D11) so Windows laptops never stall in WebGPU adapter init
+  // Default to universal GPU WebGL2 (ANGLE D3D11) so Windows laptops & Android WebView never stall in WebGPU adapter init
   const gpuPref = state.status?.gpuMode || 'webgl';
   const useWebgl = forceWebgl || gpuPref !== 'webgpu';
   tab.usedWebgl = useWebgl;
-  const useMobileEditor = !!window.__OD_ANDROID__;
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
   const extra = (useWebgl && tab.key !== 'pdf' ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = useMobileEditor
-    ? `/mobile-editors/${tab.key}.html?theme=${encodeURIComponent(state.status?.theme || 'light')}&v=${encodeURIComponent(state.status?.version || '4.4.2')}`
-    : `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.2')}`;
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.2')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">
@@ -1971,7 +2058,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
         </div>
         <div style="text-align:center;">
           <strong style="font-size:15px;">Starting OpenDesk ${APP_META[tab.key].name}…</strong>
-          <div style="font-size:12px;color:var(--muted);margin-top:3px;">Loading offline Rust engine locally (${useWebgl ? 'GPU WebGL2' : 'Experimental WebGPU'})</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">Loading full offline Rust engine locally (${useWebgl ? 'GPU WebGL2' : 'Experimental WebGPU'})</div>
         </div>
         <div class="engine-loader-bar"></div>
         <div class="engine-slow-hint" style="display:none;margin-top:6px;text-align:center;">
@@ -1979,10 +2066,19 @@ function mountRealRustIframe(tab, forceWebgl = false) {
           <button class="btn btn-sm" data-reload-eng style="margin-left:6px;">Reload Engine</button>
         </div>
       </div>
-      <iframe src="${src}" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen title="${esc(tab.title)}"></iframe>
+      <div class="doc-frame-stage">
+        <iframe src="${src}" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen title="${esc(tab.title)}"></iframe>
+      </div>
     </div>
   `;
   tab.iframe = tab.pane.querySelector('iframe');
+  const wrap = tab.pane.querySelector('.doc-frame-wrap');
+  if (wrap && typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => applyResponsiveEngineViewport(tab));
+    ro.observe(wrap);
+    tab._ro = ro;
+  }
+  requestAnimationFrame(() => applyResponsiveEngineViewport(tab));
   tab.pane.querySelector('[data-dismiss-loader]')?.addEventListener('click', () => hideEngineLoader(tab));
   tab.pane.querySelector('[data-reload-eng]')?.addEventListener('click', () => {
     tab.loadedIframe = false; tab.ready = false; mountRealRustIframe(tab, true);

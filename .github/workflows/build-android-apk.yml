@@ -42,12 +42,13 @@ jobs:
           echo "GRADLE_OPTS=-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g" >> $GITHUB_ENV
           echo "Found SDK=$SDK NDK=$NDK_DIR"
 
-      - name: Verify Bundled Touch-First Mobile Office Engines
+      - name: Bundle Full Offline Rust Office Engines for Android APK
         run: |
           for m in word grid deck pdf; do
-            test -f "native-win/ui/mobile-editors/$m.html"
+            mkdir -p "native-win/ui/modules/$m"
+            curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip"
+            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m"
           done
-          ls -lh native-win/ui/mobile-editors/ native-win/ui/mobile-editors/vendor/
 
       - name: Cache Tauri CLI
         id: cache-tauri-cli
