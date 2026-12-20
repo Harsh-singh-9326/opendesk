@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.3.0";
+static const char*    APP_VERSION_A   = "4.4.0";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -432,6 +432,69 @@ static std::wstring GetBackupDirW() {
     std::string configured = ReadSettingStr(L"Backup", L"Dir", L"");
     if (!configured.empty()) return Utf8ToWide(configured);
     return g_dataDir + L"\\backups";
+}
+
+static std::wstring GetPluginsDirW() {
+    std::wstring d = g_dataDir + L"\\plugins";
+    EnsureDirRecursive(d);
+    return d;
+}
+
+static bool IsValidPluginId(const std::string& id) {
+    if (id.size() < 3 || id.size() > 64) return false;
+    if (id.find("..") != std::string::npos) return false;
+    for (unsigned char c : id) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return false;
+    }
+    return true;
+}
+
+static bool ReadWholeFileW(const std::wstring& path, std::string& out);
+static std::string BuildPluginsJson() {
+    std::wstring pdir = GetPluginsDirW();
+    std::ostringstream ss;
+    ss << "{\"pluginsDir\":\"" << JsonEsc(WideToUtf8(pdir)) << "\",\"plugins\":[";
+    WIN32_FIND_DATAW fd{};
+    HANDLE hf = FindFirstFileW((pdir + L"\\*").c_str(), &fd);
+    bool first = true;
+    if (hf != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+            std::string id = WideToUtf8(fd.cFileName);
+            if (!IsValidPluginId(id)) continue;
+            std::wstring mpath = pdir + L"\\" + fd.cFileName + L"\\manifest.json";
+            std::string raw;
+            if (!ReadWholeFileW(mpath, raw)) continue;
+            std::string name = JsonGetStr(raw, "name");
+            if (name.empty()) name = id;
+            std::string ver = JsonGetStr(raw, "version");
+            if (ver.empty()) ver = "1.0.0";
+            std::string author = JsonGetStr(raw, "author");
+            if (author.empty()) author = "Community Developer";
+            std::string desc = JsonGetStr(raw, "description");
+            std::string cat = JsonGetStr(raw, "category");
+            if (cat.empty()) cat = "Productivity";
+            std::string perms = JsonGetStr(raw, "permissions");
+            std::string source = JsonGetStr(raw, "source");
+            if (source.empty()) source = "local";
+            bool enabled = ReadSettingStr(L"Plugins", Utf8ToWide(id).c_str(), L"1") == "1";
+            if (!first) ss << ",";
+            first = false;
+            ss << "{\"id\":\"" << JsonEsc(id)
+               << "\",\"name\":\"" << JsonEsc(name)
+               << "\",\"version\":\"" << JsonEsc(ver)
+               << "\",\"author\":\"" << JsonEsc(author)
+               << "\",\"description\":\"" << JsonEsc(desc)
+               << "\",\"category\":\"" << JsonEsc(cat)
+               << "\",\"permissions\":\"" << JsonEsc(perms)
+               << "\",\"source\":\"" << JsonEsc(source)
+               << "\",\"enabled\":" << (enabled ? "true" : "false") << "}";
+        } while (FindNextFileW(hf, &fd));
+        FindClose(hf);
+    }
+    ss << "]}";
+    return ss.str();
 }
 
 static std::wstring FindModuleInBase(const std::wstring& base) {
@@ -1120,6 +1183,37 @@ static bool ShowSaveFileDialogDirectW(HWND owner, const std::wstring& suggestedN
     return ok;
 }
 
+static bool ShowOpenPluginDialogDirectW(HWND owner, std::wstring& outPath) {
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    bool ok = false;
+    IFileOpenDialog* pfd = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pfd))) && pfd) {
+        DWORD opts = 0; pfd->GetOptions(&opts);
+        pfd->SetOptions((opts & ~(FOS_PICKFOLDERS | FOS_FILEMUSTEXIST | 0x00200000u)) | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_NOVALIDATE);
+        pfd->SetTitle(L"Install OpenDesk Extension Package (.odext / .json)");
+        pfd->SetOkButtonLabel(L"Install");
+        static const COMDLG_FILTERSPEC filters[] = {
+            { L"OpenDesk Extension Package (*.odext;*.json)", L"*.odext;*.json" },
+            { L"All Files (*.*)", L"*.*" }
+        };
+        pfd->SetFileTypes(2, filters);
+        pfd->SetFileTypeIndex(1);
+        if (SUCCEEDED(pfd->Show(owner))) {
+            IShellItem* psi = nullptr;
+            if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
+                PWSTR pszPath = nullptr;
+                if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath) {
+                    outPath = pszPath; CoTaskMemFree(pszPath); ok = true;
+                }
+                psi->Release();
+            }
+        }
+        pfd->Release();
+    }
+    if (SUCCEEDED(hr)) CoUninitialize();
+    return ok;
+}
+
 static bool ShowFolderDialogDirectW(HWND owner, const wchar_t* title, std::wstring& outDir) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     bool ok = false;
@@ -1168,7 +1262,14 @@ static bool DispatchUiDialog(UiDialogRequest& req) {
     if (req.kind == 1) req.ok = ShowOpenFileDialogDirectW(nullptr, req.resultPath);
     else if (req.kind == 2) req.ok = ShowSaveFileDialogDirectW(nullptr, req.suggestedName, req.appKey, req.resultPath);
     else if (req.kind == 3) req.ok = ShowFolderDialogDirectW(nullptr, req.title.c_str(), req.resultPath);
+    else if (req.kind == 4) req.ok = ShowOpenPluginDialogDirectW(nullptr, req.resultPath);
     return req.ok;
+}
+
+static bool ShowOpenPluginDialogW(std::wstring& outPath) {
+    UiDialogRequest req{}; req.kind = 4;
+    if (DispatchUiDialog(req)) { outPath = req.resultPath; return true; }
+    return false;
 }
 
 static bool ShowOpenFileDialogW(std::wstring& outPath) {
@@ -2300,6 +2401,152 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
             }
         }
         SendHttp(s, 200, "OK", "application/json", BuildStatusJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/plugins" && method == "GET") {
+        SendHttp(s, 200, "OK", "application/json", BuildPluginsJson(), "Cache-Control: no-store\r\n");
+    } else if (pathStr == "/api/plugins/install" && method == "POST") {
+        std::string id = JsonGetStr(body, "id");
+        std::string name = JsonGetStr(body, "name");
+        std::string ver = JsonGetStr(body, "version");
+        std::string author = JsonGetStr(body, "author");
+        std::string desc = JsonGetStr(body, "description");
+        std::string cat = JsonGetStr(body, "category");
+        std::string perms = JsonGetStr(body, "permissions");
+        std::string source = JsonGetStr(body, "source");
+        std::string code = JsonGetStr(body, "code");
+        if (!IsValidPluginId(id) || name.empty() || code.empty() || code.size() > 512 * 1024) {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Invalid extension manifest (id must be lowercase a-z0-9._-, name and code required).\"}");
+        } else {
+            std::wstring pdir = GetPluginsDirW() + L"\\" + Utf8ToWide(id);
+            EnsureDirRecursive(pdir);
+            std::ostringstream man;
+            man << "{\n"
+                << "  \"id\": \"" << JsonEsc(id) << "\",\n"
+                << "  \"name\": \"" << JsonEsc(name) << "\",\n"
+                << "  \"version\": \"" << JsonEsc(ver.empty() ? "1.0.0" : ver) << "\",\n"
+                << "  \"author\": \"" << JsonEsc(author.empty() ? "OpenDesk Community" : author) << "\",\n"
+                << "  \"description\": \"" << JsonEsc(desc) << "\",\n"
+                << "  \"category\": \"" << JsonEsc(cat.empty() ? "Productivity" : cat) << "\",\n"
+                << "  \"permissions\": \"" << JsonEsc(perms.empty() ? "ui:modal,ui:toast,commands" : perms) << "\",\n"
+                << "  \"source\": \"" << JsonEsc(source.empty() ? "marketplace" : source) << "\"\n"
+                << "}\n";
+            std::string manStr = man.str(), err;
+            if (!WriteFileAtomicW(pdir + L"\\manifest.json", manStr.data(), manStr.size(), err) ||
+                !WriteFileAtomicW(pdir + L"\\main.js", code.data(), code.size(), err)) {
+                SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+            } else {
+                WriteSettingStr(L"Plugins", Utf8ToWide(id).c_str(), "1");
+                SendHttp(s, 200, "OK", "application/json", "{\"installed\":true,\"id\":\"" + JsonEsc(id) + "\",\"state\":" + BuildPluginsJson() + "}", "Cache-Control: no-store\r\n");
+            }
+        }
+    } else if (pathStr == "/api/plugins/install-local" && method == "POST") {
+        std::wstring chosen;
+        if (!ShowOpenPluginDialogW(chosen)) {
+            SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+        } else {
+            std::string raw;
+            if (!ReadWholeFileW(chosen, raw) || raw.empty() || raw.size() > 768 * 1024) {
+                SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Could not read extension package file.\"}");
+            } else {
+                std::string id = JsonGetStr(raw, "id");
+                std::string name = JsonGetStr(raw, "name");
+                std::string ver = JsonGetStr(raw, "version");
+                std::string author = JsonGetStr(raw, "author");
+                std::string desc = JsonGetStr(raw, "description");
+                std::string cat = JsonGetStr(raw, "category");
+                std::string perms = JsonGetStr(raw, "permissions");
+                std::string code = JsonGetStr(raw, "code");
+                if (!IsValidPluginId(id) || name.empty() || code.empty()) {
+                    SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Invalid .odext/.json extension file: must include lowercase id, name, and code fields.\"}");
+                } else {
+                    std::wstring pdir = GetPluginsDirW() + L"\\" + Utf8ToWide(id);
+                    EnsureDirRecursive(pdir);
+                    std::ostringstream man;
+                    man << "{\"id\":\"" << JsonEsc(id) << "\",\"name\":\"" << JsonEsc(name)
+                        << "\",\"version\":\"" << JsonEsc(ver.empty() ? "1.0.0" : ver)
+                        << "\",\"author\":\"" << JsonEsc(author.empty() ? "Local Developer" : author)
+                        << "\",\"description\":\"" << JsonEsc(desc)
+                        << "\",\"category\":\"" << JsonEsc(cat.empty() ? "Developer" : cat)
+                        << "\",\"permissions\":\"" << JsonEsc(perms.empty() ? "ui:modal,ui:toast,commands" : perms)
+                        << "\",\"source\":\"sideload\"}";
+                    std::string manStr = man.str(), err;
+                    if (!WriteFileAtomicW(pdir + L"\\manifest.json", manStr.data(), manStr.size(), err) ||
+                        !WriteFileAtomicW(pdir + L"\\main.js", code.data(), code.size(), err)) {
+                        SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+                    } else {
+                        WriteSettingStr(L"Plugins", Utf8ToWide(id).c_str(), "1");
+                        SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":false,\"installed\":true,\"id\":\"" + JsonEsc(id) + "\",\"name\":\"" + JsonEsc(name) + "\",\"state\":" + BuildPluginsJson() + "}", "Cache-Control: no-store\r\n");
+                    }
+                }
+            }
+        }
+    } else if (pathStr == "/api/plugins/toggle" && method == "POST") {
+        std::string id = JsonGetStr(body, "id");
+        bool en = JsonHasTrue(body, "enabled");
+        if (!IsValidPluginId(id)) {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Invalid plugin id\"}");
+        } else {
+            WriteSettingStr(L"Plugins", Utf8ToWide(id).c_str(), en ? "1" : "0");
+            SendHttp(s, 200, "OK", "application/json", BuildPluginsJson(), "Cache-Control: no-store\r\n");
+        }
+    } else if (pathStr == "/api/plugins/uninstall" && method == "POST") {
+        std::string id = JsonGetStr(body, "id");
+        if (!IsValidPluginId(id)) {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Invalid plugin id\"}");
+        } else {
+            RemoveDirRecursiveW(GetPluginsDirW() + L"\\" + Utf8ToWide(id));
+            WritePrivateProfileStringW(L"Plugins", Utf8ToWide(id).c_str(), nullptr, SettingsIni().c_str());
+            SendHttp(s, 200, "OK", "application/json", BuildPluginsJson(), "Cache-Control: no-store\r\n");
+        }
+    } else if (pathStr == "/api/plugins/code" && method == "GET") {
+        std::string id = GetQueryParam(rawUrl, "id");
+        if (!IsValidPluginId(id)) {
+            SendHttp(s, 400, "Bad Request", "text/plain", "Invalid plugin id");
+        } else {
+            std::wstring cp = GetPluginsDirW() + L"\\" + Utf8ToWide(id) + L"\\main.js";
+            if (!FileExistsW(cp)) SendHttp(s, 404, "Not Found", "text/plain", "Plugin code not found");
+            else StreamLocalFile(s, cp, false, "text/javascript; charset=utf-8");
+        }
+    } else if (pathStr == "/api/plugins/scaffold" && method == "POST") {
+        std::wstring chosenDir;
+        if (!ShowFolderDialogW(L"Choose Folder to Export OpenDesk Starter Extension", chosenDir)) {
+            SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":true}");
+        } else {
+            std::wstring pkgFile = chosenDir + L"\\my-opendesk-extension.odext.json";
+            std::wstring mdFile  = chosenDir + L"\\OPENDESK-EXTENSION-README.md";
+            std::string starterJson =
+                "{\n"
+                "  \"id\": \"dev.hello-opendesk\",\n"
+                "  \"name\": \"My Custom OpenDesk Extension\",\n"
+                "  \"version\": \"1.0.0\",\n"
+                "  \"author\": \"Your Name\",\n"
+                "  \"category\": \"Developer\",\n"
+                "  \"description\": \"Sample OpenDesk extension showing registerCommand, openModal, toast, and status badge APIs.\",\n"
+                "  \"permissions\": \"ui:modal,ui:toast,commands,status\",\n"
+                "  \"code\": \"api.registerCommand('Hello Extension', function(){ var tab = api.getActiveTab(); api.openModal('Hello from My Extension', '<p>Active tab: <strong>' + (tab ? tab.title : 'Home Workspace') + '</strong></p><p>Edit <code>my-opendesk-extension.odext.json</code> and re-install via Extensions -> Install Local Extension.</p>'); }); api.toast('My Custom OpenDesk Extension loaded!');\"\n"
+                "}\n";
+            std::string readme =
+                "# OpenDesk Extension Developer Starter Kit\n\n"
+                "Build extensions for OpenDesk Suite just like VS Code / Chrome extensions.\n\n"
+                "## Available `api` Methods inside `code`\n"
+                "- `api.registerCommand(label, handler)` — Adds a runnable command to Extensions & Tools menu\n"
+                "- `api.openModal(title, htmlContent, buttons)` — Opens a native desktop dialog\n"
+                "- `api.toast(message)` — Displays a desktop notification toast\n"
+                "- `api.setStatusBadge(text)` — Updates the extension badge in the status bar\n"
+                "- `api.setAccentColor(hex)` — Customizes the workspace brand accent color\n"
+                "- `api.getActiveTab()` — Returns `{ key, title, filePath, dirty }` or `null`\n"
+                "- `api.openNewDoc(appKey)` — Opens a new `'word' | 'grid' | 'deck' | 'pdf'` tab\n"
+                "- `api.storage.get(key)` / `api.storage.set(key, val)` — Scoped local extension storage\n\n"
+                "## Install & Test\n"
+                "1. Edit `my-opendesk-extension.odext.json`\n"
+                "2. In OpenDesk, open **Extensions → Developer Studio → Install Local Extension (.odext / .json)**\n";
+            std::string err;
+            if (WriteFileAtomicW(pkgFile, starterJson.data(), starterJson.size(), err) &&
+                WriteFileAtomicW(mdFile, readme.data(), readme.size(), err)) {
+                SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":false,\"saved\":true,\"path\":\"" + JsonEsc(WideToUtf8(pkgFile)) + "\"}");
+            } else {
+                SendHttp(s, 500, "Internal Server Error", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
+            }
+        }
     } else if (pathStr == "/api/diagnostics/export" && method == "POST") {
         std::string content = JsonGetStr(body, "content");
         std::wstring chosen;
@@ -2986,6 +3233,7 @@ static LRESULT CALLBACK OpenDeskWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 if (req->kind == 1) req->ok = ShowOpenFileDialogDirectW(hwnd, req->resultPath);
                 else if (req->kind == 2) req->ok = ShowSaveFileDialogDirectW(hwnd, req->suggestedName, req->appKey, req->resultPath);
                 else if (req->kind == 3) req->ok = ShowFolderDialogDirectW(hwnd, req->title.c_str(), req->resultPath);
+                else if (req->kind == 4) req->ok = ShowOpenPluginDialogDirectW(hwnd, req->resultPath);
                 if (req->doneEvent) SetEvent(req->doneEvent);
             }
             return 0;

@@ -10,7 +10,10 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   const rc = fs.readFileSync(path.join(root, 'native-win/resource.rc'), 'utf8');
   const manifest = fs.readFileSync(path.join(root, 'native-win/app.manifest'), 'utf8');
 
-  assert.match(cpp, /APP_VERSION_A\s*=\s*"4\.3\.0"/);
+  assert.match(cpp, /APP_VERSION_A\s*=\s*"4\.4\.0"/);
+  assert.match(cpp, /\/api\/plugins\/install-local/);
+  assert.match(cpp, /\/api\/plugins\/scaffold/);
+  assert.match(cpp, /\/api\/plugins\/code/);
   assert.match(cpp, /Cache-Control: no-store, no-cache, must-revalidate/);
   assert.match(cpp, /SetOkButtonLabel\(L"Open"\)/);
   assert.match(cpp, /FOS_NOVALIDATE/);
@@ -47,7 +50,7 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   assert.match(cpp, /WebView2Loader\.dll/);
 
   assert.match(rc, /1 24 "app\.manifest"/);
-  assert.match(rc, /FILEVERSION\s+4,3,0,0/);
+  assert.match(rc, /FILEVERSION\s+4,4,0,0/);
   assert.match(manifest, /Microsoft\.Windows\.Common-Controls/);
   assert.match(manifest, /PerMonitorV2/);
   assert.match(manifest, /8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a/);
@@ -56,6 +59,11 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
 test('v4.0 UI: zero-blink setup patching, Terms I-Agree screen, 22 languages + RTL, enterprise tabbed Settings, clean Help & Legal', () => {
   const html = fs.readFileSync(path.join(root, 'native-win/ui/index.html'), 'utf8');
   assert.match(html, /api\('\/api\/dialog\/open'/);
+  assert.match(html, /id="nav-extensions"/);
+  assert.match(html, /BUILTIN_MARKETPLACE/);
+  assert.match(html, /Backup &amp; Restore Is Locked/);
+  assert.match(html, /Help, Documentation &amp; Legal Center/);
+  assert.match(html, /function activateTab\(tid, preserveSplit = false\)/);
   assert.match(html, /id="menubar"/);
   assert.match(html, /class="office-shelf"/);
   assert.match(html, /class="doc-thumb-row"/);
@@ -110,9 +118,9 @@ test('v4.0 UI: zero-blink setup patching, Terms I-Agree screen, 22 languages + R
 test('v4.0 Installers bundle WebView2Loader.dll and embed Windows VERSIONINFO metadata', () => {
   for (const nsi of ['installer/windows/ArtOfficeOnlineSetup.nsi', 'installer/windows/OpenDeskOfflineSetup.nsi']) {
     const src = fs.readFileSync(path.join(root, nsi), 'utf8');
-    assert.match(src, /!define PRODUCT_VERSION "4\.3\.0"/, `${nsi} version mismatch`);
+    assert.match(src, /!define PRODUCT_VERSION "4\.4\.0"/, `${nsi} version mismatch`);
     assert.match(src, /File "\.\.\/\.\.\/native-win\/webview2\/WebView2Loader\.dll"/, `${nsi} missing WebView2Loader.dll`);
-    assert.match(src, /VIProductVersion "4\.3\.0\.0"/, `${nsi} missing VIProductVersion`);
+    assert.match(src, /VIProductVersion "4\.4\.0\.0"/, `${nsi} missing VIProductVersion`);
     assert.match(src, /VIAddVersionKey "CompanyName"/, `${nsi} missing CompanyName`);
   }
 });

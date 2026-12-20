@@ -787,10 +787,11 @@ svg { display: inline-block; flex-shrink: 0; }
         <div class="rail-spacer"></div>
         <div class="rail-sep"></div>
         <div class="nav-sec" id="nav-sec-sys" style="display:none;">System</div>
-        <button class="nav-item" data-sec="backups" id="nav-backups" title="Local &amp; Cloud Backups"></button>
+        <button class="nav-item" data-sec="extensions" id="nav-extensions" title="Extensions &amp; Plugins"></button>
+        <button class="nav-item" data-sec="backups" id="nav-backups" title="Backup &amp; Restore (Locked — Coming Soon)"></button>
         <button class="nav-item" data-sec="updates" id="nav-updates" title="Updates &amp; Engines"></button>
         <button class="nav-item" data-sec="settings" id="nav-settings" title="Settings"></button>
-        <button class="nav-item" data-sec="help" id="nav-help" title="Help &amp; About"></button>
+        <button class="nav-item" data-sec="help" id="nav-help" title="Help, Docs &amp; Legal"></button>
         <button class="nav-item" data-sec="defaults" id="nav-defaults" style="display:none;"></button>
         <button class="nav-item" data-sec="enterprise" id="nav-enterprise" style="display:none;"></button>
       </aside>
@@ -811,8 +812,9 @@ svg { display: inline-block; flex-shrink: 0; }
   </nav>
 
   <footer class="statusbar" role="contentinfo">
-    <span id="status-left">OpenDesk v4.2.0 · Offline Desktop Office</span>
+    <span id="status-left">OpenDesk v4.4.0 · Offline Desktop Office</span>
     <div style="display:flex;align-items:center;gap:12px;">
+      <span id="status-ext-badge" style="display:none;color:var(--brand);font-weight:600;cursor:pointer;"></span>
       <span id="status-right-ctx" style="color:var(--muted);">Ready · Local-First Storage</span>
       <div class="zoom-ctrl" aria-label="Workspace zoom">
         <button class="zoom-btn" id="btn-zoom-out" title="Zoom Out">−</button>
@@ -863,7 +865,10 @@ const I = {
   drive: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="15" x2="6.01" y2="15"/><line x1="10" y1="15" x2="10.01" y2="15"/></svg>`,
   cloud: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>`,
   up: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></svg>`,
-  more: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>`
+  more: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>`,
+  puzzle: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 2c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg>`,
+  lock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+  book: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`
 };
 
 // === Comprehensive 22-Language Internationalization Catalog (Indian & Global + RTL) ===
@@ -1250,8 +1255,14 @@ const state = {
   backups: { backupDir: '', autoBackupOnSave: true, lastBackupAt: '', totalBytes: 0, snapshots: [] },
   cloud: { signedIn: false, usedBytes: 0, quotaBytes: 524288000, items: [] },
   associations: { groups: [] },
-  sec: 'home',          // home | browse | recent | starred | templates | backups | defaults | updates | settings | help
+  sec: 'home',          // home | browse | recent | starred | templates | extensions | backups | defaults | updates | settings | help
   settingsTab: 'general', // general | appearance | language | documents | engines | privacy | shortcuts
+  helpTab: 'overview',  // overview | shortcuts | legal | licenses | about
+  extTab: 'marketplace', // marketplace | installed | developer
+  extSearch: '',
+  plugins: [],
+  pluginsDir: '',
+  pluginCommands: [],
   homeListMode: 'recent', // recent | starred
   backupTab: 'local',   // local | cloud
   cloudAuthMode: 'signup', // signup | login
@@ -1387,16 +1398,19 @@ function applyAccessibilityAndLocale() {
 
 // === Data Sync ===
 async function loadAllData() {
-  const [st, rec, bk, assoc] = await Promise.all([
+  const [st, rec, bk, assoc, plg] = await Promise.all([
     api('/api/status'),
     api('/api/recent'),
     api('/api/backups'),
-    api('/api/associations').catch(() => ({ groups: [] }))
+    api('/api/associations').catch(() => ({ groups: [] })),
+    api('/api/plugins').catch(() => ({ pluginsDir: '', plugins: [] }))
   ]);
   state.status = st;
   state.recent = rec.items || [];
   state.backups = bk;
   state.associations = assoc || { groups: [] };
+  state.plugins = plg.plugins || [];
+  state.pluginsDir = plg.pluginsDir || '';
   if (st.cloudSignedIn) {
     try { state.cloud = await api('/api/cloud/list'); } catch {}
   } else {
@@ -1670,14 +1684,15 @@ function toggleSplitView(tid) {
   }
   if (state.splitTab === tid) {
     state.splitTab = null;
+    activateTab(state.activeTab, false);
   } else {
     state.splitTab = tid;
     if (state.activeTab === tid) {
       const other = state.tabs.find(t => t.id !== tid);
       if (other) state.activeTab = other.id;
     }
+    activateTab(state.activeTab, true);
   }
-  activateTab(state.activeTab);
 }
 
 function renderTabs() {
@@ -1696,8 +1711,10 @@ function renderTabs() {
   saveSessionSnapshot();
 }
 
-function activateTab(tid) {
-  if (tid === null) state.splitTab = null;
+function activateTab(tid, preserveSplit = false) {
+  // Never keep Split View active when opening a new file or switching tabs normally;
+  // Split View only activates when explicitly toggled by the user.
+  if (tid === null || !preserveSplit) state.splitTab = null;
   if (state.splitTab && !state.tabs.some(t => t.id === state.splitTab)) state.splitTab = null;
   if (state.splitTab === tid) {
     const other = state.tabs.find(t => t.id !== tid);
@@ -1761,7 +1778,6 @@ function updateTabCtxBar(tab) {
       ${state.tabs.length >= 2 ? `<button class="btn btn-sm ${isSplit ? 'btn-p' : 'btn-ghost'}" data-split-tab title="Compare two documents side-by-side">${isSplit ? 'Exit Split' : 'Split View'}</button>` : ''}
       ${tab.filePath ? `
         <button class="btn btn-sm btn-ghost" data-pin-tab title="${pinned ? 'Unpin' : 'Star / Pin file'}">${pinned ? I.starFill : I.star} ${pinned ? 'Starred' : 'Star'}</button>
-        <button class="btn btn-sm btn-ghost" data-bk-tab title="Create Backup Snapshot Now">${I.shield} Back Up</button>
         <button class="btn btn-sm btn-ghost" data-rev-tab title="Show in File Explorer">${I.ext} Folder</button>
       ` : ''}
     </div>
@@ -1776,7 +1792,7 @@ function updateTabCtxBar(tab) {
       'sep',
       { label: 'Rename File…', disabled: !tab.filePath, onClick: () => renameLocalFile(tab.filePath) },
       { label: 'Duplicate File', disabled: !tab.filePath, onClick: () => duplicateLocalFile(tab.filePath) },
-      { label: 'Create Local Backup Snapshot', disabled: !tab.filePath, onClick: () => runBackupSingle(tab.filePath) },
+      { label: 'Backup & Restore (Locked)', disabled: true, onClick: () => {} },
       { label: 'Show in File Explorer', disabled: !tab.filePath, onClick: () => api('/api/file/reveal', { path: tab.filePath }) },
       { label: isSplit ? 'Exit Side-by-Side Split' : 'Open in Split View', disabled: state.tabs.length < 2, onClick: () => toggleSplitView(tab.id) },
       'sep',
@@ -1948,7 +1964,8 @@ function openAppTab(key, opts = {}) {
     renderTabDownloader(tab, mod);
     startInstall(key);
   }
-  activateTab(id);
+  state.splitTab = null;
+  activateTab(id, false);
   updateSidebarAndChrome();
 }
 
@@ -2424,7 +2441,6 @@ function showFileRowContextMenu(ev, filePath, appKey, isRecent = false) {
     { label: pinned ? 'Unpin from Starred' : 'Pin to Starred', onClick: () => togglePin(filePath) },
     { label: 'Rename…', onClick: () => renameLocalFile(filePath) },
     { label: 'Duplicate Copy', onClick: () => duplicateLocalFile(filePath) },
-    { label: 'Create Backup Snapshot', onClick: () => runBackupSingle(filePath) },
     { label: 'Show in File Explorer', onClick: () => api('/api/file/reveal', { path: filePath }) },
     'sep'
   ];
@@ -2510,7 +2526,10 @@ function updateSidebarAndChrome() {
   }
 
   const defCount = (state.associations.groups || []).filter(g => g.registered).length;
-  document.getElementById('nav-backups').innerHTML = `${I.shield}<span>Backup</span>${snapCount ? `<span class="nav-badge">${snapCount}</span>` : ''}`;
+  const activePlgCount = (state.plugins || []).filter(p => p.enabled).length;
+  const navExt = document.getElementById('nav-extensions');
+  if (navExt) navExt.innerHTML = `${I.puzzle}<span>Plugins</span>${activePlgCount ? `<span class="nav-badge">${activePlgCount}</span>` : ''}`;
+  document.getElementById('nav-backups').innerHTML = `${I.lock}<span>Backup</span><span class="nav-badge" style="font-size:8.5px;">Soon</span>`;
   document.getElementById('nav-defaults').innerHTML = `${I.check}<span>${t('defaultApps')}</span>${defCount ? `<span class="nav-badge">${defCount}/4</span>` : ''}`;
   document.getElementById('nav-enterprise').innerHTML = `${I.grid}<span>${t('enterprise')}</span>`;
   document.getElementById('nav-updates').innerHTML = `${I.download}<span>Updates</span>${missingMods ? `<span class="nav-badge">${missingMods}</span>` : ''}`;
@@ -2648,6 +2667,276 @@ function templateCardHtml(t) {
   </button>`;
 }
 
+// === VS Code / Chrome-Style Extension Marketplace & Sandboxed Plugin Runtime ===
+const BUILTIN_MARKETPLACE = [
+  {
+    id: 'opendesk.quick-notes',
+    name: 'Quick Notes Scratchpad',
+    version: '1.0.0',
+    author: 'OpenDesk Team',
+    category: 'Productivity',
+    permissions: 'ui:modal,ui:toast,commands,storage',
+    description: 'Persistent desktop scratchpad to jot notes, snippets, and formulas while switching across Word, Excel, Slides, and PDF tabs.',
+    code: `api.registerCommand('Open Quick Notes', function(){
+      var saved = api.storage.get('notes') || '';
+      api.openModal('Quick Notes Scratchpad',
+        '<div style="display:flex;flex-direction:column;gap:8px;">' +
+        '<div style="font-size:12px;color:var(--muted);">Stored locally on your PC — persists across tabs and sessions.</div>' +
+        '<textarea id="od-ext-notes-ta" style="width:100%;height:240px;padding:10px;border:1px solid var(--border-s);border-radius:4px;background:var(--surface);color:var(--text);font-family:inherit;font-size:13px;resize:vertical;"></textarea>' +
+        '</div>',
+        [
+          { label: 'Close' },
+          { label: 'Save Notes', primary: true, onClick: function(bg){
+            var ta = bg.querySelector('#od-ext-notes-ta');
+            api.storage.set('notes', ta ? ta.value : '');
+            api.toast('Quick Notes saved locally');
+          }}
+        ]);
+      setTimeout(function(){ var ta = document.getElementById('od-ext-notes-ta'); if (ta) { ta.value = saved; ta.focus(); } }, 20);
+    });`
+  },
+  {
+    id: 'opendesk.gst-calculator',
+    name: 'Indian GST & Invoice Calculator',
+    version: '1.0.0',
+    author: 'OpenDesk India Tools',
+    category: 'Finance',
+    permissions: 'ui:modal,ui:toast,commands',
+    description: 'Instant CGST / SGST / IGST calculator (5%, 12%, 18%, 28%) with inclusive & exclusive tax breakdown for Excel and Word invoices.',
+    code: `api.registerCommand('GST & Invoice Calculator', function(){
+      api.openModal('Indian GST & Invoice Calculator',
+        '<div style="display:flex;flex-direction:column;gap:10px;">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Amount (INR)</label><input id="od-gst-amt" type="number" class="field-input" value="10000" style="width:100%;"></div>' +
+        '<div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">GST Slab</label><select id="od-gst-rate" class="field-select" style="width:100%;"><option value="5">5%</option><option value="12">12%</option><option value="18" selected>18%</option><option value="28">28%</option></select></div>' +
+        '</div>' +
+        '<div id="od-gst-out" style="background:var(--sidebar);border:1px solid var(--border);border-radius:4px;padding:12px;font-size:12.5px;line-height:1.7;"></div>' +
+        '</div>',
+        [{ label: 'Copy Breakdown', primary: true, onClick: function(){ var el = document.getElementById('od-gst-out'); if (el && navigator.clipboard) { navigator.clipboard.writeText(el.innerText); api.toast('GST breakdown copied'); } } }, { label: 'Close' }]);
+      function calc(){
+        var amt = parseFloat(document.getElementById('od-gst-amt')?.value || '0') || 0;
+        var rate = parseFloat(document.getElementById('od-gst-rate')?.value || '18') || 18;
+        var tax = amt * (rate / 100);
+        var half = tax / 2;
+        var total = amt + tax;
+        var out = document.getElementById('od-gst-out');
+        if (out) out.innerHTML = 'Base Amount: <strong>₹' + amt.toFixed(2) + '</strong><br>CGST (' + (rate/2) + '%): <strong>₹' + half.toFixed(2) + '</strong> · SGST (' + (rate/2) + '%): <strong>₹' + half.toFixed(2) + '</strong><br>Total IGST (' + rate + '%): <strong>₹' + tax.toFixed(2) + '</strong><br>Grand Total: <strong style="color:var(--brand);font-size:14px;">₹' + total.toFixed(2) + '</strong>';
+      }
+      setTimeout(function(){ calc(); document.getElementById('od-gst-amt')?.addEventListener('input', calc); document.getElementById('od-gst-rate')?.addEventListener('change', calc); }, 20);
+    });`
+  },
+  {
+    id: 'opendesk.focus-timer',
+    name: 'Pomodoro Focus Timer',
+    version: '1.0.0',
+    author: 'OpenDesk Team',
+    category: 'Productivity',
+    permissions: 'ui:modal,ui:toast,commands,status',
+    description: 'Distraction-free 25-minute writing & spreadsheet focus timer pinned directly to your OpenDesk bottom status bar.',
+    code: `var rem = 0, iv = null;
+    function tick(){
+      if (rem <= 0) { clearInterval(iv); iv = null; api.setStatusBadge(''); api.toast('Focus session complete — take a 5-minute break!'); return; }
+      var m = Math.floor(rem / 60), s = rem % 60;
+      api.setStatusBadge('Focus ' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0'));
+      rem--;
+    }
+    api.registerCommand('Start 25m Focus Timer', function(){
+      if (iv) { clearInterval(iv); iv = null; api.setStatusBadge(''); api.toast('Focus timer stopped'); return; }
+      rem = 25 * 60; tick(); iv = setInterval(tick, 1000);
+      api.toast('25-minute Focus Timer started in status bar');
+    });`
+  },
+  {
+    id: 'opendesk.theme-studio',
+    name: 'Accent Theme Studio',
+    version: '1.0.0',
+    author: 'OpenDesk Design',
+    category: 'Appearance',
+    permissions: 'ui:modal,ui:toast,commands,theme,storage',
+    description: 'Customize OpenDesk workspace accent colors (Office Blue, Emerald Green, Royal Indigo, Crimson Red, Graphite Slate).',
+    code: `var savedColor = api.storage.get('accent');
+    if (savedColor) api.setAccentColor(savedColor);
+    api.registerCommand('Customize Accent Color', function(){
+      var presets = [['Office Blue','#185abd'],['Emerald','#107c41'],['Royal Indigo','#4338ca'],['Crimson','#b91c1c'],['Teal','#0f766e'],['Graphite','#374151']];
+      var html = '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">' + presets.map(function(p){
+        return '<button class="btn" data-acc="' + p[1] + '" style="justify-content:flex-start;"><span style="width:14px;height:14px;border-radius:3px;background:' + p[1] + ';display:inline-block;"></span>' + p[0] + '</button>';
+      }).join('') + '</div>';
+      api.openModal('Accent Theme Studio', html, [{ label: 'Reset Default', onClick: function(){ api.storage.set('accent', ''); api.setAccentColor('#185abd'); api.toast('Restored default Office Blue'); } }, { label: 'Close', primary: true }]);
+      setTimeout(function(){ document.querySelectorAll('[data-acc]').forEach(function(b){ b.onclick = function(){ api.storage.set('accent', b.dataset.acc); api.setAccentColor(b.dataset.acc); api.toast('Accent color applied'); }; }); }, 20);
+    });`
+  },
+  {
+    id: 'opendesk.word-counter',
+    name: 'Text & Readability Analyzer',
+    version: '1.0.0',
+    author: 'OpenDesk Team',
+    category: 'Writing',
+    permissions: 'ui:modal,commands',
+    description: 'Instant word count, character count, sentence count, paragraph count, and estimated reading time analyzer.',
+    code: `api.registerCommand('Analyze Text & Readability', function(){
+      api.openModal('Text & Readability Analyzer',
+        '<div style="display:flex;flex-direction:column;gap:8px;">' +
+        '<textarea id="od-wc-ta" placeholder="Paste any paragraph or report text here..." style="width:100%;height:170px;padding:10px;border:1px solid var(--border-s);border-radius:4px;background:var(--surface);color:var(--text);font-family:inherit;font-size:12.5px;"></textarea>' +
+        '<div id="od-wc-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;"></div>' +
+        '</div>', [{ label: 'Close', primary: true }]);
+      function upd(){
+        var v = (document.getElementById('od-wc-ta')?.value || '').trim();
+        var words = v ? v.split(/\\s+/).length : 0;
+        var chars = v.length;
+        var sents = v ? v.split(/[.!?]+/).filter(Boolean).length : 0;
+        var mins = Math.max(1, Math.ceil(words / 200));
+        var box = document.getElementById('od-wc-stats');
+        if (box) box.innerHTML = [['Words',words],['Characters',chars],['Sentences',sents],['Read Time', words ? mins + ' min' : '0 min']].map(function(x){
+          return '<div style="padding:8px;background:var(--sidebar);border:1px solid var(--border);border-radius:4px;"><div style="font-size:16px;font-weight:700;color:var(--text);">' + x[1] + '</div><div style="font-size:11px;color:var(--muted);">' + x[0] + '</div></div>';
+        }).join('');
+      }
+      setTimeout(function(){ upd(); document.getElementById('od-wc-ta')?.addEventListener('input', upd); }, 20);
+    });`
+  },
+  {
+    id: 'opendesk.doc-checklist',
+    name: 'Pre-Publish Review Checklist',
+    version: '1.0.0',
+    author: 'OpenDesk Enterprise',
+    category: 'Compliance',
+    permissions: 'ui:modal,ui:toast,commands,storage',
+    description: 'Interactive document QA & compliance checklist (spelling, margins, confidential headers, PDF export) before sharing files.',
+    code: `api.registerCommand('Open Review Checklist', function(){
+      var items = ['Checked spelling & headings','Verified numbers and Excel formulas','Removed sensitive comments / draft notes','Verified page layout & print margins','Exported final PDF copy'];
+      var saved = {};
+      try { saved = JSON.parse(api.storage.get('chk') || '{}'); } catch {}
+      var html = '<div style="display:flex;flex-direction:column;gap:8px;">' + items.map(function(lbl, i){
+        return '<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" data-chk-i="' + i + '" ' + (saved[i] ? 'checked' : '') + '><span>' + lbl + '</span></label>';
+      }).join('') + '</div>';
+      api.openModal('Pre-Publish Review Checklist', html, [{ label: 'Reset', onClick: function(){ api.storage.set('chk', '{}'); api.toast('Checklist cleared'); } }, { label: 'Done', primary: true }]);
+      setTimeout(function(){ document.querySelectorAll('[data-chk-i]').forEach(function(cb){ cb.onchange = function(){ saved[cb.dataset.chkI] = cb.checked; api.storage.set('chk', JSON.stringify(saved)); }; }); }, 20);
+    });`
+  }
+];
+
+function createExtensionApi(plugin) {
+  const prefix = 'opendesk_ext_' + plugin.id + '_';
+  return {
+    id: plugin.id,
+    name: plugin.name,
+    registerCommand(label, handler) {
+      if (typeof handler !== 'function') return;
+      state.pluginCommands.push({ pluginId: plugin.id, pluginName: plugin.name, label: String(label || plugin.name), handler });
+    },
+    openModal(title, htmlContent, buttons = [{ label: 'Close', primary: true }]) {
+      showModal(title, htmlContent, buttons, true);
+    },
+    toast(msg) { toast(String(msg || '')); },
+    setStatusBadge(text) {
+      const el = document.getElementById('status-ext-badge');
+      if (!el) return;
+      if (text) { el.textContent = String(text); el.style.display = 'inline'; }
+      else { el.textContent = ''; el.style.display = 'none'; }
+    },
+    setAccentColor(hex) {
+      if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+        document.documentElement.style.setProperty('--brand', hex);
+        document.documentElement.style.setProperty('--brand-h', hex);
+      }
+    },
+    getActiveTab() {
+      const tb = state.tabs.find(t => t.id === state.activeTab);
+      return tb ? { key: tb.key, title: tb.title, filePath: tb.filePath, dirty: tb.dirty } : null;
+    },
+    openNewDoc(appKey) {
+      if (['word','grid','deck','pdf'].includes(appKey)) openAppTab(appKey);
+    },
+    storage: {
+      get(k) { try { return localStorage.getItem(prefix + k); } catch { return null; } },
+      set(k, v) { try { localStorage.setItem(prefix + k, String(v ?? '')); } catch {} }
+    }
+  };
+}
+
+async function loadAndRunPlugins() {
+  state.pluginCommands = [];
+  const badge = document.getElementById('status-ext-badge');
+  if (badge) { badge.textContent = ''; badge.style.display = 'none'; }
+  try {
+    const res = await api('/api/plugins');
+    state.plugins = res.plugins || [];
+    state.pluginsDir = res.pluginsDir || '';
+  } catch {
+    state.plugins = [];
+  }
+  for (const plg of state.plugins) {
+    if (!plg.enabled) continue;
+    try {
+      const r = await fetch(`/api/plugins/code?id=${encodeURIComponent(plg.id)}`);
+      if (!r.ok) continue;
+      const code = await r.text();
+      const extApi = createExtensionApi(plg);
+      const fn = new Function('api', code);
+      fn(extApi);
+    } catch (err) {
+      console.warn('Extension error [' + plg.id + ']:', err);
+    }
+  }
+  updateSidebarAndChrome();
+}
+
+async function installMarketplaceExtension(id) {
+  const item = BUILTIN_MARKETPLACE.find(x => x.id === id);
+  if (!item) return;
+  const r = await api('/api/plugins/install', { ...item, source: 'marketplace' });
+  if (r.installed) {
+    toast(`Installed "${item.name}" extension`);
+    await loadAndRunPlugins();
+    renderHome();
+  } else {
+    toast(r.error || 'Could not install extension');
+  }
+}
+
+async function installLocalExtension() {
+  const r = await api('/api/plugins/install-local', {});
+  if (r.cancelled) return;
+  if (r.installed) {
+    toast(`Installed local extension "${r.name || r.id}"`);
+    await loadAndRunPlugins();
+    state.extTab = 'installed';
+    renderHome();
+  } else {
+    toast(r.error || 'Extension install failed');
+  }
+}
+
+async function toggleExtension(id, enabled) {
+  await api('/api/plugins/toggle', { id, enabled });
+  await loadAndRunPlugins();
+  toast(enabled ? 'Extension enabled' : 'Extension disabled');
+  renderHome();
+}
+
+async function uninstallExtension(id, name) {
+  showModal('Uninstall Extension', `Remove "${name}" (${id}) from OpenDesk?`, [
+    { label: 'Cancel' },
+    { label: 'Uninstall', primary: true, onClick: async () => {
+      await api('/api/plugins/uninstall', { id });
+      await loadAndRunPlugins();
+      toast(`Uninstalled "${name}"`);
+      renderHome();
+    }}
+  ]);
+}
+
+async function exportStarterExtension() {
+  const r = await api('/api/plugins/scaffold', {});
+  if (r.cancelled) return;
+  if (r.saved) {
+    toast(`Starter extension kit exported to ${r.path}`, [
+      { label: 'Show Folder', onClick: () => api('/api/file/reveal', { path: r.path }) }
+    ]);
+  } else {
+    toast(r.error || 'Could not export starter kit');
+  }
+}
+
 // === Main Section Renderer ===
 function renderHome() {
   const s = state.status;
@@ -2682,7 +2971,7 @@ function renderHome() {
         <div class="office-shelf-head">
           <div style="display:flex;align-items:center;gap:10px;">
             <h1 class="office-shelf-title">New</h1>
-            <span style="font-size:11.5px;color:var(--muted);">${s.lastBackupAt ? `Last backup: ${esc(s.lastBackupAt)}` : 'Create a blank file or start from an Office template'}</span>
+            <span style="font-size:11.5px;color:var(--muted);">Create a blank document, spreadsheet, presentation, or start from a template</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
             ${missing > 0 ? `<button class="btn btn-p btn-sm" onclick="openSetupWizard()">${I.download} Finish Setup (${missing})</button>` : ''}
@@ -2764,7 +3053,7 @@ function renderHome() {
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-sm" onclick="openAppTab('pdf')">Open PDF Studio</button>
             <button class="btn btn-sm" onclick="openBrowseSection()">${I.drive} Browse PC</button>
-            <button class="btn btn-sm" onclick="runBackupAll()">${I.shield} Back Up Now</button>
+            <button class="btn btn-sm" onclick="state.sec='extensions';renderHome();">${I.puzzle} Extensions</button>
           </div>
         </div>
       </div>
@@ -2972,273 +3261,213 @@ function renderHome() {
       <div class="tpl-grid">${list.map(templateCardHtml).join('')}</div>
     `;
 
-  } else if (state.sec === 'backups') {
-    const bk = state.backups;
-    const snaps = bk.snapshots || [];
-    const cl = state.cloud || { signedIn: false, usedBytes: 0, quotaBytes: 524288000, items: [] };
-    const quotaPct = Math.min(100, Math.round(((cl.usedBytes || 0) / (cl.quotaBytes || 524288000)) * 100));
-
+  } else if (state.sec === 'extensions') {
+    const q = (state.extSearch || state.search || '').trim().toLowerCase();
+    const installedMap = new Map((state.plugins || []).map(p => [p.id, p]));
+    const filteredMarket = BUILTIN_MARKETPLACE.filter(m =>
+      !q || m.name.toLowerCase().includes(q) || m.description.toLowerCase().includes(q) || m.category.toLowerCase().includes(q)
+    );
+    const filteredInst = (state.plugins || []).filter(p =>
+      !q || p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q) || p.id.toLowerCase().includes(q)
+    );
     c.innerHTML = `
       <div class="ws-header">
         <div>
-          <h1 class="ws-title">Backup, Version History &amp; Recovery</h1>
-          <div class="ws-sub">All editing stays 100% local with zero sign-up. Optional encrypted Cloud Backup is available only if you choose to enable it.</div>
+          <h1 class="ws-title">Extensions &amp; Plugin Studio</h1>
+          <div class="ws-sub">Install productivity extensions from the OpenDesk catalog, sideload local <code>.odext/.json</code> packages, or build your own — just like VS Code &amp; Chrome.</div>
         </div>
-        <div class="seg-tabs">
-          <button class="seg-btn ${state.backupTab === 'local' ? 'active' : ''}" onclick="state.backupTab='local';renderHome();">Local Backups (${snaps.length})</button>
-          <button class="seg-btn ${state.backupTab === 'cloud' ? 'active' : ''}" onclick="state.backupTab='cloud';renderHome();">Optional Cloud Backup ${s.cloudSignedIn ? '· Signed In' : '· Off'}</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btn-ext-sideload">${I.folder} Install Local Extension…</button>
+          <button class="btn btn-p btn-sm" id="btn-ext-scaffold">${I.download} Export Developer Starter Kit</button>
         </div>
       </div>
 
-      ${state.backupTab === 'local' ? `
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
-          <button class="btn btn-sm" id="btn-pick-bk">${I.folder} Back Up Specific File…</button>
-          <button class="btn btn-sm" onclick="api('/api/backups/open-dir',{})">Open Backup Folder</button>
-          <button class="btn btn-sm" id="btn-chg-bkdir">Change Location</button>
-          <button class="btn btn-p btn-sm" onclick="runBackupAll()">${I.shield} Back Up All Recent Files</button>
+      <div class="panel">
+        <div class="panel-bar">
+          <div class="seg-tabs">
+            <button class="seg-btn ${state.extTab === 'marketplace' ? 'active' : ''}" onclick="state.extTab='marketplace';renderHome();">Marketplace (${BUILTIN_MARKETPLACE.length})</button>
+            <button class="seg-btn ${state.extTab === 'installed' ? 'active' : ''}" onclick="state.extTab='installed';renderHome();">Installed (${(state.plugins || []).length})</button>
+            <button class="seg-btn ${state.extTab === 'developer' ? 'active' : ''}" onclick="state.extTab='developer';renderHome();">Developer Studio (Build &amp; Test)</button>
+          </div>
+          ${state.extTab !== 'developer' ? `<input id="inp-ext-search" class="field-input" style="height:26px;width:220px;font-size:12px;" placeholder="Search extensions…" value="${esc(state.extSearch)}">` : `<span class="code-pill">${esc(state.pluginsDir || '%LOCALAPPDATA%\\ArtOffice\\plugins')}</span>`}
         </div>
 
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <div class="kpi-lbl">Tracked Local Files</div>
-            <div class="kpi-val">${state.recent.filter(r => r.exists).length}</div>
-            <div class="kpi-sub">Documents indexed in Recent &amp; Starred</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-lbl">Local Snapshots</div>
-            <div class="kpi-val">${snaps.length} <span style="font-size:12px;color:var(--muted);font-weight:500;">/ ${s.backupRetention} max</span></div>
-            <div class="kpi-sub">BCrypt SHA-256 verified versions</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-lbl">Local Backup Storage</div>
-            <div class="kpi-val">${fmtBytes(bk.totalBytes)}</div>
-            <div class="kpi-sub">${bk.lastBackupAt ? 'Last: ' + esc(bk.lastBackupAt) : 'No snapshots yet'}</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-lbl">Auto-Backup on Save</div>
-            <div class="kpi-val" style="color:${bk.autoBackupOnSave ? 'var(--ok)' : 'var(--muted)'};">${bk.autoBackupOnSave ? 'Enabled' : 'Paused'}</div>
-            <div class="kpi-sub"><button class="btn btn-sm" style="margin-top:4px;" id="btn-toggle-autobk">${bk.autoBackupOnSave ? 'Pause' : 'Enable'} Auto-Backup</button></div>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-bar">
-            <strong>Local Backup Snapshots &amp; 1-Click Restore</strong>
-            <span class="code-pill">${esc(bk.backupDir)}</span>
-          </div>
-          ${snaps.length ? `<table class="doc-table">
-            <thead><tr><th>Document</th><th style="width:145px;">Snapshot Time</th><th style="width:80px;">Size</th><th style="width:115px;">SHA-256</th><th style="width:295px;text-align:right;">Actions</th></tr></thead>
-            <tbody>
-              ${snaps.map(sn => `<tr>
-                <td>
-                  <div class="file-cell">
-                    ${appBadge(sn.appKey, 'app-badge-sm')}
-                    <div style="min-width:0;">
-                      <div class="file-name">${esc(sn.name)}</div>
-                      <div class="file-dir">${esc(sn.origPath)}</div>
+        ${state.extTab === 'marketplace' ? `
+          <div style="padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;">
+            ${filteredMarket.map(ext => {
+              const inst = installedMap.get(ext.id);
+              const cmds = state.pluginCommands.filter(x => x.pluginId === ext.id);
+              return `<div class="card" style="display:flex;flex-direction:column;gap:8px;justify-content:space-between;">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <div style="display:flex;align-items:center;gap:9px;">
+                      <span class="app-badge app-badge-sm" style="background:var(--brand);">${I.puzzle}</span>
+                      <div>
+                        <div style="font-weight:700;font-size:13px;color:var(--text);">${esc(ext.name)}</div>
+                        <div style="font-size:11px;color:var(--muted);">${esc(ext.author)} · v${esc(ext.version)} · ${esc(ext.category)}</div>
+                      </div>
                     </div>
+                    ${inst ? `<span class="badge-local">${inst.enabled ? 'Active' : 'Disabled'}</span>` : ''}
                   </div>
-                </td>
-                <td style="color:var(--muted);">${esc(sn.timestamp)}</td>
-                <td style="color:var(--muted);">${fmtBytes(sn.size)}</td>
-                <td><span class="code-pill">${esc(sn.sha256)}…</span></td>
-                <td style="text-align:right;">
-                  <div style="display:inline-flex;gap:5px;">
-                    <button class="btn btn-sm btn-p" onclick="restoreSnapshot('${esc(sn.id)}', false)">${I.restore} Restore</button>
-                    <button class="btn btn-sm" onclick="restoreSnapshot('${esc(sn.id)}', true)">Restore As…</button>
-                    <button class="btn btn-sm" data-ver-snap="${esc(sn.id)}" title="Verify SHA-256 on disk">Verify</button>
-                    <button class="row-act" title="Delete Snapshot" onclick="deleteSnapshot('${esc(sn.id)}')">${I.trash}</button>
-                  </div>
-                </td>
-              </tr>`).join('')}
-            </tbody>
-          </table>` : `<div class="empty-state">
-            <div class="empty-ico">${I.shield}</div>
-            <strong>No local backup snapshots yet</strong>
-            <div style="font-size:12.5px;color:var(--muted);max-width:460px;">Every time you save a file in OpenDesk—or pick any file below—a SHA-256 verified recovery copy is stored right on your PC for instant 1-click restore.</div>
-            <div style="display:flex;gap:8px;margin-top:6px;">
-              <button class="btn btn-p btn-sm" onclick="runBackupAll()">${I.shield} Back Up Recent Files</button>
-              <button class="btn btn-sm" id="btn-pick-bk-empty">${I.folder} Pick Any File to Back Up</button>
-            </div>
-          </div>`}
-        </div>
-      ` : `
-        <!-- Optional Cloud Backup Tab (Never Forced · Disabled by Default) -->
-        ${!s.cloudSignedIn ? `
-          <div class="two-col">
-            <div class="card" style="display:flex;flex-direction:column;gap:12px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <h3 style="margin:0;font-size:15px;">${state.cloudAuthMode === 'signup' ? 'Create Optional Backup Account' : 'Sign In to Cloud Backup'}</h3>
-                <div class="seg-tabs">
-                  <button class="seg-btn ${state.cloudAuthMode === 'signup' ? 'active' : ''}" onclick="state.cloudAuthMode='signup';renderHome();">Sign Up</button>
-                  <button class="seg-btn ${state.cloudAuthMode === 'login' ? 'active' : ''}" onclick="state.cloudAuthMode='login';renderHome();">Sign In</button>
+                  <div style="font-size:12px;color:var(--text2);line-height:1.5;margin-top:8px;">${esc(ext.description)}</div>
+                  <div style="font-size:11px;color:var(--muted);margin-top:6px;">Permissions: <span class="code-pill">${esc(ext.permissions)}</span></div>
                 </div>
-              </div>
-              <div style="font-size:12px;color:var(--muted);line-height:1.5;">
-                100% optional. You never need an account to create, edit, or save Word, Excel, Presentation, or PDF files locally.
-              </div>
-              ${state.cloudAuthMode === 'signup' ? `
-                <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Display Name</label>
-                <input class="field-input" id="cl-name" placeholder="e.g. Alex Rivera" style="width:100%;"></div>
-              ` : ''}
-              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Email Address</label>
-              <input class="field-input" id="cl-email" type="email" placeholder="you@company.com" style="width:100%;"></div>
-              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password (min 6 characters)</label>
-              <input class="field-input" id="cl-pass" type="password" placeholder="••••••••" style="width:100%;"></div>
-              <div id="cl-auth-err" style="font-size:12px;color:var(--err);min-height:16px;"></div>
-              <button class="btn btn-p" id="btn-cl-submit">${state.cloudAuthMode === 'signup' ? 'Create Optional Cloud Backup Account' : 'Sign In to Cloud Backup'}</button>
-            </div>
-
-            <div class="card" style="display:flex;flex-direction:column;gap:10px;line-height:1.55;font-size:12.5px;color:var(--text2);">
-              <h3 style="margin:0;font-size:15px;color:var(--text);">How Optional Cloud Backup Works</h3>
-              <div><strong>• Disabled by Default:</strong> Nothing is ever uploaded unless you sign in here and explicitly click upload or enable auto-sync.</div>
-              <div><strong>• Pre-Upload Local Encryption:</strong> Files are encrypted locally on your PC using Windows BCrypt SHA-256 key derivation + MAC authentication before leaving your machine.</div>
-              <div><strong>• Transparent 500 MB Storage Quota:</strong> Clear storage meter with manual cleanup—no hidden fees and no false "unlimited storage" claims.</div>
-              <div><strong>• Instant Local Restore:</strong> Restore any cloud snapshot back to any folder on your PC via native Windows Save dialog.</div>
-            </div>
+                <div style="display:flex;gap:6px;justify-content:flex-end;padding-top:6px;border-top:1px solid var(--border);">
+                  ${inst ? `
+                    ${cmds.length ? `<button class="btn btn-p btn-sm" data-run-plg="${esc(ext.id)}">Run</button>` : ''}
+                    <button class="btn btn-sm" data-tog-plg="${esc(ext.id)}" data-tog-next="${inst.enabled ? '0' : '1'}">${inst.enabled ? 'Disable' : 'Enable'}</button>
+                    <button class="btn btn-sm btn-danger" data-uninst-plg="${esc(ext.id)}" data-uninst-name="${esc(ext.name)}">Uninstall</button>
+                  ` : `<button class="btn btn-p btn-sm" data-inst-mkt="${esc(ext.id)}">${I.download} Install Extension</button>`}
+                </div>
+              </div>`;
+            }).join('')}
           </div>
-        ` : `
-          <div class="kpi-grid">
-            <div class="kpi-card">
-              <div class="kpi-lbl">Cloud Backup Account</div>
-              <div class="kpi-val" style="font-size:15px;margin-top:6px;">${esc(s.cloudName || s.cloudEmail)}</div>
-              <div class="kpi-sub">${esc(s.cloudEmail)}</div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-lbl">Cloud Storage Quota (500 MB)</div>
-              <div class="kpi-val" style="font-size:16px;margin-top:6px;">${fmtBytes(cl.usedBytes || 0)} <span style="font-size:12px;color:var(--muted);font-weight:500;">(${quotaPct}%)</span></div>
-              <div class="bar-bg" style="margin-top:7px;"><div class="bar-fg" style="width:${quotaPct}%;background:var(--brand);"></div></div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-lbl">Pre-Upload Encryption</div>
-              <div class="kpi-val" style="font-size:16px;margin-top:6px;color:${s.cloudEncrypt ? 'var(--ok)' : 'var(--warn)'};">${s.cloudEncrypt ? 'Active (BCrypt MAC)' : 'Disabled'}</div>
-              <div class="kpi-sub"><button class="btn btn-sm" style="margin-top:4px;" id="btn-cl-enc">${s.cloudEncrypt ? 'Disable' : 'Enable'} Encryption</button></div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-lbl">Cloud Sync Policy</div>
-              <div style="margin-top:6px;">
-                <select class="field-select" id="sel-cl-sync" style="width:100%;">
-                  <option value="manual" ${s.cloudSyncMode === 'manual' ? 'selected' : ''}>Manual Upload Only (Recommended)</option>
-                  <option value="after_local" ${s.cloudSyncMode === 'after_local' ? 'selected' : ''}>Sync After Local Backup</option>
-                </select>
-              </div>
-              <div class="kpi-sub"><button class="btn btn-sm btn-danger" style="margin-top:6px;" id="btn-cl-logout">Sign Out &amp; Disable Cloud</button></div>
-            </div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-bar">
-              <strong>Encrypted Cloud Backup Snapshots (${(cl.items || []).length})</strong>
-              <div style="display:flex;gap:8px;">
-                <button class="btn btn-sm" id="btn-cl-refresh">${I.refresh} Refresh</button>
-                <button class="btn btn-p btn-sm" id="btn-cl-upload-all">${I.shield} Upload Recent Files to Cloud Now</button>
-              </div>
-            </div>
-            ${(cl.items || []).length ? `<table class="doc-table">
-              <thead><tr><th>Document</th><th style="width:155px;">Uploaded</th><th style="width:85px;">Size</th><th style="width:110px;">Security</th><th style="width:205px;text-align:right;">Actions</th></tr></thead>
-              <tbody>
-                ${(cl.items || []).map(it => `<tr>
-                  <td><div class="file-cell">${appBadge(it.appKey || 'word', 'app-badge-sm')}<div class="file-name">${esc(it.name)}</div></div></td>
-                  <td style="color:var(--muted);">${esc(it.uploadedAt)}</td>
-                  <td style="color:var(--muted);">${fmtBytes(it.size)}</td>
-                  <td><span class="ctx-pill">${it.encrypted ? 'Encrypted' : 'Standard'}</span></td>
-                  <td style="text-align:right;">
-                    <div style="display:inline-flex;gap:5px;">
-                      <button class="btn btn-sm btn-p" data-cl-rest="${esc(it.id)}" data-cl-name="${esc(it.name)}" data-cl-app="${esc(it.appKey || 'word')}">${I.restore} Restore</button>
-                      <button class="row-act" title="Delete Cloud Copy" data-cl-del="${esc(it.id)}">${I.trash}</button>
+        ` : state.extTab === 'installed' ? `
+          ${filteredInst.length ? `<table class="doc-table">
+            <thead><tr><th>Extension</th><th style="width:110px;">Source</th><th style="width:110px;">Status</th><th style="width:260px;text-align:right;">Actions</th></tr></thead>
+            <tbody>
+              ${filteredInst.map(plg => {
+                const cmds = state.pluginCommands.filter(x => x.pluginId === plg.id);
+                return `<tr>
+                  <td>
+                    <div class="file-cell">
+                      <span class="app-badge app-badge-sm" style="background:var(--brand);">${I.puzzle}</span>
+                      <div style="min-width:0;">
+                        <div class="file-name">${esc(plg.name)} <span style="font-weight:400;color:var(--muted);font-size:11.5px;">v${esc(plg.version)}</span></div>
+                        <div class="file-dir">${esc(plg.id)} · ${esc(plg.description || '')}</div>
+                      </div>
                     </div>
                   </td>
-                </tr>`).join('')}
-              </tbody>
-            </table>` : `<div class="empty-state">
-              <div class="empty-ico">${I.shield}</div>
-              <strong>No cloud snapshots uploaded yet</strong>
-              <div style="font-size:12.5px;color:var(--muted);max-width:420px;">Click "Upload Recent Files to Cloud Now" above to encrypt and store a backup copy in your optional 500 MB cloud vault.</div>
-            </div>`}
+                  <td><span class="code-pill">${esc(plg.source || 'local')}</span></td>
+                  <td>${plg.enabled ? `<span class="badge-local">Enabled</span>` : `<span class="badge-cloud">Disabled</span>`}</td>
+                  <td style="text-align:right;">
+                    <div style="display:inline-flex;gap:5px;">
+                      ${cmds.length ? `<button class="btn btn-p btn-sm" data-run-plg="${esc(plg.id)}">Run</button>` : ''}
+                      <button class="btn btn-sm" data-tog-plg="${esc(plg.id)}" data-tog-next="${plg.enabled ? '0' : '1'}">${plg.enabled ? 'Disable' : 'Enable'}</button>
+                      <button class="btn btn-sm btn-danger" data-uninst-plg="${esc(plg.id)}" data-uninst-name="${esc(plg.name)}">Uninstall</button>
+                    </div>
+                  </td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>` : `<div class="empty-state">
+            <div class="empty-ico">${I.puzzle}</div>
+            <strong>No extensions installed yet</strong>
+            <div style="font-size:12px;color:var(--muted);max-width:440px;">Install an extension from the Marketplace tab, sideload a local <code>.odext/.json</code> file, or write your own in Developer Studio.</div>
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <button class="btn btn-p btn-sm" onclick="state.extTab='marketplace';renderHome();">Browse Marketplace</button>
+              <button class="btn btn-sm" onclick="installLocalExtension()">${I.folder} Install Local Extension…</button>
+            </div>
+          </div>`}
+        ` : `
+          <div style="padding:16px;display:grid;grid-template-columns:1.15fr 0.85fr;gap:14px;">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <strong style="font-size:13.5px;color:var(--text);">Live Extension Builder &amp; Installer</strong>
+              <div style="font-size:12px;color:var(--muted);">Write JavaScript against the OpenDesk Extension SDK and install it directly into your local plugins directory.</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div><label style="font-size:11.5px;font-weight:600;display:block;margin-bottom:3px;">Extension ID (lowercase)</label><input id="dev-ext-id" class="field-input" style="width:100%;" value="dev.my-tool"></div>
+                <div><label style="font-size:11.5px;font-weight:600;display:block;margin-bottom:3px;">Display Name</label><input id="dev-ext-name" class="field-input" style="width:100%;" value="My Custom Utility"></div>
+              </div>
+              <div><label style="font-size:11.5px;font-weight:600;display:block;margin-bottom:3px;">Description</label><input id="dev-ext-desc" class="field-input" style="width:100%;" value="Custom desktop command built with the OpenDesk Extension SDK."></div>
+              <div>
+                <label style="font-size:11.5px;font-weight:600;display:block;margin-bottom:3px;">Extension Code (<code>main.js</code>)</label>
+                <textarea id="dev-ext-code" style="width:100%;height:175px;padding:10px;border:1px solid var(--border-s);border-radius:4px;background:var(--sidebar);color:var(--text);font-family:Consolas,monospace;font-size:12px;">api.registerCommand('Run My Utility', function () {
+  var tab = api.getActiveTab();
+  api.openModal('My Custom Extension', '<p>Running live inside OpenDesk!</p><p>Active document: <strong>' + (tab ? tab.title : 'Home Workspace') + '</strong></p>');
+});
+api.toast('My Custom Utility extension activated!');</textarea>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-p btn-sm" id="btn-dev-install">${I.puzzle} Install &amp; Activate Extension</button>
+                <button class="btn btn-sm" onclick="exportStarterExtension()">${I.download} Export Starter .odext.json</button>
+              </div>
+            </div>
+
+            <div class="card" style="background:var(--sidebar);display:flex;flex-direction:column;gap:8px;font-size:12px;line-height:1.55;">
+              <strong style="font-size:13px;color:var(--text);">OpenDesk Extension SDK Reference</strong>
+              <div><code>api.registerCommand(label, fn)</code> — Registers a runnable command in <strong>Extensions</strong> &amp; the <strong>Tools</strong> menu.</div>
+              <div><code>api.openModal(title, html, buttons)</code> — Opens a centered desktop dialog.</div>
+              <div><code>api.toast(message)</code> — Shows a notification toast.</div>
+              <div><code>api.setStatusBadge(text)</code> — Displays live text in the bottom status bar.</div>
+              <div><code>api.setAccentColor('#hex')</code> — Customizes the workspace accent color.</div>
+              <div><code>api.getActiveTab()</code> — Reads active tab metadata (<code>key</code>, <code>title</code>, <code>filePath</code>, <code>dirty</code>).</div>
+              <div><code>api.openNewDoc('word'|'grid'|'deck'|'pdf')</code> — Opens a new document tab.</div>
+              <div><code>api.storage.get(k) / set(k, v)</code> — Scoped local storage per extension.</div>
+              <div style="margin-top:4px;padding-top:8px;border-top:1px solid var(--border);color:var(--muted);">
+                Share your extension as a single <code>.odext.json</code> file—any user can install it offline via <strong>Install Local Extension…</strong>.
+              </div>
+            </div>
           </div>
         `}
-      `}
+      </div>
     `;
-
-    // Wire Local Backup handlers
-    const pickAndBackup = async () => {
-      const r = await api('/api/backups/pick-and-backup', {});
-      if (r.cancelled) return;
-      if (r.backedUp) { toast(`Backed up ${r.name} locally`); await loadAllData(); renderHome(); }
-      else toast(r.error || 'Backup failed');
-    };
-    document.getElementById('btn-pick-bk')?.addEventListener('click', pickAndBackup);
-    document.getElementById('btn-pick-bk-empty')?.addEventListener('click', pickAndBackup);
-    document.getElementById('btn-chg-bkdir')?.addEventListener('click', async () => {
-      const r = await api('/api/dialog/folder', { target: 'backup' });
-      if (!r.cancelled && r.path) { toast('Backup folder updated'); await loadAllData(); renderHome(); }
+    document.getElementById('btn-ext-sideload')?.addEventListener('click', installLocalExtension);
+    document.getElementById('btn-ext-scaffold')?.addEventListener('click', exportStarterExtension);
+    document.getElementById('inp-ext-search')?.addEventListener('input', (ev) => {
+      state.extSearch = ev.target.value;
+      renderHome();
+      const el = document.getElementById('inp-ext-search');
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     });
-    document.getElementById('btn-toggle-autobk')?.addEventListener('click', async () => {
-      await api('/api/settings', { autoBackupOnSave: bk.autoBackupOnSave ? '0' : '1' });
-      await loadAllData(); renderHome();
+    c.querySelectorAll('[data-inst-mkt]').forEach(b => b.onclick = () => installMarketplaceExtension(b.dataset.instMkt));
+    c.querySelectorAll('[data-tog-plg]').forEach(b => b.onclick = () => toggleExtension(b.dataset.togPlg, b.dataset.togNext === '1'));
+    c.querySelectorAll('[data-uninst-plg]').forEach(b => b.onclick = () => uninstallExtension(b.dataset.uninstPlg, b.dataset.uninstName));
+    c.querySelectorAll('[data-run-plg]').forEach(b => b.onclick = () => {
+      const cmd = state.pluginCommands.find(x => x.pluginId === b.dataset.runPlg);
+      if (cmd) cmd.handler();
     });
-    c.querySelectorAll('[data-ver-snap]').forEach(btn => {
-      btn.onclick = async () => {
-        const r = await api('/api/backups/verify', { id: btn.dataset.verSnap });
-        toast(r.verified ? `Integrity Verified ✓ (SHA-256 ${r.sha256}…)` : 'WARNING: Snapshot checksum mismatch!');
-      };
-    });
-
-    // Wire Optional Cloud Backup handlers
-    document.getElementById('btn-cl-submit')?.addEventListener('click', async () => {
-      const errEl = document.getElementById('cl-auth-err');
-      const email = document.getElementById('cl-email').value.trim();
-      const password = document.getElementById('cl-pass').value;
-      const displayName = document.getElementById('cl-name')?.value.trim() || '';
-      if (!email || !email.includes('@')) { errEl.textContent = 'Enter a valid email address.'; return; }
-      if (password.length < 6) { errEl.textContent = 'Password must be at least 6 characters.'; return; }
-      errEl.textContent = 'Connecting…';
-      const ep = state.cloudAuthMode === 'signup' ? '/api/cloud/register' : '/api/cloud/login';
-      const r = await api(ep, { email, password, displayName });
-      if (r.token) {
-        toast('Optional Cloud Backup enabled');
-        await loadAllData(); renderHome();
+    document.getElementById('btn-dev-install')?.addEventListener('click', async () => {
+      const id = (document.getElementById('dev-ext-id')?.value || '').trim().toLowerCase();
+      const name = (document.getElementById('dev-ext-name')?.value || '').trim();
+      const description = (document.getElementById('dev-ext-desc')?.value || '').trim();
+      const code = document.getElementById('dev-ext-code')?.value || '';
+      const r = await api('/api/plugins/install', { id, name, version: '1.0.0', author: state.status?.authorName || 'Local Developer', category: 'Developer', description, permissions: 'ui:modal,ui:toast,commands,status,storage', source: 'developer', code });
+      if (r.installed) {
+        toast(`Installed & activated "${name}"`);
+        await loadAndRunPlugins();
+        state.extTab = 'installed';
+        renderHome();
       } else {
-        errEl.textContent = r.error || 'Authentication failed.';
+        toast(r.error || 'Could not install custom extension');
       }
     });
-    document.getElementById('btn-cl-logout')?.addEventListener('click', async () => {
-      await api('/api/cloud/logout', {});
-      toast('Signed out of Optional Cloud Backup (local files untouched)');
-      await loadAllData(); renderHome();
-    });
-    document.getElementById('btn-cl-enc')?.addEventListener('click', async () => {
-      await api('/api/cloud/config', { encrypt: s.cloudEncrypt ? '0' : '1' });
-      await loadAllData(); renderHome();
-    });
-    document.getElementById('sel-cl-sync')?.addEventListener('change', async (e) => {
-      await api('/api/cloud/config', { syncMode: e.target.value });
-      toast('Cloud sync policy saved'); await loadAllData();
-    });
-    document.getElementById('btn-cl-refresh')?.addEventListener('click', async () => {
-      await loadAllData(); renderHome(); toast('Cloud backup list refreshed');
-    });
-    document.getElementById('btn-cl-upload-all')?.addEventListener('click', async () => {
-      toast('Encrypting & uploading recent files…');
-      const r = await api('/api/cloud/upload', {});
-      if (r.uploaded > 0) toast(`Uploaded ${r.uploaded} ${r.encrypted ? 'encrypted ' : ''}file(s) to Cloud Backup`);
-      else toast(r.error || 'No recent local files found to upload yet');
-      await loadAllData(); renderHome();
-    });
-    c.querySelectorAll('[data-cl-rest]').forEach(btn => {
-      btn.onclick = async () => {
-        const r = await api('/api/cloud/restore', { id: btn.dataset.clRest, name: btn.dataset.clName, appKey: btn.dataset.clApp });
-        if (r.cancelled) return;
-        if (r.restored) { toast(`Decrypted & restored ${r.name}`); await loadAllData(); renderHome(); }
-        else toast(r.error || 'Cloud restore failed');
-      };
-    });
-    c.querySelectorAll('[data-cl-del]').forEach(btn => {
-      btn.onclick = async () => {
-        await api('/api/cloud/delete', { id: btn.dataset.clDel });
-        toast('Deleted cloud backup copy'); await loadAllData(); renderHome();
-      };
-    });
+
+  } else if (state.sec === 'backups') {
+    c.innerHTML = `
+      <div class="ws-header">
+        <div>
+          <h1 class="ws-title">Backup &amp; Restore</h1>
+          <div class="ws-sub">Scheduled for a future OpenDesk release — currently locked while local editing, extensions, and core modules stabilize.</div>
+        </div>
+        <span class="badge-cloud" style="padding:4px 10px;font-size:11.5px;">${I.lock} Locked · Coming Soon</span>
+      </div>
+
+      <div class="panel" style="padding:36px 28px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;">
+        <div class="empty-ico" style="width:52px;height:52px;color:var(--brand);background:var(--brand-s);">${I.lock}</div>
+        <h2 style="margin:0;font-size:17px;color:var(--text);">Backup &amp; Restore Is Locked for an Upcoming Release</h2>
+        <div style="max-width:520px;font-size:13px;color:var(--text2);line-height:1.6;">
+          Your documents are still saved directly and safely to your computer whenever you press <code>Ctrl+S</code> or use <strong>File → Save</strong>. Automated Snapshot History, One-Click Restore, and Encrypted Cloud Sync are locked right now and will be unlocked in a future release.
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;width:100%;max-width:720px;margin-top:8px;text-align:left;">
+          <div class="card" style="background:var(--sidebar);">
+            <strong style="font-size:12.5px;">Incremental Local Snapshots</strong>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">Automatic SHA-256 verified version history on every save.</div>
+          </div>
+          <div class="card" style="background:var(--sidebar);">
+            <strong style="font-size:12.5px;">Point-in-Time Restore</strong>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">Compare and restore any previous version with one click.</div>
+          </div>
+          <div class="card" style="background:var(--sidebar);">
+            <strong style="font-size:12.5px;">Optional Encrypted Cloud</strong>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">Client-side AES-256 encrypted backup with zero forced sign-in.</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn btn-p btn-sm" onclick="state.sec='home';renderHome();">Return to Home</button>
+          <button class="btn btn-sm" onclick="openBrowseSection()">${I.drive} Browse PC Files</button>
+        </div>
+      </div>
+    `;
 
   } else if (state.sec === 'defaults') {
     const groups = state.associations?.groups || [];
@@ -3735,68 +3964,147 @@ function renderHome() {
     });
 
   } else if (state.sec === 'help') {
-    const diagText = `OpenDesk Suite v${s.version} (Proudly Made in India · Free & Open-Source Alternative to WPS Office)\nRuntime: ${s.engine}\nNative Win32 Window: ${s.nativeWindow ? 'Active (WebView2)' : 'Web Host Mode'}\nInstall Directory: ${s.installDir || 'N/A'}\nSystem Memory: ${s.ramGB} GB\nGraphics Mode: ${s.gpuMode || 'webgl'}\nLanguage: ${s.lang || 'en'}\nData Directory: ${s.dataDir}\nBackup Directory: ${s.backupDir}\nStrict Offline Mode: ${s.offlineMode ? 'Enabled' : 'Disabled'}\nOptional Cloud Backup: ${s.cloudSignedIn ? s.cloudEmail : 'Disabled (Local-First)'}\nInstalled Engines: ${s.modules.filter(m=>m.installed).map(m=>m.name+' v'+m.version).join(', ') || 'None'}\nRecent Files: ${state.recent.length} | Local Snapshots: ${state.backups.snapshots?.length || 0}`;
+    const diagText = `OpenDesk Suite v${s.version} (Proudly Made in India · Free & Open-Source Alternative to WPS Office)\nRuntime: ${s.engine}\nNative Win32 Window: ${s.nativeWindow ? 'Active (WebView2)' : 'Web Host Mode'}\nInstall Directory: ${s.installDir || 'N/A'}\nSystem Memory: ${s.ramGB} GB\nGraphics Mode: ${s.gpuMode || 'webgl'}\nLanguage: ${s.lang || 'en'}\nData Directory: ${s.dataDir}\nPlugins Directory: ${state.pluginsDir || 'N/A'}\nInstalled Extensions: ${(state.plugins || []).length}\nStrict Offline Mode: ${s.offlineMode ? 'Enabled' : 'Disabled'}\nInstalled Engines: ${s.modules.filter(m=>m.installed).map(m=>m.name+' v'+m.version).join(', ') || 'None'}\nRecent Files: ${state.recent.length}`;
+    const htabs = [
+      { id: 'overview',  ico: I.book,     lbl: 'Overview & Guide' },
+      { id: 'shortcuts', ico: I.grid,     lbl: 'Keyboard Shortcuts' },
+      { id: 'legal',     ico: I.shield,   lbl: 'Terms & Privacy' },
+      { id: 'licenses',  ico: I.check,    lbl: 'Open-Source Licenses' },
+      { id: 'about',     ico: I.help,     lbl: 'About & Diagnostics' }
+    ];
+    let hpane = '';
+    if (state.helpTab === 'overview') {
+      hpane = `
+        <h2 class="settings-pane-h">OpenDesk Help &amp; User Guide</h2>
+        <div class="settings-pane-sub">Everything you need to work productively with Word, Excel, Presentation, PDF, Browse PC, and Extensions.</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:14px;">
+          <div class="card" style="background:var(--sidebar);">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">${appBadge('word','app-badge-sm')}<strong>Word Processor (.docx / .odt / .rtf)</strong></div>
+            <div style="font-size:12px;color:var(--text2);line-height:1.55;">Styles, tables, images, headers/footers, comments, track changes, find &amp; replace, zoom, word count, and PDF export.</div>
+          </div>
+          <div class="card" style="background:var(--sidebar);">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">${appBadge('grid','app-badge-sm')}<strong>Spreadsheet (.xlsx / .csv / .ods)</strong></div>
+            <div style="font-size:12px;color:var(--text2);line-height:1.55;">Formula bar, 100+ spreadsheet functions, sorting, filters, formatting, charts, multi-sheet navigation, and large workbook support.</div>
+          </div>
+          <div class="card" style="background:var(--sidebar);">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">${appBadge('deck','app-badge-sm')}<strong>Presentation (.pptx / .odp)</strong></div>
+            <div style="font-size:12px;color:var(--text2);line-height:1.55;">Slide layouts, thumbnail navigator, themes, shapes, speaker notes, presenter mode, and clean PPTX/PDF export.</div>
+          </div>
+          <div class="card" style="background:var(--sidebar);">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">${appBadge('pdf','app-badge-sm')}<strong>PDF Studio &amp; Local OCR (.pdf)</strong></div>
+            <div style="font-size:12px;color:var(--text2);line-height:1.55;">View, zoom, search, rotate, annotate, merge, split, compress, sign, print, and run 100% offline OCR with zero uploads.</div>
+          </div>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--text2);line-height:1.6;">
+          <strong style="color:var(--text);">Common Desktop Workflows</strong>
+          <div><strong>• Opening Local &amp; OneDrive Files:</strong> Use <strong>Open (Browse PC)</strong> in the left rail (<code>Ctrl+Shift+O</code>) or <strong>File → Open File…</strong> (<code>Ctrl+O</code>). Files marked <span class="badge-local">Local</span> open immediately; files marked <span class="badge-cloud">Cloud-Only</span> require OneDrive syncing or "Always keep on this device" in File Explorer.</div>
+          <div><strong>• Drag &amp; Drop:</strong> Drag any supported file directly from Windows File Explorer onto OpenDesk to open it in a new tab.</div>
+          <div><strong>• Side-by-Side Split View:</strong> Open two documents and click <strong>Split View</strong> in the document bar (or right-click a tab). Opening any new document automatically exits Split View so new files always open full-width.</div>
+          <div><strong>• Extensions &amp; Developer Plugins:</strong> Open <strong>Plugins</strong> in the left rail to install extensions from the Marketplace, sideload a local <code>.odext/.json</code> package, or build your own in Developer Studio.</div>
+        </div>
+      `;
+    } else if (state.helpTab === 'shortcuts') {
+      const scRows = [
+        ['Ctrl + N', 'Create a new document, workbook, presentation, or PDF'],
+        ['Ctrl + O', 'Open native Windows file dialog'],
+        ['Ctrl + Shift + O', 'Open Browse PC desktop file explorer'],
+        ['Ctrl + S', 'Save active document locally'],
+        ['Ctrl + W', 'Close active document tab'],
+        ['Ctrl + Tab / Ctrl + Shift + Tab', 'Switch to next / previous open tab'],
+        ['Ctrl + K', 'Focus global document & template search'],
+        ['Ctrl + 1 / 2 / 3 / 4', 'Launch or switch to Word, Excel, Presentation, or PDF'],
+        ['Ctrl + + / Ctrl + - / Ctrl + 0', 'Zoom In, Zoom Out, or Reset Workspace Zoom (100%)'],
+        ['Ctrl + Q', 'Exit OpenDesk (with confirmation dialog)'],
+        ['Esc', 'Dismiss open dialog or dropdown menu']
+      ];
+      hpane = `
+        <h2 class="settings-pane-h">Keyboard Shortcuts Reference</h2>
+        <div class="settings-pane-sub">Standard Windows desktop productivity shortcuts supported across the OpenDesk shell and document modules.</div>
+        <table class="doc-table">
+          <thead><tr><th style="width:230px;">Shortcut</th><th>Action</th></tr></thead>
+          <tbody>
+            ${scRows.map(([k, desc]) => `<tr><td><span class="code-pill">${esc(k)}</span></td><td>${esc(desc)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+    } else if (state.helpTab === 'legal') {
+      hpane = `
+        <h2 class="settings-pane-h">Terms of Service &amp; Privacy Policy</h2>
+        <div class="settings-pane-sub">Clear, transparent legal commitments — zero ads, zero hidden telemetry, and 100% local document ownership.</div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card">
+            <h3 style="margin:0 0 8px;font-size:13.5px;color:var(--text);">Terms of Service</h3>
+            <pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.6;color:var(--text2);">${esc(LEGAL.terms)}</pre>
+          </div>
+          <div class="card">
+            <h3 style="margin:0 0 8px;font-size:13.5px;color:var(--text);">Privacy Policy</h3>
+            <pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.6;color:var(--text2);">${esc(LEGAL.privacy)}</pre>
+          </div>
+        </div>
+      `;
+    } else if (state.helpTab === 'licenses') {
+      hpane = `
+        <h2 class="settings-pane-h">Open-Source License &amp; Third-Party Notices</h2>
+        <div class="settings-pane-sub">OpenDesk Suite is licensed under the Apache License 2.0 and includes verifiable SHA-256 offline engines.</div>
+        <div class="card">
+          <pre style="margin:0;white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.6;color:var(--text2);">${esc(LEGAL.licenses)}</pre>
+        </div>
+        <div class="card" style="margin-top:10px;font-size:12px;color:var(--text2);line-height:1.55;">
+          <strong>Security &amp; Authenticode Signing:</strong> All downloaded office engines and suite updates are verified with Windows BCrypt SHA-256 before execution. Releases are signed via self-signed/open-source Authenticode workflows and published transparently on GitHub at <span class="code-pill">https://github.com/Harsh-singh-9326/opendesk</span>.
+        </div>
+      `;
+    } else {
+      hpane = `
+        <h2 class="settings-pane-h">About OpenDesk &amp; System Diagnostics</h2>
+        <div class="settings-pane-sub">Version information, runtime details, and one-click diagnostic export for support and bug reports.</div>
+        <div class="about-hero" style="margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:14px;flex:1;min-width:240px;">
+            <img src="/opendesk-logo.png" alt="OpenDesk" width="52" height="52" style="flex-shrink:0;display:block;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:16px;">OpenDesk Suite v${esc(s.version)}</strong>
+                <span class="india-pill">
+                  <span class="india-flag" aria-hidden="true"><i style="background:#FF9933;"></i><i style="background:#FFFFFF;"></i><i style="background:#138808;"></i></span>
+                  <span>Proudly Made in India</span>
+                </span>
+              </div>
+              <div style="font-size:12px;color:var(--text2);margin-top:4px;line-height:1.5;">
+                Free &amp; Open-Source Desktop Office Suite (Apache-2.0) — Word, Excel, Presentation, PDF &amp; Extensions in one native Win32 + WebView2 application.
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" id="btn-copy-diag">${I.copy} Copy Diagnostics</button>
+            <button class="btn btn-sm btn-p" id="btn-export-diag">${I.download} Export .txt</button>
+          </div>
+        </div>
+        <pre style="margin:0;background:var(--sidebar);border:1px solid var(--border);padding:12px;border-radius:4px;font-size:12px;line-height:1.6;overflow-x:auto;color:var(--text2);">${esc(diagText)}</pre>
+      `;
+    }
     c.innerHTML = `
       <div class="ws-header">
         <div>
-          <h1 class="ws-title">About OpenDesk, Help &amp; Legal</h1>
-          <div class="ws-sub">Free &amp; open-source alternative to WPS Office — proudly engineered in India for privacy-first productivity.</div>
+          <h1 class="ws-title">Help, Documentation &amp; Legal Center</h1>
+          <div class="ws-sub">Guides, keyboard shortcuts, transparent legal terms, open-source licenses, and system diagnostics.</div>
         </div>
-        <button class="btn btn-sm" onclick="state.sec='settings';state.settingsTab='shortcuts';renderHome();">View Keyboard Shortcuts in Settings</button>
+        <button class="btn btn-sm" onclick="state.sec='extensions';renderHome();">${I.puzzle} Open Extensions</button>
       </div>
-
-      <div class="about-hero">
-        <div style="display:flex;align-items:center;gap:16px;flex:1;min-width:260px;">
-          <img src="/opendesk-logo.png" alt="OpenDesk" width="62" height="62" style="flex-shrink:0;display:block;filter:drop-shadow(0 8px 16px rgba(27,101,216,.24));">
-          <div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:17px;">OpenDesk Suite v${esc(s.version)}</strong>
-              <span class="india-pill">
-                <span class="india-flag" aria-hidden="true"><i style="background:#FF9933;"></i><i style="background:#FFFFFF;"></i><i style="background:#138808;"></i></span>
-                <span>Proudly Made in India</span>
-              </span>
-            </div>
-            <div style="font-size:12.5px;color:var(--text2);margin-top:5px;line-height:1.55;">
-              A <strong>100% Free &amp; Open-Source Alternative to WPS Office</strong> unifying Word, Excel, Presentation, and PDF (+ Local OCR) in one fast native desktop suite. Built for speed, privacy, and enterprise reliability — with <strong>zero subscriptions, zero ads, zero telemetry, and zero mandatory paid AI paywalls</strong>.
-            </div>
-          </div>
+      <div class="settings-shell">
+        <div class="settings-nav">
+          ${htabs.map(ht => `<button class="settings-nav-btn ${state.helpTab === ht.id ? 'active' : ''}" data-htab="${ht.id}">${ht.ico}<span>${ht.lbl}</span></button>`).join('')}
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-sm" onclick="showModal('Terms & Conditions', LEGAL.terms)">Terms &amp; Conditions</button>
-          <button class="btn btn-sm" onclick="showModal('Privacy Policy', LEGAL.privacy)">Privacy Policy</button>
-          <button class="btn btn-sm" onclick="showModal('Open-Source Licenses', LEGAL.licenses)">Open-Source Licenses</button>
-        </div>
-      </div>
-
-      <div class="two-col">
-        <div class="card" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:var(--text2);line-height:1.55;">
-          <h3 style="margin:0;font-size:14.5px;color:var(--text);">Security, Verification &amp; Support</h3>
-          <div><strong>• Local-First &amp; Verifiable:</strong> Every downloaded office engine and suite update is verified using Windows BCrypt SHA-256 before installation.</div>
-          <div><strong>• Windows SmartScreen Notice:</strong> Open-source releases not yet signed by a commercial Authenticode CA display "Unknown publisher" until signed via SignPath Foundation (free for open-source), Azure Trusted Signing, or Microsoft Store MSIX.</div>
-          <div><strong>• Drag &amp; Drop Support:</strong> Drag any DOCX, XLSX, PPTX, CSV, TXT, or PDF file from File Explorer directly onto OpenDesk to open it instantly in a new tab.</div>
-          <div><strong>• Source Code &amp; Issue Tracker:</strong> <span class="code-pill">https://github.com/Harsh-singh-9326/opendesk</span></div>
-        </div>
-
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
-            <h3 style="margin:0;font-size:14.5px;">System Diagnostics</h3>
-            <div style="display:flex;gap:6px;">
-              <button class="btn btn-sm" id="btn-copy-diag">${I.copy} Copy</button>
-              <button class="btn btn-sm" id="btn-export-diag">${I.download} Export .txt</button>
-            </div>
-          </div>
-          <pre style="margin:0;background:var(--subtle);padding:12px;border-radius:7px;font-size:12px;line-height:1.55;overflow-x:auto;color:var(--text2);">${esc(diagText)}</pre>
-        </div>
+        <div class="settings-pane">${hpane}</div>
       </div>
     `;
-    document.getElementById('btn-copy-diag').onclick = async () => {
+    c.querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { state.helpTab = b.dataset.htab; renderHome(); });
+    document.getElementById('btn-copy-diag')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(diagText); toast('Diagnostics copied to clipboard'); }
       catch { toast('Could not access clipboard'); }
-    };
-    document.getElementById('btn-export-diag').onclick = async () => {
+    });
+    document.getElementById('btn-export-diag')?.addEventListener('click', async () => {
       const r = await api('/api/diagnostics/export', { content: diagText });
       if (r.saved) toast('Diagnostic report exported');
-    };
+    });
   }
 }
 
@@ -3837,7 +4145,7 @@ document.querySelectorAll('#menubar .menu-btn').forEach(btn => {
         { label: 'Browse PC Folders…', kbd: 'Ctrl+Shift+O', onClick: () => openBrowseSection() },
         { label: 'Templates Gallery', onClick: () => { state.sec = 'templates'; activateTab(null); } },
         'sep',
-        { label: 'Back Up All Recent Documents', onClick: runBackupAll },
+        { label: 'Backup & Restore (Locked — Coming Soon)', disabled: true, onClick: () => {} },
         { label: 'Default File Associations', onClick: () => { state.sec = 'defaults'; activateTab(null); } },
         'sep',
         { label: 'Exit OpenDesk', kbd: 'Ctrl+Q', danger: true, onClick: showExitModal }
@@ -3866,14 +4174,21 @@ document.querySelectorAll('#menubar .menu-btn').forEach(btn => {
       ];
     } else if (m === 'tools') {
       items = [
+        { label: 'Extensions & Plugin Studio', onClick: () => { state.sec = 'extensions'; activateTab(null); } },
+        { label: 'Install Local Extension (.odext/.json)…', onClick: installLocalExtension },
+        'sep',
         { label: 'PDF Studio & Local OCR', onClick: () => openAppTab('pdf') },
-        { label: 'Local & Cloud Backups', onClick: () => { state.sec = 'backups'; activateTab(null); } },
+        { label: 'Backup & Restore (Locked — Coming Soon)', onClick: () => { state.sec = 'backups'; activateTab(null); } },
         { label: 'Default Windows File Associations', onClick: () => { state.sec = 'defaults'; activateTab(null); } },
         { label: 'Enterprise Server & SSO', onClick: () => { state.sec = 'enterprise'; activateTab(null); } },
         'sep',
         { label: 'Updates & Offline Rust Engines', onClick: () => { state.sec = 'updates'; activateTab(null); } },
         { label: 'Settings', onClick: () => { state.sec = 'settings'; activateTab(null); } }
       ];
+      if (state.pluginCommands.length) {
+        items.push('sep');
+        state.pluginCommands.forEach(cmd => items.push({ label: `Plugin: ${cmd.label}`, onClick: cmd.handler }));
+      }
     } else if (m === 'window') {
       items = [
         { label: 'Return to Home', onClick: () => activateTab(null) },
@@ -3886,12 +4201,13 @@ document.querySelectorAll('#menubar .menu-btn').forEach(btn => {
       }
     } else if (m === 'help') {
       items = [
-        { label: 'Keyboard Shortcuts', onClick: () => { state.sec = 'settings'; state.settingsTab = 'shortcuts'; activateTab(null); } },
-        { label: 'System Diagnostics & Support', onClick: () => { state.sec = 'help'; activateTab(null); } },
+        { label: 'User Guide & Getting Started', onClick: () => { state.sec = 'help'; state.helpTab = 'overview'; activateTab(null); } },
+        { label: 'Keyboard Shortcuts', onClick: () => { state.sec = 'help'; state.helpTab = 'shortcuts'; activateTab(null); } },
         'sep',
-        { label: 'Terms of Service', onClick: () => showModal('Terms of Service', LEGAL.terms) },
-        { label: 'Privacy Policy', onClick: () => showModal('Privacy Policy', LEGAL.privacy) },
-        { label: 'About OpenDesk Suite', onClick: () => { state.sec = 'help'; activateTab(null); } }
+        { label: 'Terms of Service & Privacy Policy', onClick: () => { state.sec = 'help'; state.helpTab = 'legal'; activateTab(null); } },
+        { label: 'Open-Source Licenses', onClick: () => { state.sec = 'help'; state.helpTab = 'licenses'; activateTab(null); } },
+        'sep',
+        { label: 'About OpenDesk & Diagnostics', onClick: () => { state.sec = 'help'; state.helpTab = 'about'; activateTab(null); } }
       ];
     }
     showContextMenu(rc.left, rc.bottom + 2, items);
@@ -4144,6 +4460,7 @@ window.addEventListener('keydown', (e) => {
   } catch {}
 
   await loadAllData();
+  await loadAndRunPlugins();
   setTheme(state.status.theme || 'light');
   renderHome();
 
