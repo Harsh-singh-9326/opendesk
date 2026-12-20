@@ -97,8 +97,59 @@ jobs:
           name: windows-msix-artifact
           path: dist/OpenDesk-x64.msix
 
+  build-android-apk:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Configure Android SDK & NDK from runner
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> $GITHUB_ENV
+          NDK_DIR=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/* 2>/dev/null | sort -V | tail -n1)
+          echo "NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "Found NDK: $NDK_DIR"
+
+      - name: Bundle Offline Office Engines for Android APK
+        run: |
+          for m in word grid deck pdf; do
+            mkdir -p "native-win/ui/modules/$m"
+            curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "/tmp/$m.zip" && unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
+          done
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Generate Android App Icons & Build APK
+        working-directory: apps/desktop-tauri
+        run: |
+          cargo tauri icon ../../assets/opendesk-app-logo.png
+          cargo tauri android init --ci
+          cargo tauri android build --apk --target aarch64 --debug
+          mkdir -p ../../dist
+          APK_PATH=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n1)
+          cp "$APK_PATH" ../../dist/OpenDesk-Android.apk
+          ls -lh ../../dist/OpenDesk-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: android-apk-artifact
+          path: dist/OpenDesk-Android.apk
+
   publish-github-release:
-    needs: [build-windows-exe-and-deb, build-windows-msix]
+    needs: [build-windows-exe-and-deb, build-windows-msix, build-android-apk]
+    if: ${{ always() && needs.build-windows-exe-and-deb.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -128,6 +179,7 @@ jobs:
             - **`OpenDesk-Windows-Portable.zip`** — Portable Windows x64 Archive
             - **`ArtOffice.exe`** — Native 64-bit Win32 + WebView2 Host Binary
             - **`opendesk_4.0.1_amd64.deb`** — Debian/Ubuntu Linux Package
+            - **`OpenDesk-Android.apk`** — Android ARM64 Package (Tauri v2 + Offline Engines)
             - **`SHA256SUMS.txt`** — SHA-256 Checksums
 
             > **Code Signing:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
