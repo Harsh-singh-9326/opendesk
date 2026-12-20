@@ -49,15 +49,31 @@ jobs:
           done
           ls -lh native-win/ui/mobile-editors/ native-win/ui/mobile-editors/vendor/
 
+      - name: Cache Tauri CLI
+        id: cache-tauri-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-v2-ubuntu-24.04
+
       - name: Install Tauri CLI
+        if: steps.cache-tauri-cli.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --version "^2" --locked
 
       - name: Generate Android App Icons & Build APK
         working-directory: apps/desktop-tauri
         run: |
+          set -o pipefail
           cargo tauri icon ../../assets/opendesk-app-logo.png
           cargo tauri android init --ci
-          cargo tauri android build --apk --target aarch64 --debug
+          if ! cargo tauri android build --apk --target aarch64 --debug 2>&1 | tee /tmp/android-build.log; then
+            echo "First Android build attempt failed — retrying once..."
+            if ! cargo tauri android build --apk --target aarch64 --debug 2>&1 | tee /tmp/android-build.log; then
+              ERR_TAIL=$(tail -n 25 /tmp/android-build.log | tr '\n' ' ' | sed 's/%/%25/g')
+              echo "::error::Android APK build failed: $ERR_TAIL"
+              exit 1
+            fi
+          fi
           mkdir -p ../../dist
           APK_PATH=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n1)
           test -n "$APK_PATH"
