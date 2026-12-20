@@ -15,10 +15,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Verify Native Metadata & Tests
         run: |
           npm test
-          node --test tests/phase1a.test.js tests/enterprise-phases.test.js tests/security-and-shortcuts.test.js
+          node --test tests/phase1a.test.js tests/enterprise-phases.test.js tests/security-and-shortcuts.test.js tests/v4-desktop-ux.test.js
 
       - name: Sign with Azure Trusted Signing (when secrets configured)
         if: ${{ secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SIGNING_ENDPOINT != '' }}

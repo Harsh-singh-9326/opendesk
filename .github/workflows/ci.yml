@@ -8,21 +8,23 @@ on:
 
 jobs:
   test-and-verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install dependencies
+        run: npm ci
       - name: Run core unit & document format round-trip tests
         run: npm test
-      - name: Run Phase 1A Default Apps, i18n, WCAG & UI verification tests
-        run: node --test tests/phase1a.test.js
+      - name: Run Phase 1A, Enterprise, Security & v4.0 Desktop UX tests
+        run: node --test tests/phase1a.test.js tests/enterprise-phases.test.js tests/security-and-shortcuts.test.js tests/v4-desktop-ux.test.js
       - name: Verify license & trademark policy
         run: npm run verify:licenses
 
   windows-native-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: test-and-verify
     steps:
       - uses: actions/checkout@v4
@@ -30,9 +32,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-win32 nsis
       - name: Cross-compile OpenDesk 64-bit native Windows host
         run: |
+          mkdir -p dist
           cd native-win
-          x86_64-w64-mingw32-windres resource.rc -O coff -o resource.o
-          x86_64-w64-mingw32-g++ -std=c++17 -O2 -Wall -Wextra -mwindows -municode -static ArtOfficeServer.cpp resource.o -o ../dist/ArtOffice.exe -lws2_32 -lwinhttp -lbcrypt -lshell32 -lole32 -lcomdlg32
-          x86_64-w64-mingw32-strip ../dist/ArtOffice.exe
+          x86_64-w64-mingw32-windres resource.rc -O coff -o resource.res
+          x86_64-w64-mingw32-g++ -std=c++17 -O2 -s -Wall -Wno-unused-function -Wno-unknown-pragmas -municode -mwindows -Iwebview2 ArtOfficeServer.cpp resource.res -o ../dist/ArtOffice.exe -static-libgcc -static-libstdc++ -lws2_32 -lwinhttp -lbcrypt -lcomdlg32 -lole32 -luuid -lshell32 -ladvapi32 -luser32 -lgdi32
       - name: Build lightweight NSIS installer & feedback uninstaller
         run: makensis -V2 installer/windows/ArtOfficeOnlineSetup.nsi

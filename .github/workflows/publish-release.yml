@@ -11,14 +11,14 @@ permissions:
 
 jobs:
   build-windows-exe-and-deb:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install MinGW-w64 & NSIS
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64 nsis zip
+          sudo apt-get install -y g++-mingw-w64-x86-64-win32 nsis zip
 
       - name: Compile Native Win32 + WebView2 Host (ArtOffice.exe)
         working-directory: native-win
@@ -28,7 +28,7 @@ jobs:
           x86_64-w64-mingw32-g++ -std=c++17 -O2 -s -Wall -Wno-unused-function -Wno-unknown-pragmas -municode -mwindows \
             -Iwebview2 ArtOfficeServer.cpp resource.res \
             -o ../dist/ArtOffice.exe \
-            -static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic \
+            -static-libgcc -static-libstdc++ \
             -lws2_32 -lwinhttp -lbcrypt -lcomdlg32 -lole32 -luuid -lshell32 -ladvapi32 -luser32 -lgdi32
 
       - name: Build Lightweight Online Installer (OpenDesk-Setup.exe)
@@ -97,31 +97,9 @@ jobs:
           name: windows-msix-artifact
           path: dist/OpenDesk-x64.msix
 
-  build-android-apk:
-    runs-on: ubuntu-22.04
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
-      - run: cargo install tauri-cli --version "^2" --locked
-      - name: Build OpenDesk Android APK
-        working-directory: apps/desktop-tauri
-        run: cargo tauri android init --ci && cargo tauri android build --apk --debug
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: android-apk-artifact
-          path: apps/desktop-tauri/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-
   publish-github-release:
-    needs: [build-windows-exe-and-deb, build-windows-msix, build-android-apk]
-    if: ${{ always() && needs.build-windows-exe-and-deb.result == 'success' }}
-    runs-on: ubuntu-22.04
+    needs: [build-windows-exe-and-deb, build-windows-msix]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
