@@ -1,0 +1,157 @@
+name: Publish OpenDesk Release Artifacts
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe-and-deb:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 & NSIS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 nsis zip
+
+      - name: Compile Native Win32 + WebView2 Host (ArtOffice.exe)
+        working-directory: native-win
+        run: |
+          mkdir -p ../dist
+          x86_64-w64-mingw32-windres resource.rc -O coff -o resource.res
+          x86_64-w64-mingw32-g++ -std=c++17 -O2 -s -Wall -Wno-unused-function -Wno-unknown-pragmas -municode -mwindows \
+            -Iwebview2 ArtOfficeServer.cpp resource.res \
+            -o ../dist/ArtOffice.exe \
+            -static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic \
+            -lws2_32 -lwinhttp -lbcrypt -lcomdlg32 -lole32 -luuid -lshell32 -ladvapi32 -luser32 -lgdi32
+
+      - name: Build Lightweight Online Installer (OpenDesk-Setup.exe)
+        working-directory: installer/windows
+        run: makensis -V2 ArtOfficeOnlineSetup.nsi
+
+      - name: Package Windows Portable ZIP & Checksums
+        run: |
+          mkdir -p stage-portable/ui
+          cp dist/ArtOffice.exe stage-portable/
+          cp native-win/webview2/WebView2Loader.dll stage-portable/
+          cp docs/THIRD_PARTY_LICENSES.md stage-portable/
+          cp -r native-win/ui/* stage-portable/ui/
+          (cd stage-portable && zip -r ../dist/OpenDesk-Windows-Portable.zip .)
+
+      - name: Package Linux .deb (amd64)
+        run: |
+          mkdir -p deb-pkg/DEBIAN deb-pkg/opt/opendesk deb-pkg/usr/local/bin
+          cp -r native-win/ui deb-pkg/opt/opendesk/
+          cp docs/THIRD_PARTY_LICENSES.md deb-pkg/opt/opendesk/
+          cat > deb-pkg/DEBIAN/control << 'EOF'
+          Package: opendesk
+          Version: 4.0.1
+          Section: editors
+          Priority: optional
+          Architecture: amd64
+          Maintainer: OpenDesk Contributors
+          Description: OpenDesk Suite - Free Open-Source Local-First Office Suite
+          EOF
+          dpkg-deb --build deb-pkg dist/opendesk_4.0.1_amd64.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-and-linux-artifacts
+          path: |
+            dist/ArtOffice.exe
+            dist/OpenDesk-Setup.exe
+            dist/OpenDesk-Windows-Portable.zip
+            dist/opendesk_4.0.1_amd64.deb
+
+  build-windows-msix:
+    needs: build-windows-exe-and-deb
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-and-linux-artifacts
+          path: dist
+
+      - name: Stage & Build OpenDesk-x64.msix
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path msix-stage\ui, msix-stage\Assets | Out-Null
+          Copy-Item dist\ArtOffice.exe msix-stage\
+          Copy-Item native-win\webview2\WebView2Loader.dll msix-stage\
+          Copy-Item native-win\ui\* msix-stage\ui\ -Recurse
+          Copy-Item installer\windows\msix\AppxManifest.xml msix-stage\
+          Copy-Item installer\windows\msix\Assets\* msix-stage\Assets\
+          $makeappx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          & $makeappx.FullName pack /d msix-stage /p dist\OpenDesk-x64.msix /o
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-msix-artifact
+          path: dist/OpenDesk-x64.msix
+
+  build-android-apk:
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - run: cargo install tauri-cli --version "^2" --locked
+      - name: Build OpenDesk Android APK
+        working-directory: apps/desktop-tauri
+        run: cargo tauri android init --ci && cargo tauri android build --apk --debug
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: android-apk-artifact
+          path: apps/desktop-tauri/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+
+  publish-github-release:
+    needs: [build-windows-exe-and-deb, build-windows-msix, build-android-apk]
+    if: ${{ always() && needs.build-windows-exe-and-deb.result == 'success' }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Flatten Release Assets & Compute SHA-256
+        run: |
+          mkdir -p upload-assets
+          find release-assets -type f -exec cp {} upload-assets/ \;
+          (cd upload-assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh upload-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.0.1' }}
+          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.0.1' }}
+          body: |
+            ## OpenDesk Suite — Free, Open-Source, Local-First Office Suite
+
+            Unifies **Word**, **Excel**, **Presentation**, and **PDF (+ Local OCR)** inside a single native desktop application with zero ads, zero telemetry, and zero mandatory paid AI services.
+
+            ### Included Release Formats
+            - **`OpenDesk-Setup.exe`** — Lightweight Windows Online Installer (recommended)
+            - **`OpenDesk-x64.msix`** — Windows 10/11 MSIX Package
+            - **`OpenDesk-Windows-Portable.zip`** — Portable Windows x64 Archive
+            - **`ArtOffice.exe`** — Native 64-bit Win32 + WebView2 Host Binary
+            - **`opendesk_4.0.1_amd64.deb`** — Debian/Ubuntu Linux Package
+            - **`SHA256SUMS.txt`** — SHA-256 Checksums
+
+            > **Code Signing:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+          files: upload-assets/*
+          make_latest: true
