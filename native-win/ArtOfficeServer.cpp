@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.1.1";
+static const char*    APP_VERSION_A   = "4.1.2";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -2595,6 +2595,7 @@ static LRESULT CALLBACK OpenDeskWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             DestroyWindow(hwnd);
             return 0;
         case WM_CLOSE:
+            LogLine("WM_CLOSE received");
             if (InterlockedCompareExchange(&g_allowClose, 0, 0) == 0 && g_wv &&
                 InterlockedCompareExchange(&g_hasUnsavedDocs, 0, 0) != 0) {
                 g_wv->ExecuteScript(L"window.showExitModal && window.showExitModal();", nullptr);
@@ -2604,6 +2605,7 @@ static LRESULT CALLBACK OpenDeskWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY:
+            LogLine("WM_DESTROY received — closing OpenDesk");
             if (g_wv) { g_wv->Release(); g_wv = nullptr; }
             if (g_wvController) { g_wvController->Close(); g_wvController->Release(); g_wvController = nullptr; }
             g_mainWnd = nullptr;

@@ -1856,19 +1856,12 @@ async function openInMemoryFile(file) {
 }
 
 async function openLocalFileDialog() {
-  try {
-    const r = await api('/api/dialog/open', {});
-    if (r.cancelled) return;
-    if (r.path) {
-      await loadAllData();
-      openAppTab(r.appKey || detectAppFromPath(r.path), { filePath: r.path });
-      return;
-    }
-    throw new Error(r.error || 'Dialog unavailable');
-  } catch {
-    // Graceful browser file-picker fallback if native dialog is unavailable (e.g. Web Preview)
-    const inp = document.getElementById('od-fallback-file-input');
-    if (inp) { inp.value = ''; inp.click(); }
+  // Use WebView2's built-in Chromium Windows file picker (same picker used by the Rust engines)
+  // so Open button is always enabled for DOCX, XLSX, PPTX, PDF, and OneDrive cloud files.
+  const inp = document.getElementById('od-fallback-file-input');
+  if (inp) {
+    inp.value = '';
+    inp.click();
   }
 }
 
