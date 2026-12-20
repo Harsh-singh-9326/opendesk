@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: OpenDeskContributors.OpenDesk
+PackageVersion: 4.0.1
+PackageLocale: en-US
+Publisher: OpenDesk Contributors
+PublisherUrl: https://github.com/Harsh-singh-9326/opendesk
+PublisherSupportUrl: https://github.com/Harsh-singh-9326/opendesk/issues
+PrivacyUrl: https://github.com/Harsh-singh-9326/opendesk/blob/main/PRIVACY.md
+PackageName: OpenDesk Suite
+PackageUrl: https://github.com/Harsh-singh-9326/opendesk
+License: Apache-2.0
+LicenseUrl: https://github.com/Harsh-singh-9326/opendesk/blob/main/LICENSE
+ShortDescription: Free, open-source, local-first desktop office suite for Word, Excel, Presentation, and PDF.
+Description: >-
+  OpenDesk Suite unifies Word, Excel, Presentation, and PDF (+ Local OCR) inside a single
+  native 64-bit Win32 + WebView2 desktop application powered by compiled offline Rust engines.
+  100% free, local-first, zero ads, zero telemetry, and zero mandatory paid AI services.
+Tags:
+  - office
+  - word
+  - spreadsheet
+  - excel
+  - presentation
+  - powerpoint
+  - pdf
+  - open-source
+ReleaseNotesUrl: https://github.com/Harsh-singh-9326/opendesk/releases/tag/v4.0.1
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

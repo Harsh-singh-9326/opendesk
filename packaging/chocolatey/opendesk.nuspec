@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>opendesk</id>
+    <version>4.0.1</version>
+    <packageSourceUrl>https://github.com/Harsh-singh-9326/opendesk</packageSourceUrl>
+    <owners>OpenDesk Contributors</owners>
+    <title>OpenDesk Suite (Word, Excel, Presentation, PDF)</title>
+    <authors>OpenDesk Contributors</authors>
+    <projectUrl>https://github.com/Harsh-singh-9326/opendesk</projectUrl>
+    <iconUrl>https://raw.githubusercontent.com/Harsh-singh-9326/opendesk/main/assets/opendesk-app-logo.png</iconUrl>
+    <licenseUrl>https://github.com/Harsh-singh-9326/opendesk/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/Harsh-singh-9326/opendesk</projectSourceUrl>
+    <docsUrl>https://github.com/Harsh-singh-9326/opendesk#readme</docsUrl>
+    <bugTrackerUrl>https://github.com/Harsh-singh-9326/opendesk/issues</bugTrackerUrl>
+    <tags>opendesk office word excel spreadsheet presentation pdf opensource</tags>
+    <summary>Free, open-source, local-first desktop office suite for Word, Excel, Presentation, and PDF.</summary>
+    <description>OpenDesk Suite unifies Word, Excel, Presentation, and PDF (+ Local OCR) inside a single native 64-bit Win32 + WebView2 desktop application powered by compiled offline Rust engines. 100% free, local-first, zero ads, zero telemetry, and zero mandatory paid AI services.</description>
+    <releaseNotes>https://github.com/Harsh-singh-9326/opendesk/releases/tag/v4.0.1</releaseNotes>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
