@@ -124,7 +124,9 @@ jobs:
         run: |
           for m in word grid deck pdf; do
             mkdir -p "native-win/ui/modules/$m"
-            curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "/tmp/$m.zip" && unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
+            (curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" || \
+             curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "/tmp/$m.zip") && \
+            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
           done
 
       - name: Install Tauri CLI
@@ -152,26 +154,74 @@ jobs:
     if: ${{ always() && needs.build-windows-exe-and-deb.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
 
-      - name: Flatten Release Assets & Compute SHA-256
+      - name: Flatten Release Assets, Bundle Offline Engine Archives & Compute SHA-256
+        env:
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.1' }}
         run: |
           mkdir -p upload-assets
           find release-assets -type f -exec cp {} upload-assets/ \;
+
+          # Include UI & WebView2 bootstrap assets for self-update & recovery
+          cp native-win/webview2/WebView2Loader.dll upload-assets/WebView2Loader.dll
+          cp native-win/ui/index.html upload-assets/index.html
+          cp native-win/ui/opendesk-logo.png upload-assets/opendesk-logo.png
+          cp native-win/ui/favicon.ico upload-assets/favicon.ico
+
+          # Bundle offline engine packages on GitHub Releases CDN (try previous GitHub Release first, fallback to bootstrap mirror)
+          declare -A EXPECT_SHA=(
+            [word]="77f63a68bbaf1da029980cc3400cc7ee79abdf88cb702bf08d1e1ca562ec8db2"
+            [grid]="1cf919744f0e7862266b9218c8b580e63a29691bf458f4a96ee7e4a7953a0f88"
+            [deck]="1f1c3179156f2c1c73cf34c001f89ba04378a1d27ce95235a4b195826a72157b"
+            [pdf]="1d66e1b9e81b1a73b32190c3100663353eb4da69e658a87613e418c57b366643"
+          )
+          for m in word grid deck pdf; do
+            echo "Fetching engine package $m.zip..."
+            if ! curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "upload-assets/$m.zip"; then
+              curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "upload-assets/$m.zip"
+            fi
+            ACTUAL=$(sha256sum "upload-assets/$m.zip" | awk '{print $1}')
+            if [ "$ACTUAL" != "${EXPECT_SHA[$m]}" ]; then
+              echo "ERROR: SHA-256 mismatch for $m.zip (got $ACTUAL, expected ${EXPECT_SHA[$m]})"
+              exit 1
+            fi
+          done
+
+          # Generate version.json for in-app GitHub Releases auto-updater
+          VER="${TAG_NAME#v}"
+          BASE="https://github.com/Harsh-singh-9326/opendesk/releases/download/${TAG_NAME}"
+          EXE_SHA=$(sha256sum upload-assets/ArtOffice.exe | awk '{print $1}')
+          UI_SHA=$(sha256sum upload-assets/index.html | awk '{print $1}')
+          DLL_SHA=$(sha256sum upload-assets/WebView2Loader.dll | awk '{print $1}')
+          cat > upload-assets/version.json << EOF
+          {
+            "version": "${VER}",
+            "exeUrl": "${BASE}/ArtOffice.exe",
+            "sha256": "${EXE_SHA}",
+            "uiUrl": "${BASE}/index.html",
+            "uiSha256": "${UI_SHA}",
+            "webview2DllUrl": "${BASE}/WebView2Loader.dll",
+            "webview2DllSha256": "${DLL_SHA}"
+          }
+          EOF
+
           (cd upload-assets && sha256sum * > SHA256SUMS.txt)
           ls -lh upload-assets
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.0.1' }}
-          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.0.1' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.1' }}
+          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.1' }}
           body: |
             ## OpenDesk Suite — Free, Open-Source, Local-First Office Suite
 
-            Unifies **Word**, **Excel**, **Presentation**, and **PDF (+ Local OCR)** inside a single native desktop application with zero ads, zero telemetry, and zero mandatory paid AI services.
+            Unifies **Word**, **Excel**, **Presentation**, and **PDF (+ Local OCR)** inside a single native desktop application with zero ads, zero telemetry, and zero mandatory cloud sign-in.
 
             ### Included Release Formats
             - **`OpenDesk-Setup.exe`** — Lightweight Windows Online Installer (recommended)
@@ -179,9 +229,8 @@ jobs:
             - **`OpenDesk-Windows-Portable.zip`** — Portable Windows x64 Archive
             - **`ArtOffice.exe`** — Native 64-bit Win32 + WebView2 Host Binary
             - **`opendesk_4.0.1_amd64.deb`** — Debian/Ubuntu Linux Package
-            - **`OpenDesk-Android.apk`** — Android ARM64 Package (Tauri v2 + Offline Engines)
-            - **`SHA256SUMS.txt`** — SHA-256 Checksums
+            - **`SHA256SUMS.txt`** — SHA-256 Checksums for verifying downloaded binaries
 
-            > **Code Signing:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+            Offline office engine packages (`word.zip`, `grid.zip`, `deck.zip`, `pdf.zip`) are also hosted directly on this GitHub Release so OpenDesk downloads and verifies them over HTTPS without relying on external development servers.
           files: upload-assets/*
           make_latest: true

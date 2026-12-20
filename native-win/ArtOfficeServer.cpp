@@ -41,8 +41,10 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.4.0";
-static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
+static const char*    APP_VERSION_A   = "4.4.1";
+static const wchar_t* SELF_UPDATE_URL = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/version.json";
+static const wchar_t* SELF_UPDATE_URL_FALLBACK = L"http://103.135.121.152:8080/native/version.json";
+static const wchar_t* GH_RELEASE_LATEST_BASE   = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
 static const wchar_t* OPENDESK_WND_CLASS = L"OpenDeskMainWindowClass";
@@ -78,6 +80,8 @@ struct ModuleSpec {
     const char*    version;
     const char*    desc;
     const wchar_t* webUrl;
+    const wchar_t* webUrlFallback;
+    const wchar_t* webUrlMirror;
     const wchar_t* webSha256;
     int            sizeMB;
 };
@@ -86,6 +90,8 @@ static const ModuleSpec MODULES[4] = {
     {
         "word", L"word", "Word", L"Word", "4.0.2",
         "Full Offline Word Processor — 683 commands, Ribbon UI, Track Changes, Citations, Mail Merge, DOCX/ODT/RTF/PDF",
+        L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/word.zip",
+        L"https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.1/word.zip",
         L"http://103.135.121.152:8080/packages/word.zip",
         L"77f63a68bbaf1da029980cc3400cc7ee79abdf88cb702bf08d1e1ca562ec8db2",
         42
@@ -93,6 +99,8 @@ static const ModuleSpec MODULES[4] = {
     {
         "grid", L"grid", "Excel", L"Excel", "4.0.2",
         "Full Offline Excel Spreadsheet — 507 Excel functions (XLOOKUP/LET/LAMBDA), PivotTables, Charts, Solver, XLSX/XLS/CSV",
+        L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/grid.zip",
+        L"https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.1/grid.zip",
         L"http://103.135.121.152:8080/packages/grid.zip",
         L"1cf919744f0e7862266b9218c8b580e63a29691bf458f4a96ee7e4a7953a0f88",
         14
@@ -100,6 +108,8 @@ static const ModuleSpec MODULES[4] = {
     {
         "deck", L"deck", "Presentation", L"Presentation", "4.0.2",
         "Full Offline Presentation Studio — 180 shapes, 48 transitions, Animations, Slide Masters, Presenter View, PPTX/PPT/PDF",
+        L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/deck.zip",
+        L"https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.1/deck.zip",
         L"http://103.135.121.152:8080/packages/deck.zip",
         L"1f1c3179156f2c1c73cf34c001f89ba04378a1d27ce95235a4b195826a72157b",
         14
@@ -107,6 +117,8 @@ static const ModuleSpec MODULES[4] = {
     {
         "pdf", L"pdf", "PDF", L"PDF", "4.0.2",
         "Full Offline PDF Studio — High-DPI Viewer, Local OCR, Redaction, Forms, Signatures, Merge/Split, Encryption, PDF/A",
+        L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/pdf.zip",
+        L"https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.1/pdf.zip",
         L"http://103.135.121.152:8080/packages/pdf.zip",
         L"1d66e1b9e81b1a73b32190c3100663353eb4da69e658a87613e418c57b366643",
         47
@@ -1307,11 +1319,13 @@ static bool WinHttpDownload(int taskIdx, const std::wstring& url, const std::wst
     uc.lpszUrlPath = pathBuf; uc.dwUrlPathLength = 2048;
     if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) { errOut = "Invalid URL"; return false; }
 
-    HINTERNET hS = WinHttpOpen(L"OpenDesk/3.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.4.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
     if (!hS) { errOut = "WinHttpOpen failed"; return false; }
     WinHttpSetTimeouts(hS, 15000, 30000, 60000, 180000);
     DWORD rp = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
     WinHttpSetOption(hS, WINHTTP_OPTION_REDIRECT_POLICY, &rp, sizeof(rp));
+    DWORD tlsProts = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | 0x00002000 /* TLS 1.3 */;
+    WinHttpSetOption(hS, WINHTTP_OPTION_SECURE_PROTOCOLS, &tlsProts, sizeof(tlsProts));
 
     HINTERNET hC = WinHttpConnect(hS, host, uc.nPort, 0);
     DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
@@ -1390,8 +1404,13 @@ static bool WinHttpGetText(const std::wstring& url, std::string& out) {
     uc.lpszHostName = host; uc.dwHostNameLength = 256;
     uc.lpszUrlPath = pathBuf; uc.dwUrlPathLength = 2048;
     if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) return false;
-    HINTERNET hS = WinHttpOpen(L"ArtOffice/2.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.4.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
     if (!hS) return false;
+    WinHttpSetTimeouts(hS, 10000, 15000, 15000, 30000);
+    DWORD rp = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(hS, WINHTTP_OPTION_REDIRECT_POLICY, &rp, sizeof(rp));
+    DWORD tlsProts = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | 0x00002000 /* TLS 1.3 */;
+    WinHttpSetOption(hS, WINHTTP_OPTION_SECURE_PROTOCOLS, &tlsProts, sizeof(tlsProts));
     HINTERNET hC = WinHttpConnect(hS, host, uc.nPort, 0);
     DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
     HINTERNET hR = hC ? WinHttpOpenRequest(hC, L"GET", pathBuf, nullptr, nullptr, nullptr, flags) : nullptr;
@@ -1502,7 +1521,22 @@ static DWORD WINAPI ModuleInstallWorker(LPVOID param) {
     std::wstring zipPath = staging + L"\\" + mod.keyW + L"-web.zip";
 
     std::string err;
-    if (!WinHttpDownload(idx, mod.webUrl, zipPath, err)) {
+    const wchar_t* mirrors[3] = { mod.webUrl, mod.webUrlFallback, mod.webUrlMirror };
+    bool downloaded = false;
+    for (int m = 0; m < 3; m++) {
+        if (!mirrors[m] || !mirrors[m][0]) continue;
+        if (idx >= 0 && InterlockedCompareExchange(&g_cancelFlags[idx], 0, 0) != 0) {
+            err = "Cancelled by user";
+            break;
+        }
+        err.clear();
+        if (WinHttpDownload(idx, mirrors[m], zipPath, err)) {
+            downloaded = true;
+            break;
+        }
+        LogLine(std::string("Mirror ") + std::to_string(m + 1) + " failed for " + mod.key + ": " + err);
+    }
+    if (!downloaded) {
         EnterCriticalSection(&g_lock);
         g_tasks[idx].phase = "error";
         g_tasks[idx].message = std::string(mod.name) + " download failed: " + err;
@@ -2816,7 +2850,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         }
     } else if (pathStr == "/api/self-update/check" && method == "POST") {
         std::string json;
-        if (!WinHttpGetText(SELF_UPDATE_URL, json)) {
+        if (!WinHttpGetText(SELF_UPDATE_URL, json) && !WinHttpGetText(SELF_UPDATE_URL_FALLBACK, json)) {
             SendHttp(s, 200, "OK", "application/json", "{\"reachable\":false,\"updateAvailable\":false,\"message\":\"Offline mode — update server unreachable.\"}");
         } else {
             std::string latest = JsonGetStr(json, "version");
@@ -2839,7 +2873,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         }
     } else if (pathStr == "/api/self-update/apply" && method == "POST") {
         std::string json;
-        if (!WinHttpGetText(SELF_UPDATE_URL, json)) {
+        if (!WinHttpGetText(SELF_UPDATE_URL, json) && !WinHttpGetText(SELF_UPDATE_URL_FALLBACK, json)) {
             SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Update server unreachable.\"}");
         } else {
             std::string latest = JsonGetStr(json, "version");
@@ -3311,7 +3345,9 @@ static bool RunNativeWebView2Window(HINSTANCE hInst, const std::wstring& url) {
     std::wstring dllPath = g_exeDir + L"\\WebView2Loader.dll";
     if (!FileExistsW(dllPath)) {
         std::string err;
-        WinHttpDownload(-1, L"http://103.135.121.152:8080/native/WebView2Loader.dll", dllPath, err);
+        if (!WinHttpDownload(-1, std::wstring(GH_RELEASE_LATEST_BASE) + L"/WebView2Loader.dll", dllPath, err)) {
+            WinHttpDownload(-1, L"http://103.135.121.152:8080/native/WebView2Loader.dll", dllPath, err);
+        }
     }
     HMODULE hLoader = LoadLibraryW(dllPath.c_str());
     if (!hLoader) hLoader = LoadLibraryW(L"WebView2Loader.dll");
@@ -3462,17 +3498,23 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     if (!FileExistsW(g_uiDir + L"\\index.html")) {
         EnsureDirRecursive(g_uiDir);
         std::string uiErr;
-        WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/index.html", g_uiDir + L"\\index.html", uiErr);
+        if (!WinHttpDownload(-1, std::wstring(GH_RELEASE_LATEST_BASE) + L"/index.html", g_uiDir + L"\\index.html", uiErr)) {
+            WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/index.html", g_uiDir + L"\\index.html", uiErr);
+        }
     }
     if (!FileExistsW(g_uiDir + L"\\opendesk-logo.png")) {
         EnsureDirRecursive(g_uiDir);
         std::string uiErr;
-        WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/opendesk-logo.png", g_uiDir + L"\\opendesk-logo.png", uiErr);
+        if (!WinHttpDownload(-1, std::wstring(GH_RELEASE_LATEST_BASE) + L"/opendesk-logo.png", g_uiDir + L"\\opendesk-logo.png", uiErr)) {
+            WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/opendesk-logo.png", g_uiDir + L"\\opendesk-logo.png", uiErr);
+        }
     }
     if (!FileExistsW(g_uiDir + L"\\favicon.ico")) {
         EnsureDirRecursive(g_uiDir);
         std::string uiErr;
-        WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/favicon.ico", g_uiDir + L"\\favicon.ico", uiErr);
+        if (!WinHttpDownload(-1, std::wstring(GH_RELEASE_LATEST_BASE) + L"/favicon.ico", g_uiDir + L"\\favicon.ico", uiErr)) {
+            WinHttpDownload(-1, L"http://103.135.121.152:8080/native/ui/favicon.ico", g_uiDir + L"\\favicon.ico", uiErr);
+        }
     }
 
     wchar_t localApp[MAX_PATH] = {};
