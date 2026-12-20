@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.1.4";
+static const char*    APP_VERSION_A   = "4.1.5";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -971,6 +971,7 @@ static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
     }
     ofn.lpstrTitle = L"Open Local File — OpenDesk";
     ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    LogLine("Opening native file dialog (GetOpenFileNameW)");
     if (GetOpenFileNameW(&ofn)) {
         outPath = buf;
         LogLine(std::string("GetOpenFileNameW selected: ") + WideToUtf8(outPath));
@@ -981,6 +982,8 @@ static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
         std::ostringstream oss;
         oss << "GetOpenFileNameW failed with CommDlgExtendedError=0x" << std::hex << cdErr;
         LogLine(oss.str());
+    } else {
+        LogLine("GetOpenFileNameW cancelled by user");
     }
     return false;
 }
@@ -1400,6 +1403,35 @@ static const char* MimeForPath(const std::wstring& p) {
     return "application/octet-stream";
 }
 
+static bool IsCloudProviderWin32Err(DWORD err) {
+    // 362=ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING, 365=ERROR_CLOUD_FILE_NETWORK_UNAVAILABLE,
+    // 380=ERROR_CLOUD_FILE_REQUEST_CANCELED, 390=ERROR_CLOUD_FILE_ACCESS_DENIED,
+    // 396=ERROR_CLOUD_FILE_UNSUCCESSFUL, 1920=ERROR_CANT_ACCESS_FILE
+    return err == 362 || err == 365 || err == 380 || err == 390 || err == 396 || err == 1920;
+}
+
+static void SendStreamFileError(SOCKET s, const std::wstring& fullPath, DWORD lastErr, const char* forceMime, const char* stage) {
+    std::ostringstream oss;
+    oss << "StreamLocalFile " << stage << " failed (" << lastErr << ") for: " << WideToUtf8(fullPath);
+    LogLine(oss.str());
+    if (forceMime && std::string(forceMime) == "application/octet-stream") {
+        bool isCloud = IsCloudProviderWin32Err(lastErr);
+        std::ostringstream jerr;
+        jerr << "{\"error\":\"";
+        if (lastErr == 362) {
+            jerr << "Windows reported: The cloud file provider is not running (Win32 error 362). This file is a OneDrive cloud-only placeholder whose bytes are not on your PC yet. Sign in / resume OneDrive or right-click the file in File Explorer and choose Always keep on this device.";
+        } else if (isCloud) {
+            jerr << "Could not download this OneDrive cloud-only file (Win32 error " << lastErr << "). Check your OneDrive sign-in and internet connection, or mark it Always keep on this device.";
+        } else {
+            jerr << "Could not read file from disk (Win32 error " << lastErr << ").";
+        }
+        jerr << "\",\"cloudError\":" << (isCloud ? "true" : "false") << ",\"win32Error\":" << lastErr << "}";
+        SendHttp(s, 502, "Bad Gateway", "application/json", jerr.str());
+    } else {
+        SendHttp(s, 404, "Not Found", "text/plain", "Not Found");
+    }
+}
+
 static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSameOriginCors, const char* forceMime = nullptr, bool headOnly = false) {
     HANDLE hf = INVALID_HANDLE_VALUE;
     DWORD lastErr = 0;
@@ -1407,23 +1439,34 @@ static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSa
         hf = CreateFileW(fullPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
         if (hf != INVALID_HANDLE_VALUE) break;
         lastErr = GetLastError();
-        // Retry transiently for OneDrive cloud hydration or brief sharing locks
+        if (lastErr == 362) break; // Cloud provider not running won't clear in 300ms
         if (attempt < 2) Sleep(300);
     }
     if (hf == INVALID_HANDLE_VALUE) {
-        std::ostringstream oss;
-        oss << "StreamLocalFile failed (" << lastErr << ") for: " << WideToUtf8(fullPath);
-        LogLine(oss.str());
-        if (forceMime && std::string(forceMime) == "application/octet-stream") {
-            std::ostringstream jerr;
-            jerr << "{\"error\":\"Could not read file (Win32 error " << lastErr << "). If this is a OneDrive cloud-only file, check your internet connection or mark it Always keep on this device.\"}";
-            SendHttp(s, 502, "Bad Gateway", "application/json", jerr.str());
-        } else {
-            SendHttp(s, 404, "Not Found", "text/plain", "Not Found");
-        }
+        SendStreamFileError(s, fullPath, lastErr, forceMime, "CreateFileW");
         return;
     }
     LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
+
+    // Pre-read the first chunk BEFORE sending HTTP 200 OK so OneDrive ReadFile hydration errors
+    // (such as Win32 error 362 ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING) return a proper JSON error!
+    std::vector<char> buf(65536);
+    DWORD firstRd = 0;
+    if (!headOnly && sz.QuadPart > 0) {
+        BOOL okRead = FALSE;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            okRead = ReadFile(hf, buf.data(), (DWORD)buf.size(), &firstRd, nullptr);
+            if (okRead) break;
+            lastErr = GetLastError();
+            if (lastErr == 362) break;
+            if (attempt < 2) Sleep(300);
+        }
+        if (!okRead) {
+            CloseHandle(hf);
+            SendStreamFileError(s, fullPath, lastErr, forceMime, "ReadFile");
+            return;
+        }
+    }
 
     std::ostringstream hdr;
     hdr << "HTTP/1.1 200 OK\r\n"
@@ -1437,7 +1480,9 @@ static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSa
     std::string h = hdr.str();
     if (!SendAll(s, h.data(), h.size()) || headOnly) { CloseHandle(hf); return; }
 
-    std::vector<char> buf(65536);
+    if (firstRd > 0) {
+        if (!SendAll(s, buf.data(), firstRd)) { CloseHandle(hf); return; }
+    }
     DWORD rd = 0;
     while (ReadFile(hf, buf.data(), (DWORD)buf.size(), &rd, nullptr) && rd > 0) {
         if (!SendAll(s, buf.data(), rd)) break;
@@ -2165,6 +2210,25 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
     } else if (pathStr == "/api/open-data-dir" && method == "POST") {
         ShellExecuteW(nullptr, L"open", g_dataDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         SendHttp(s, 200, "OK", "application/json", "{\"opened\":true}");
+    } else if (pathStr == "/api/onedrive/launch" && method == "POST") {
+        wchar_t lad[MAX_PATH] = {};
+        std::wstring od;
+        if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, lad))) {
+            std::wstring cand = std::wstring(lad) + L"\\Microsoft\\OneDrive\\OneDrive.exe";
+            if (FileExistsW(cand)) od = cand;
+        }
+        if (od.empty() && FileExistsW(L"C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe")) {
+            od = L"C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe";
+        }
+        if (od.empty() && FileExistsW(L"C:\\Program Files (x86)\\Microsoft OneDrive\\OneDrive.exe")) {
+            od = L"C:\\Program Files (x86)\\Microsoft OneDrive\\OneDrive.exe";
+        }
+        if (!od.empty()) {
+            ShellExecuteW(nullptr, L"open", od.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            SendHttp(s, 200, "OK", "application/json", "{\"launched\":true}");
+        } else {
+            SendHttp(s, 404, "Not Found", "application/json", "{\"launched\":false,\"error\":\"OneDrive.exe was not found on this PC.\"}");
+        }
     } else if (pathStr == "/api/self-update/check" && method == "POST") {
         std::string json;
         if (!WinHttpGetText(SELF_UPDATE_URL, json)) {

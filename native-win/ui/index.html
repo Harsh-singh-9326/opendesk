@@ -1371,7 +1371,27 @@ async function pushPayloadToTab(tab) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: tab.filePath })
       });
-      if (!res.ok) throw new Error('File could not be read from disk');
+      if (!res.ok) {
+        let errObj = null;
+        try { errObj = await res.json(); } catch {}
+        if (errObj && errObj.cloudError) {
+          const fname = baseName(tab.filePath);
+          const msg = errObj.error || 'OneDrive cloud-only file could not be downloaded.';
+          showModal('OneDrive Cloud File Unavailable', `
+            <div style="font-size:13px;line-height:1.55;color:var(--text);">
+              <p style="margin:0 0 10px;"><strong>${esc(fname)}</strong> is stored as a <strong>OneDrive cloud-only placeholder</strong> and its contents are not currently on your hard drive.</p>
+              <div style="background:var(--warn-s);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:12px;margin-bottom:12px;">${esc(msg)}</div>
+              <p style="margin:0;color:var(--muted);font-size:12px;">Tip: Click <strong>Start / Sign in to OneDrive</strong> below, or open the folder in File Explorer, right-click the file, and select <strong>Always keep on this device</strong>.</p>
+            </div>
+          `, [
+            { label: 'Start OneDrive', primary: true, onClick: async () => { await api('/api/onedrive/launch', {}).catch(() => {}); toast('Launching OneDrive — sign in or resume sync, then reopen the file.'); } },
+            { label: 'Open Folder', onClick: () => api('/api/file/reveal', { path: tab.filePath }).catch(() => {}) },
+            { label: 'Close' }
+          ], true);
+          return;
+        }
+        throw new Error((errObj && errObj.error) || 'File could not be read from disk');
+      }
       const bytes = await res.arrayBuffer();
       tab.iframe.contentWindow.postMessage({ type: `${prefix}:open`, name: baseName(tab.filePath), bytes }, location.origin, [bytes]);
       tab.title = baseName(tab.filePath);
