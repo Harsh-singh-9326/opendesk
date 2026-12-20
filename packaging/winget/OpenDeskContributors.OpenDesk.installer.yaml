@@ -21,6 +21,6 @@ FileExtensions:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.0.1/OpenDesk-Setup.exe
-    InstallerSha256: 8EE344BB89BF7286F86C11972AC6D6AFDBBBF1CFFB971529E909679080F997E6
+    InstallerSha256: 98BE71336A5A251300D4F381E27594E338291436A84557BE3A797B533997C446
 ManifestType: installer
 ManifestVersion: 1.6.0
