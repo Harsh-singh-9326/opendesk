@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.2.1";
+static const char*    APP_VERSION_A   = "4.3.0";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -1583,7 +1583,8 @@ static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSa
         << "Content-Type: " << (forceMime ? forceMime : MimeForPath(fullPath)) << "\r\n"
         << "Content-Length: " << sz.QuadPart << "\r\n"
         << (allowSameOriginCors ? "Access-Control-Allow-Origin: http://127.0.0.1:47290\r\n" : "")
-        << "Cache-Control: no-cache\r\n"
+        << "Cache-Control: no-store, no-cache, must-revalidate\r\n"
+        << "Pragma: no-cache\r\n"
         << "X-Content-Type-Options: nosniff\r\n"
         << "Referrer-Policy: no-referrer\r\n"
         << "Connection: close\r\n\r\n";
@@ -3308,12 +3309,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     HANDLE hSrv = CreateThread(nullptr, 0, ServerAcceptLoop, (LPVOID)(UINT_PTR)listenSock, 0, nullptr);
 
     // Primary Path: True Native Win32 + Embedded WebView2 Desktop Window (own taskbar icon, maximized, WM_CLOSE protected!)
-    bool ranNative = RunNativeWebView2Window(hInst, L"http://127.0.0.1:47290/");
+    std::wstring startUrl = std::wstring(L"http://127.0.0.1:47290/?v=") + Utf8ToWide(APP_VERSION_A);
+    bool ranNative = RunNativeWebView2Window(hInst, startUrl);
 
     // Fallback Path ONLY if Microsoft Edge WebView2 Runtime is missing on an older PC
     if (!ranNative) {
         ULONGLONG tLaunch = GetTickCount64();
-        HANDLE hWin = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
+        HANDLE hWin = LaunchDedicatedAppWindow(startUrl);
         bool handedOff = false;
         if (hWin) {
             WaitForSingleObject(hWin, INFINITE);
