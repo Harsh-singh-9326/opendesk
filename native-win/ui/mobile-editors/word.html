@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OpenDesk Word Mobile</title>
+<link rel="stylesheet" href="./mobile-common.css">
+<style>
+  :root { --accent: #185abd; --accent-soft: #e7f0fb; }
+  .word-page-wrap { padding: 12px 10px 28px; min-height: 100%; }
+  .word-sheet {
+    max-width: 720px; margin: 0 auto; min-height: calc(100vh - 150px);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 18px 16px; outline: none; line-height: 1.65; font-size: 15.5px;
+    color: var(--text); box-shadow: var(--shadow); word-break: break-word;
+  }
+  .word-sheet h1 { font-size: 22px; margin: 0 0 10px; line-height: 1.3; }
+  .word-sheet h2 { font-size: 18px; margin: 14px 0 8px; line-height: 1.35; }
+  .word-sheet p { margin: 0 0 10px; }
+  .word-sheet table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  .word-sheet td, .word-sheet th { border: 1px solid var(--border-s); padding: 7px 8px; min-width: 48px; }
+  .find-bar {
+    display: none; align-items: center; gap: 6px; padding: 6px 10px;
+    background: var(--subtle); border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .find-bar.open { display: flex; }
+  .find-bar input { flex: 1; height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-s); background: var(--surface); color: var(--text); font-size: 13.5px; }
+</style>
+</head>
+<body>
+<div class="ed-app">
+  <div class="ed-top">
+    <div class="ed-top-left">
+      <button class="tbtn tbtn-sm" id="btn-undo" title="Undo">↶</button>
+      <button class="tbtn tbtn-sm" id="btn-redo" title="Redo">↷</button>
+      <span class="ed-stat" id="word-stats">0 words</span>
+    </div>
+    <div class="ed-top-right">
+      <button class="tbtn tbtn-sm" id="btn-find">Find</button>
+      <button class="tbtn tbtn-sm" id="btn-pdf">PDF</button>
+      <button class="tbtn tbtn-sm primary" id="btn-save">Save</button>
+    </div>
+  </div>
+
+  <div class="find-bar" id="find-bar">
+    <input id="find-inp" type="search" placeholder="Find text in document…">
+    <button class="tbtn tbtn-sm" id="btn-find-go">Next</button>
+    <button class="tbtn tbtn-sm" id="btn-find-close">✕</button>
+  </div>
+
+  <main class="ed-main">
+    <div class="word-page-wrap">
+      <div class="word-sheet" id="editor" contenteditable="true" spellcheck="true" aria-label="Document content">
+        <h1>Untitled Document</h1>
+        <p>Start typing here. Use the formatting toolbar below for headings, bold, lists, tables, and saving as .docx or PDF.</p>
+      </div>
+    </div>
+  </main>
+
+  <div class="ed-bottom" role="toolbar" aria-label="Formatting toolbar">
+    <button class="tbtn" data-cmd="bold" aria-label="Bold"><strong>B</strong></button>
+    <button class="tbtn" data-cmd="italic" aria-label="Italic"><em>I</em></button>
+    <button class="tbtn" data-cmd="underline" aria-label="Underline"><u>U</u></button>
+    <div class="tsep"></div>
+    <button class="tbtn" data-block="H1">H1</button>
+    <button class="tbtn" data-block="H2">H2</button>
+    <button class="tbtn" data-block="P">Body</button>
+    <div class="tsep"></div>
+    <button class="tbtn" data-cmd="insertUnorderedList">• List</button>
+    <button class="tbtn" data-cmd="insertOrderedList">1. List</button>
+    <div class="tsep"></div>
+    <button class="tbtn" data-cmd="justifyLeft">Left</button>
+    <button class="tbtn" data-cmd="justifyCenter">Center</button>
+    <button class="tbtn" data-cmd="justifyRight">Right</button>
+    <div class="tsep"></div>
+    <button class="tbtn" id="btn-table">+ Table</button>
+    <input type="color" id="inp-color" value="#185abd" title="Text color" style="width:36px;height:36px;border:1px solid var(--border);border-radius:7px;background:var(--surface);padding:2px;flex-shrink:0;">
+  </div>
+</div>
+
+<script src="./vendor/pako.min.js"></script>
+<script src="./vendor/pdf-lib.min.js"></script>
+<script src="./mobile-zip.js"></script>
+<script src="./mobile-ooxml.js"></script>
+<script>
+(function () {
+  const editor = document.getElementById('editor');
+  const stats = document.getElementById('word-stats');
+  let docName = 'Document.docx';
+
+  function updateStats() {
+    const txt = (editor.innerText || '').trim();
+    const words = txt ? txt.split(/\s+/).length : 0;
+    stats.textContent = `${words} word${words === 1 ? '' : 's'}`;
+  }
+
+  const bridge = ODMobile.initHostBridge('wordcraft', {
+    onOpen(name, bytes) {
+      docName = name || 'Document.docx';
+      try {
+        editor.innerHTML = ODCodecs.parseDocxBytes(bytes, docName);
+        bridge.dirty(false);
+        updateStats();
+        ODMobile.showToast(`Opened ${docName}`);
+      } catch (err) {
+        ODMobile.showToast('Could not parse file: ' + err.message);
+      }
+    }
+  });
+
+  editor.addEventListener('input', () => {
+    bridge.dirty(true);
+    updateStats();
+  });
+
+  document.querySelectorAll('[data-cmd]').forEach((btn) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      document.execCommand(btn.dataset.cmd, false, null);
+      bridge.dirty(true);
+    });
+  });
+
+  document.querySelectorAll('[data-block]').forEach((btn) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      document.execCommand('formatBlock', false, btn.dataset.block);
+      bridge.dirty(true);
+    });
+  });
+
+  document.getElementById('inp-color').addEventListener('change', (e) => {
+    document.execCommand('foreColor', false, e.target.value);
+    bridge.dirty(true);
+  });
+
+  document.getElementById('btn-table').addEventListener('click', () => {
+    const tbl = '<table><tbody><tr><td>Header 1</td><td>Header 2</td></tr><tr><td>Value 1</td><td>Value 2</td></tr></tbody></table><p><br></p>';
+    editor.focus();
+    document.execCommand('insertHTML', false, tbl);
+    bridge.dirty(true);
+  });
+
+  document.getElementById('btn-undo').addEventListener('click', () => document.execCommand('undo'));
+  document.getElementById('btn-redo').addEventListener('click', () => document.execCommand('redo'));
+
+  const findBar = document.getElementById('find-bar');
+  const findInp = document.getElementById('find-inp');
+  document.getElementById('btn-find').addEventListener('click', () => { findBar.classList.toggle('open'); if (findBar.classList.contains('open')) findInp.focus(); });
+  document.getElementById('btn-find-close').addEventListener('click', () => findBar.classList.remove('open'));
+  document.getElementById('btn-find-go').addEventListener('click', () => {
+    if (findInp.value && window.find) window.find(findInp.value, false, false, true);
+  });
+
+  document.getElementById('btn-save').addEventListener('click', () => {
+    const outName = docName.toLowerCase().endsWith('.docx') ? docName : docName.replace(/\.[^.]+$/, '') + '.docx';
+    const bytes = ODCodecs.buildDocxBytes(editor);
+    bridge.save(outName, bytes);
+    ODMobile.showToast(`Saving ${outName}…`);
+  });
+
+  document.getElementById('btn-pdf').addEventListener('click', async () => {
+    const pdfName = docName.replace(/\.[^.]+$/, '') + '.pdf';
+    const bytes = await ODCodecs.exportWordToPdfBytes(editor, docName);
+    bridge.save(pdfName, bytes, { export: true });
+    ODMobile.showToast(`Exported ${pdfName}`);
+  });
+
+  updateStats();
+  bridge.ready();
+})();
+</script>
+</body>
+</html>

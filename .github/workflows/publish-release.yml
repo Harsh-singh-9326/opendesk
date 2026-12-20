@@ -127,14 +127,12 @@ jobs:
           echo "GRADLE_OPTS=-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g" >> $GITHUB_ENV
           echo "Found SDK=$SDK NDK=$NDK_DIR"
 
-      - name: Bundle Offline Office Engines for Android APK
+      - name: Verify Bundled Touch-First Mobile Office Engines
         run: |
           for m in word grid deck pdf; do
-            mkdir -p "native-win/ui/modules/$m"
-            (curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" || \
-             curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "/tmp/$m.zip") && \
-            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
+            test -f "native-win/ui/mobile-editors/$m.html"
           done
+          ls -lh native-win/ui/mobile-editors/ native-win/ui/mobile-editors/vendor/
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked

@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OpenDesk Excel Mobile</title>
+<link rel="stylesheet" href="./mobile-common.css">
+<style>
+  :root { --accent: #107c41; --accent-soft: #e6f4ec; }
+  .fx-bar {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+    background: var(--subtle); border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .fx-ref {
+    min-width: 48px; height: 34px; padding: 0 8px; border-radius: 6px;
+    background: var(--surface); border: 1px solid var(--border-s);
+    display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12.5px;
+  }
+  .fx-inp {
+    flex: 1; height: 34px; padding: 0 10px; border-radius: 6px;
+    border: 1px solid var(--border-s); background: var(--surface); color: var(--text);
+    font: 500 13.5px/1 Consolas, ui-monospace, monospace; min-width: 0;
+  }
+  .sheet-table {
+    border-collapse: collapse; table-layout: fixed; background: var(--surface);
+  }
+  .sheet-table th, .sheet-table td {
+    border: 1px solid var(--border); padding: 0; height: 34px; min-width: 92px; max-width: 180px;
+    font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .sheet-table th {
+    background: var(--subtle); color: var(--text2); font-weight: 700; font-size: 12px;
+    position: sticky; top: 0; z-index: 3; text-align: center;
+  }
+  .sheet-table th.row-hdr, .sheet-table td.row-hdr {
+    min-width: 38px; width: 38px; position: sticky; left: 0; z-index: 2;
+    background: var(--subtle); color: var(--muted); text-align: center; font-weight: 600; font-size: 11.5px;
+  }
+  .sheet-table th.corner { left: 0; z-index: 5; }
+  .sheet-table td.cell { padding: 0 7px; cursor: pointer; }
+  .sheet-table td.cell.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .sheet-table td.cell.bold { font-weight: 700; }
+  .sheet-table td.cell.sel { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+  .sheet-tabs {
+    display: flex; align-items: center; gap: 5px; padding: 5px 8px;
+    background: var(--subtle); border-top: 1px solid var(--border); overflow-x: auto; flex-shrink: 0;
+  }
+  .stab {
+    height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text2); font: 600 12px/1 inherit; cursor: pointer; flex-shrink: 0;
+  }
+  .stab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+</style>
+</head>
+<body>
+<div class="ed-app">
+  <div class="ed-top">
+    <div class="ed-top-left">
+      <span class="ed-title" id="wb-title">Workbook.xlsx</span>
+      <span class="ed-stat" id="wb-stat">Ready</span>
+    </div>
+    <div class="ed-top-right">
+      <button class="tbtn tbtn-sm" id="btn-csv">CSV</button>
+      <button class="tbtn tbtn-sm primary" id="btn-save">Save</button>
+    </div>
+  </div>
+
+  <div class="fx-bar">
+    <div class="fx-ref" id="fx-ref">A1</div>
+    <input class="fx-inp" id="fx-inp" placeholder="Value or =SUM(A1:A5)" autocomplete="off">
+    <button class="tbtn tbtn-sm primary" id="fx-ok">✓</button>
+  </div>
+
+  <main class="ed-main" id="grid-wrap"></main>
+
+  <div class="sheet-tabs" id="sheet-tabs"></div>
+
+  <div class="ed-bottom" role="toolbar" aria-label="Spreadsheet tools">
+    <button class="tbtn" id="btn-bold"><strong>B</strong></button>
+    <button class="tbtn" id="btn-inr">₹</button>
+    <div class="tsep"></div>
+    <button class="tbtn" data-fn="=SUM(A1:A5)">SUM</button>
+    <button class="tbtn" data-fn="=AVERAGE(A1:A5)">AVG</button>
+    <button class="tbtn" data-fn="=MAX(A1:A5)">MAX</button>
+    <button class="tbtn" data-fn="=MIN(A1:A5)">MIN</button>
+    <button class="tbtn" data-fn="=COUNT(A1:A5)">COUNT</button>
+    <div class="tsep"></div>
+    <button class="tbtn" id="btn-sort">Sort A→Z</button>
+    <button class="tbtn" id="btn-add-row">+ Row</button>
+    <button class="tbtn" id="btn-add-col">+ Col</button>
+    <button class="tbtn danger" id="btn-clear">Clear</button>
+  </div>
+</div>
+
+<script src="./vendor/pako.min.js"></script>
+<script src="./mobile-zip.js"></script>
+<script src="./mobile-ooxml.js"></script>
+<script type="module">
+import { evaluateWorkbook } from './vendor/formulas.js';
+
+const gridWrap = document.getElementById('grid-wrap');
+const fxRef = document.getElementById('fx-ref');
+const fxInp = document.getElementById('fx-inp');
+const tabsEl = document.getElementById('sheet-tabs');
+const wbTitle = document.getElementById('wb-title');
+const wbStat = document.getElementById('wb-stat');
+
+let fileName = 'Workbook.xlsx';
+let workbook = {
+  sheets: [{
+    name: 'Sheet1', rowCount: 30, colCount: 10,
+    cells: {
+      A1: { raw: 'Item', bold: true }, B1: { raw: 'Qty', bold: true }, C1: { raw: 'Rate', bold: true }, D1: { raw: 'Amount', bold: true },
+      A2: { raw: 'Consulting' }, B2: { raw: '4' }, C2: { raw: '2500' }, D2: { raw: '=B2*C2' },
+      A3: { raw: 'License' }, B3: { raw: '2' }, C3: { raw: '1200' }, D3: { raw: '=B3*C3' },
+      A4: { raw: 'Total', bold: true }, D4: { raw: '=SUM(D2:D3)', bold: true }
+    }
+  }]
+};
+let activeSheet = 0;
+let selectedRef = 'A1';
+let computedMap = new Map();
+
+function sheet() { return workbook.sheets[activeSheet]; }
+
+function recalc() {
+  try {
+    const evalWb = {
+      sheets: workbook.sheets.map((s) => {
+        const mapped = {};
+        for (const [ref, cell] of Object.entries(s.cells || {})) {
+          const r = String(cell?.raw ?? '');
+          mapped[ref] = r.trim().startsWith('=') ? { f: r.trim() } : { v: r };
+        }
+        return { name: s.name, cells: mapped };
+      })
+    };
+    const { computed } = evaluateWorkbook(evalWb);
+    workbook.sheets.forEach((s, si) => {
+      const vals = computed[si] || {};
+      for (const [ref, cell] of Object.entries(s.cells || {})) {
+        if (vals[ref] !== undefined) cell.computed = vals[ref];
+        else delete cell.computed;
+      }
+    });
+  } catch (err) {
+    console.warn('Formula eval error:', err);
+  }
+}
+
+function displayValue(ref) {
+  const sh = sheet();
+  const cell = sh.cells[ref];
+  if (!cell) return '';
+  let val = cell.computed !== undefined ? cell.computed : cell.raw;
+  if (val === undefined || val === null) return '';
+  if (cell.currency && !isNaN(Number(val)) && val !== '') return '₹' + Number(val).toLocaleString('en-IN');
+  return String(val);
+}
+
+function renderTabs() {
+  tabsEl.innerHTML = workbook.sheets.map((s, i) =>
+    `<button class="stab ${i === activeSheet ? 'active' : ''}" data-sh="${i}">${s.name}</button>`
+  ).join('') + '<button class="stab" id="btn-add-sheet">+ Sheet</button>';
+  tabsEl.querySelectorAll('[data-sh]').forEach((b) => b.onclick = () => {
+    activeSheet = Number(b.dataset.sh);
+    selectedRef = 'A1';
+    render();
+  });
+  document.getElementById('btn-add-sheet').onclick = () => {
+    workbook.sheets.push({ name: `Sheet${workbook.sheets.length + 1}`, rowCount: 30, colCount: 10, cells: {} });
+    activeSheet = workbook.sheets.length - 1;
+    bridge.dirty(true);
+    render();
+  };
+}
+
+function render() {
+  recalc();
+  const sh = sheet();
+  const cols = sh.colCount || 10;
+  const rows = sh.rowCount || 30;
+  let html = '<table class="sheet-table"><thead><tr><th class="row-hdr corner"></th>';
+  for (let c = 0; c < cols; c++) html += `<th>${ODCodecs.colToLetters(c)}</th>`;
+  html += '</tr></thead><tbody>';
+  for (let r = 1; r <= rows; r++) {
+    html += `<tr><td class="row-hdr">${r}</td>`;
+    for (let c = 0; c < cols; c++) {
+      const ref = `${ODCodecs.colToLetters(c)}${r}`;
+      const cell = sh.cells[ref];
+      const disp = displayValue(ref);
+      const isNum = disp !== '' && (/^-?\d/.test(disp) || disp.startsWith('₹'));
+      const cls = `cell${ref === selectedRef ? ' sel' : ''}${isNum ? ' num' : ''}${cell?.bold ? ' bold' : ''}`;
+      html += `<td class="${cls}" data-ref="${ref}">${disp.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  gridWrap.innerHTML = html;
+
+  gridWrap.querySelectorAll('td.cell').forEach((td) => {
+    td.addEventListener('click', () => {
+      selectedRef = td.dataset.ref;
+      syncFormulaBar();
+      gridWrap.querySelectorAll('td.sel').forEach((x) => x.classList.remove('sel'));
+      td.classList.add('sel');
+    });
+  });
+
+  syncFormulaBar();
+  renderTabs();
+  const count = Object.keys(sh.cells).length;
+  wbStat.textContent = `${count} cell${count === 1 ? '' : 's'}`;
+}
+
+function syncFormulaBar() {
+  fxRef.textContent = selectedRef;
+  const cell = sheet().cells[selectedRef];
+  fxInp.value = cell ? String(cell.raw ?? '') : '';
+}
+
+function commitCell() {
+  const val = fxInp.value;
+  const sh = sheet();
+  if (val === '') delete sh.cells[selectedRef];
+  else sh.cells[selectedRef] = { ...(sh.cells[selectedRef] || {}), raw: val };
+  bridge.dirty(true);
+  render();
+}
+
+fxInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commitCell(); fxInp.blur(); } });
+document.getElementById('fx-ok').onclick = commitCell;
+
+document.getElementById('btn-bold').onclick = () => {
+  const sh = sheet();
+  sh.cells[selectedRef] = { ...(sh.cells[selectedRef] || { raw: '' }), bold: !(sh.cells[selectedRef]?.bold) };
+  bridge.dirty(true);
+  render();
+};
+document.getElementById('btn-inr').onclick = () => {
+  const sh = sheet();
+  sh.cells[selectedRef] = { ...(sh.cells[selectedRef] || { raw: '' }), currency: !(sh.cells[selectedRef]?.currency) };
+  bridge.dirty(true);
+  render();
+};
+document.querySelectorAll('[data-fn]').forEach((b) => {
+  b.onclick = () => { fxInp.value = b.dataset.fn; fxInp.focus(); };
+});
+document.getElementById('btn-add-row').onclick = () => { sheet().rowCount = (sheet().rowCount || 30) + 10; render(); ODMobile.showToast('+10 rows added'); };
+document.getElementById('btn-add-col').onclick = () => { sheet().colCount = (sheet().colCount || 10) + 4; render(); ODMobile.showToast('+4 columns added'); };
+document.getElementById('btn-clear').onclick = () => { delete sheet().cells[selectedRef]; bridge.dirty(true); render(); };
+document.getElementById('btn-sort').onclick = () => {
+  const col = selectedRef.replace(/\d+$/, '') || 'A';
+  const sh = sheet();
+  const vals = [];
+  for (let r = 2; r <= (sh.rowCount || 30); r++) {
+    const c = sh.cells[`${col}${r}`];
+    if (c && c.raw !== '') vals.push(c);
+  }
+  vals.sort((a, b) => String(a.raw).localeCompare(String(b.raw), undefined, { numeric: true }));
+  vals.forEach((v, idx) => { sh.cells[`${col}${idx + 2}`] = v; });
+  bridge.dirty(true);
+  render();
+  ODMobile.showToast(`Sorted column ${col}`);
+};
+
+const bridge = ODMobile.initHostBridge('gridcraft', {
+  onOpen(name, bytes) {
+    fileName = name || 'Workbook.xlsx';
+    wbTitle.textContent = fileName;
+    try {
+      workbook = ODCodecs.parseXlsxBytes(bytes, fileName);
+      activeSheet = 0;
+      selectedRef = 'A1';
+      bridge.dirty(false);
+      render();
+      ODMobile.showToast(`Opened ${fileName}`);
+    } catch (err) {
+      ODMobile.showToast('Could not parse workbook: ' + err.message);
+    }
+  }
+});
+
+document.getElementById('btn-save').onclick = () => {
+  recalc();
+  const outName = fileName.toLowerCase().endsWith('.xlsx') ? fileName : fileName.replace(/\.[^.]+$/, '') + '.xlsx';
+  bridge.save(outName, ODCodecs.buildXlsxBytes(workbook));
+  ODMobile.showToast(`Saving ${outName}…`);
+};
+
+document.getElementById('btn-csv').onclick = () => {
+  recalc();
+  const csvName = fileName.replace(/\.[^.]+$/, '') + '.csv';
+  const bytes = new TextEncoder().encode(ODCodecs.exportCsv(sheet()));
+  bridge.save(csvName, bytes, { export: true });
+  ODMobile.showToast(`Exported ${csvName}`);
+};
+
+render();
+bridge.ready();
+</script>
+</body>
+</html>

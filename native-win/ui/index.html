@@ -739,8 +739,9 @@ svg { display: inline-block; flex-shrink: 0; }
   .modal-f { flex-wrap: wrap; }
   .btn { min-height: 34px; padding: 0 12px; }
   .btn-sm { min-height: 30px; padding: 0 10px; }
-  .toast-host { left: 10px; right: 10px; bottom: 68px; align-items: center; }
+  .toast-host { left: 10px; right: 10px; top: 56px; bottom: auto; align-items: center; }
   .toast { max-width: 100%; width: 100%; }
+  body.od-editing-mobile .mobile-nav { display: none !important; }
 }
 
 @keyframes odSpin { to { transform: rotate(360deg); } }
@@ -1851,6 +1852,7 @@ function activateTab(tid, preserveSplit = false) {
     state.splitTab = other ? other.id : null;
   }
   state.activeTab = tid;
+  document.body.classList.toggle('od-editing-mobile', tid !== null);
   document.getElementById('home-view').style.display = tid === null ? 'flex' : 'none';
   for (const t of state.tabs) {
     t.pane.classList.remove('active', 'split-left', 'split-right');
@@ -1952,10 +1954,13 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   const gpuPref = state.status?.gpuMode || 'webgl';
   const useWebgl = forceWebgl || gpuPref !== 'webgpu';
   tab.usedWebgl = useWebgl;
+  const useMobileEditor = !!window.__OD_ANDROID__;
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
   const extra = (useWebgl && tab.key !== 'pdf' ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '3.5.0')}`;
+  const src = useMobileEditor
+    ? `/mobile-editors/${tab.key}.html?theme=${encodeURIComponent(state.status?.theme || 'light')}&v=${encodeURIComponent(state.status?.version || '4.4.2')}`
+    : `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.2')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">

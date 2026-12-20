@@ -3,6 +3,7 @@
 // Provides offline-first persistence (localStorage + IndexedDB), native file open/save,
 // and local backup snapshots so the full OpenDesk Suite UI works natively on Android.
 (function () {
+  window.__OD_ANDROID__ = true;
   const LS_SETTINGS = 'od_android_settings_v1';
   const LS_RECENT   = 'od_android_recent_v1';
   const LS_BACKUPS  = 'od_android_backups_v1';
@@ -83,6 +84,8 @@
 
   async function checkModuleBundled(key) {
     try {
+      const m = await origFetch(`/mobile-editors/${key}.html`, { method: 'HEAD' });
+      if (m.ok) return true;
       const r = await origFetch(`/modules/${key}/index.html`, { method: 'HEAD' });
       return r.ok;
     } catch { return false; }
@@ -93,24 +96,24 @@
     const rec = readJson(LS_RECENT, []);
     const bks = readJson(LS_BACKUPS, []);
     const mods = await Promise.all([
-      ['word', 'Word', 42, 'Full Offline Word Processor — DOCX/ODT/RTF/PDF'],
-      ['grid', 'Excel', 14, 'Full Offline Spreadsheet — 507 Functions, Charts, XLSX/CSV'],
-      ['deck', 'Presentation', 14, 'Full Offline Presentation Studio — PPTX/PPT/PDF'],
-      ['pdf',  'PDF', 47, 'Full Offline PDF Studio — Viewer, Local OCR, Merge/Split']
+      ['word', 'Word', 1, 'Touch-First Offline Word Editor — DOCX/TXT/PDF Export'],
+      ['grid', 'Excel', 1, 'Touch-First Offline Spreadsheet — Formulas, Charts, XLSX/CSV'],
+      ['deck', 'Presentation', 1, 'Touch-First Offline Slides — PPTX, Themes, Present Mode'],
+      ['pdf',  'PDF', 2, 'Touch-First Offline PDF Studio — Viewer, Rotate, Merge, Sign']
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.4.2', installedVersion: bundled ? '4.0.1' : '',
+        key, name, version: '4.4.2', installedVersion: bundled ? '4.4.2' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
-        message: bundled ? 'Ready Offline on Android' : 'Tap to open or download module'
+        message: bundled ? 'Ready Offline (Mobile Touch Engine)' : 'Tap to open module'
       };
     }));
 
     return {
       version: '4.4.2',
-      engine: 'OpenDesk Android Shell (Tauri v2 + Offline Rust WASM)',
+      engine: 'OpenDesk Android Shell (Tauri v2 + Touch-First Offline Mobile Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
       ramGB: 4,

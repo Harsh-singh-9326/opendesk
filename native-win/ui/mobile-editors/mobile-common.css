@@ -1,0 +1,113 @@
+:root, [data-theme="light"] {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --bar: #ffffff;
+  --subtle: #eef0f4;
+  --border: #dcdfe6;
+  --border-s: #c2c7d1;
+  --text: #181a1f;
+  --text2: #474d57;
+  --muted: #6c7380;
+  --accent: #185abd;
+  --accent-soft: #e7f0fb;
+  --ok: #107c41;
+  --warn: #b45309;
+  --err: #b91c1c;
+  --shadow: 0 2px 10px rgba(0,0,0,.08);
+}
+[data-theme="dark"] {
+  --bg: #18191c;
+  --surface: #222428;
+  --bar: #1e2024;
+  --subtle: #2b2e34;
+  --border: #353840;
+  --border-s: #4a4e59;
+  --text: #f3f4f6;
+  --text2: #cbd0d8;
+  --muted: #939aa6;
+  --accent: #4e94ff;
+  --accent-soft: rgba(78,148,255,.18);
+  --ok: #33b86e;
+  --warn: #f0a020;
+  --err: #f26464;
+  --shadow: 0 4px 16px rgba(0,0,0,.45);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px; color: var(--text); background: var(--bg);
+}
+.ed-app {
+  display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
+}
+.ed-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 44px; padding: 4px 10px;
+  background: var(--bar); border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.ed-top-left, .ed-top-right {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.ed-title {
+  font-weight: 700; font-size: 13.5px; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px;
+}
+.ed-stat {
+  font-size: 11px; color: var(--muted); white-space: nowrap;
+}
+.ed-main {
+  flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch;
+  position: relative;
+}
+.ed-bottom {
+  display: flex; align-items: center; gap: 5px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--bar); border-top: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none; flex-shrink: 0;
+}
+.ed-bottom::-webkit-scrollbar { display: none; }
+.tbtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 36px; height: 36px; padding: 0 10px; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font: 600 13px/1 inherit; cursor: pointer; flex-shrink: 0; white-space: nowrap;
+}
+.tbtn:active { background: var(--subtle); }
+.tbtn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.tbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tbtn.danger { color: var(--err); border-color: var(--border); }
+.tbtn-sm { height: 32px; min-width: 32px; padding: 0 9px; font-size: 12px; }
+.tsep { width: 1px; height: 22px; background: var(--border); flex-shrink: 0; margin: 0 2px; }
+.tsel {
+  height: 36px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: 600 12.5px/1 inherit; flex-shrink: 0;
+}
+.ed-toast {
+  position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%);
+  background: var(--text); color: var(--surface); padding: 8px 14px; border-radius: 8px;
+  font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow); z-index: 999;
+  opacity: 0; pointer-events: none; transition: opacity 150ms;
+}
+.ed-toast.show { opacity: 1; }
+.sheet-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 900;
+  display: none; align-items: flex-end; justify-content: center;
+}
+.sheet-backdrop.open { display: flex; }
+.sheet-panel {
+  width: 100%; max-width: 520px; max-height: 78vh; overflow-y: auto;
+  background: var(--surface); border-radius: 14px 14px 0 0;
+  padding: 14px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px;
+}
+.sheet-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  font-weight: 700; font-size: 14px;
+}
+.ed-input {
+  width: 100%; height: 38px; padding: 0 10px; border-radius: 7px;
+  border: 1px solid var(--border-s); background: var(--bg); color: var(--text);
+  font: 500 13.5px/1 inherit;
+}
