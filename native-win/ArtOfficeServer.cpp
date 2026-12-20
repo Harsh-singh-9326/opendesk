@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.1.5";
+static const char*    APP_VERSION_A   = "4.1.6";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -58,6 +58,7 @@ struct UiDialogRequest {
     std::wstring title;
     std::wstring resultPath;
     bool ok = false;
+    HANDLE doneEvent = nullptr;
 };
 
 static HWND g_mainWnd = nullptr;
@@ -970,7 +971,7 @@ static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
         ofn.lpstrInitialDir = activeInitDir.c_str();
     }
     ofn.lpstrTitle = L"Open Local File — OpenDesk";
-    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
     LogLine("Opening native file dialog (GetOpenFileNameW)");
     if (GetOpenFileNameW(&ofn)) {
         outPath = buf;
@@ -1058,34 +1059,55 @@ static bool ShowFolderDialogDirectW(HWND owner, const wchar_t* title, std::wstri
     return ok;
 }
 
-static bool ShowOpenFileDialogW(std::wstring& outPath) {
+// IMPORTANT: Always dispatch modal Win32/COM shell dialogs via PostMessageW + Event (NEVER SendMessageW)!
+// Inter-thread SendMessageW sets InSendMessage()==TRUE on the UI thread, which causes Windows COM/Explorer
+// shell calls inside GetOpenFileNameW / IFileOpenDialog to fail with RPC_E_CANTCALLOUT_ININPUTSYNCCALL
+// (0x8001010D) and leave the dialog's "Open" button disabled or unresponsive after selecting a file.
+static bool DispatchUiDialog(UiDialogRequest& req) {
     if (g_mainWnd && IsWindow(g_mainWnd)) {
-        UiDialogRequest req{}; req.kind = 1;
-        SendMessageW(g_mainWnd, WM_APP_RUN_DIALOG, (WPARAM)&req, 0);
-        if (req.ok) outPath = req.resultPath;
-        return req.ok;
+        req.doneEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (req.doneEvent) {
+            if (PostMessageW(g_mainWnd, WM_APP_RUN_DIALOG, (WPARAM)&req, 0)) {
+                WaitForSingleObject(req.doneEvent, INFINITE);
+                CloseHandle(req.doneEvent);
+                req.doneEvent = nullptr;
+                return req.ok;
+            }
+            CloseHandle(req.doneEvent);
+            req.doneEvent = nullptr;
+        }
     }
-    return ShowOpenFileDialogDirectW(nullptr, outPath);
+    if (req.kind == 1) req.ok = ShowOpenFileDialogDirectW(nullptr, req.resultPath);
+    else if (req.kind == 2) req.ok = ShowSaveFileDialogDirectW(nullptr, req.suggestedName, req.appKey, req.resultPath);
+    else if (req.kind == 3) req.ok = ShowFolderDialogDirectW(nullptr, req.title.c_str(), req.resultPath);
+    return req.ok;
+}
+
+static bool ShowOpenFileDialogW(std::wstring& outPath) {
+    UiDialogRequest req{}; req.kind = 1;
+    if (DispatchUiDialog(req)) {
+        outPath = req.resultPath;
+        return true;
+    }
+    return false;
 }
 
 static bool ShowSaveFileDialogW(const std::wstring& suggestedName, const std::string& appKey, std::wstring& outPath) {
-    if (g_mainWnd && IsWindow(g_mainWnd)) {
-        UiDialogRequest req{}; req.kind = 2; req.suggestedName = suggestedName; req.appKey = appKey;
-        SendMessageW(g_mainWnd, WM_APP_RUN_DIALOG, (WPARAM)&req, 0);
-        if (req.ok) outPath = req.resultPath;
-        return req.ok;
+    UiDialogRequest req{}; req.kind = 2; req.suggestedName = suggestedName; req.appKey = appKey;
+    if (DispatchUiDialog(req)) {
+        outPath = req.resultPath;
+        return true;
     }
-    return ShowSaveFileDialogDirectW(nullptr, suggestedName, appKey, outPath);
+    return false;
 }
 
 static bool ShowFolderDialogW(const wchar_t* title, std::wstring& outDir) {
-    if (g_mainWnd && IsWindow(g_mainWnd)) {
-        UiDialogRequest req{}; req.kind = 3; req.title = title ? title : L"Select Folder";
-        SendMessageW(g_mainWnd, WM_APP_RUN_DIALOG, (WPARAM)&req, 0);
-        if (req.ok) outDir = req.resultPath;
-        return req.ok;
+    UiDialogRequest req{}; req.kind = 3; req.title = title ? title : L"Select Folder";
+    if (DispatchUiDialog(req)) {
+        outDir = req.resultPath;
+        return true;
     }
-    return ShowFolderDialogDirectW(nullptr, title, outDir);
+    return false;
 }
 
 // --- Native WinHTTP Streaming Downloader ---
@@ -2648,6 +2670,7 @@ static LRESULT CALLBACK OpenDeskWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
                 if (req->kind == 1) req->ok = ShowOpenFileDialogDirectW(hwnd, req->resultPath);
                 else if (req->kind == 2) req->ok = ShowSaveFileDialogDirectW(hwnd, req->suggestedName, req->appKey, req->resultPath);
                 else if (req->kind == 3) req->ok = ShowFolderDialogDirectW(hwnd, req->title.c_str(), req->resultPath);
+                if (req->doneEvent) SetEvent(req->doneEvent);
             }
             return 0;
         }
