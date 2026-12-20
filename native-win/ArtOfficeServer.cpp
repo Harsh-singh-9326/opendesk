@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.0.1";
+static const char*    APP_VERSION_A   = "4.0.2";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -83,28 +83,28 @@ struct ModuleSpec {
 
 static const ModuleSpec MODULES[4] = {
     {
-        "word", L"word", "Word", L"Word", "4.0.0",
+        "word", L"word", "Word", L"Word", "4.0.2",
         "Full Offline Word Processor — 683 commands, Ribbon UI, Track Changes, Citations, Mail Merge, DOCX/ODT/RTF/PDF",
         L"http://103.135.121.152:8080/packages/word.zip",
         L"77f63a68bbaf1da029980cc3400cc7ee79abdf88cb702bf08d1e1ca562ec8db2",
         42
     },
     {
-        "grid", L"grid", "Excel", L"Excel", "4.0.0",
+        "grid", L"grid", "Excel", L"Excel", "4.0.2",
         "Full Offline Excel Spreadsheet — 507 Excel functions (XLOOKUP/LET/LAMBDA), PivotTables, Charts, Solver, XLSX/XLS/CSV",
         L"http://103.135.121.152:8080/packages/grid.zip",
         L"1cf919744f0e7862266b9218c8b580e63a29691bf458f4a96ee7e4a7953a0f88",
         14
     },
     {
-        "deck", L"deck", "Presentation", L"Presentation", "4.0.0",
+        "deck", L"deck", "Presentation", L"Presentation", "4.0.2",
         "Full Offline Presentation Studio — 180 shapes, 48 transitions, Animations, Slide Masters, Presenter View, PPTX/PPT/PDF",
         L"http://103.135.121.152:8080/packages/deck.zip",
         L"1f1c3179156f2c1c73cf34c001f89ba04378a1d27ce95235a4b195826a72157b",
         14
     },
     {
-        "pdf", L"pdf", "PDF", L"PDF", "4.0.0",
+        "pdf", L"pdf", "PDF", L"PDF", "4.0.2",
         "Full Offline PDF Studio — High-DPI Viewer, Local OCR, Redaction, Forms, Signatures, Merge/Split, Encryption, PDF/A",
         L"http://103.135.121.152:8080/packages/pdf.zip",
         L"1d66e1b9e81b1a73b32190c3100663353eb4da69e658a87613e418c57b366643",
@@ -2159,7 +2159,11 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
             SendHttp(s, 200, "OK", "application/json", "{\"reachable\":false,\"updateAvailable\":false,\"message\":\"Offline mode — update server unreachable.\"}");
         } else {
             std::string latest = JsonGetStr(json, "version");
-            bool newer = !latest.empty() && latest != APP_VERSION_A;
+            std::string remoteSha = JsonGetStr(json, "sha256");
+            wchar_t curExe[MAX_PATH] = {}; GetModuleFileNameW(nullptr, curExe, MAX_PATH);
+            std::string localSha = WideToUtf8(ComputeSha256(curExe));
+            bool shaDiff = !remoteSha.empty() && !localSha.empty() && _stricmp(remoteSha.c_str(), localSha.c_str()) != 0;
+            bool newer = (!latest.empty() && latest != APP_VERSION_A) || shaDiff;
             std::wstring probe = g_exeDir + L"\\.od_write_probe";
             HANDLE hp = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
             bool needsElev = (hp == INVALID_HANDLE_VALUE);
@@ -2248,8 +2252,12 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
                     << "  ping -n 2 127.0.0.1 >nul\r\n"
                     << ")\r\n"
                     << "taskkill /F /PID %PID% >nul 2>&1\r\n"
-                    << "ping -n 2 127.0.0.1 >nul\r\n"
                     << ":DO_SWAP\r\n"
+                    << "for /L %%j in (1,1,15) do (\r\n"
+                    << "  move /Y \"" << WideToUtf8(curExe) << "\" \"" << WideToUtf8(curExe) << ".old\" >nul 2>&1 && goto COPY_NEW\r\n"
+                    << "  ping -n 2 127.0.0.1 >nul\r\n"
+                    << ")\r\n"
+                    << ":COPY_NEW\r\n"
                     << "if not exist \"" << WideToUtf8(g_uiDir) << "\" mkdir \"" << WideToUtf8(g_uiDir) << "\"\r\n"
                     << "copy /Y \"" << WideToUtf8(stExe) << "\" \"" << WideToUtf8(curExe) << "\" >nul\r\n";
                 if (hasUi) {
@@ -2258,17 +2266,24 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
                 if (hasDll) {
                     bat << "copy /Y \"" << WideToUtf8(stDll) << "\" \"" << WideToUtf8(g_exeDir + L"\\WebView2Loader.dll") << "\" >nul\r\n";
                 }
-                bat << "start \"\" \"" << WideToUtf8(curExe) << "\"\r\n"
-                    << "del /F /Q \"%~f0\" >nul 2>&1\r\n";
+                bat << "del /F /Q \"" << WideToUtf8(curExe) << ".old\" >nul 2>&1\r\n";
+                if (needsElev) {
+                    bat << "explorer.exe \"" << WideToUtf8(curExe) << "\"\r\n";
+                } else {
+                    bat << "start \"\" \"" << WideToUtf8(curExe) << "\"\r\n";
+                }
+                bat << "del /F /Q \"%~f0\" >nul 2>&1\r\n";
                 std::string batStr = bat.str();
                 std::string wErr;
                 WriteFileAtomicW(cmdFile, batStr.data(), batStr.size(), wErr);
 
                 bool launched = false;
                 if (needsElev) {
+                    HRESULT coHr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
                     std::wstring args = L"/C \"" + cmdFile + L"\"";
                     HINSTANCE hi = ShellExecuteW(g_mainWnd, L"runas", L"cmd.exe", args.c_str(), nullptr, SW_HIDE);
                     launched = ((INT_PTR)hi > 32);
+                    if (SUCCEEDED(coHr)) CoUninitialize();
                     if (!launched) {
                         SendHttp(s, 400, "Bad Request", "application/json",
                             "{\"error\":\"Administrator UAC approval was cancelled. Re-try and click Yes to update OpenDesk in Program Files.\"}");
@@ -2290,14 +2305,15 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
                     std::ostringstream okOut;
                     okOut << "{\"updated\":true,\"restarting\":true,\"version\":\"" << JsonEsc(latest)
                           << "\",\"message\":\"Verified OpenDesk v" << JsonEsc(latest)
-                          << " (EXE + UI). Restarting automatically now...\"}";
+                          << " (EXE + UI). Closing and relaunching new version now...\"}";
                     SendHttp(s, 200, "OK", "application/json", okOut.str());
                     closesocket(s);
-                    Sleep(250);
+                    Sleep(350);
                     InterlockedExchange(&g_allowClose, 1);
                     InterlockedExchange(&g_running, 0);
                     if (g_mainWnd && IsWindow(g_mainWnd)) PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
-                    return 0;
+                    Sleep(300);
+                    ExitProcess(0);
                 }
             }
         }
