@@ -1851,13 +1851,22 @@ async function openInMemoryFile(file) {
     openAppTab(appKey, { memoryBytes: bytes, memoryName: file.name, forceNew: true });
     toast(`Opened ${file.name}`);
   } catch (err) {
-    toast('Could not read selected file: ' + err.message);
+    toast('Could not read selected file (if it is a OneDrive cloud-only file, check internet or use the native Open dialog): ' + err.message);
   }
 }
 
 async function openLocalFileDialog() {
-  // Use WebView2's built-in Chromium Windows file picker (same picker used by the Rust engines)
-  // so Open button is always enabled for DOCX, XLSX, PPTX, PDF, and OneDrive cloud files.
+  try {
+    const res = await api('/api/dialog/open', {});
+    if (res && !res.cancelled && res.path) {
+      openAppTab(res.appKey || detectAppFromPath(res.path), { filePath: res.path, forceNew: true });
+      refreshRecent();
+      return;
+    }
+    if (res && res.cancelled) return;
+  } catch (e) {
+    // Fallback to browser file input only when native desktop bridge is unavailable
+  }
   const inp = document.getElementById('od-fallback-file-input');
   if (inp) {
     inp.value = '';

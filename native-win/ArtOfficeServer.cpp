@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.1.2";
+static const char*    APP_VERSION_A   = "4.1.3";
 static const wchar_t* SELF_UPDATE_URL = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
 static const int      SERVER_PORT     = 47290;
@@ -950,62 +950,39 @@ static void SetDialogInitialFolder(IFileDialog* pfd, const std::wstring& dir) {
 }
 
 static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    bool ok = false;
-    bool triedCom = false;
-    IFileOpenDialog* pfd = nullptr;
-    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pfd))) && pfd) {
-        triedCom = true;
-        DWORD opts = 0;
-        pfd->GetOptions(&opts);
-        pfd->SetOptions((opts & ~FOS_PICKFOLDERS) | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
-        pfd->SetTitle(L"Open Local File — OpenDesk");
-        static const COMDLG_FILTERSPEC filters[] = {
-            { L"All Supported Office Files", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf" },
-            { L"Word Documents (*.docx;*.doc;*.odt;*.rtf;*.txt)", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html" },
-            { L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)", L"*.xlsx;*.xls;*.csv;*.tsv;*.ods" },
-            { L"Presentations (*.pptx;*.ppt;*.odp)", L"*.pptx;*.ppt;*.odp" },
-            { L"PDF Documents (*.pdf)", L"*.pdf" },
-            { L"All Files (*.*)", L"*.*" }
-        };
-        pfd->SetFileTypes(6, filters);
-        pfd->SetFileTypeIndex(1);
-        std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
-        SetDialogInitialFolder(pfd, DirExistsW(initDir) ? initDir : g_defaultDocsDir);
-        HRESULT showHr = pfd->Show(owner);
-        if (SUCCEEDED(showHr)) {
-            IShellItem* psi = nullptr;
-            if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
-                PWSTR pszPath = nullptr;
-                if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &pszPath)) && pszPath) {
-                    outPath = pszPath;
-                    CoTaskMemFree(pszPath);
-                    ok = true;
-                }
-                psi->Release();
-            }
-        } else if (showHr != HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
-            triedCom = false; // Fall back to GetOpenFileNameW on unexpected COM error
-        }
-        pfd->Release();
+    wchar_t buf[MAX_PATH * 4] = {};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter =
+        L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf\0"
+        L"Word Documents (*.docx;*.doc;*.odt;*.rtf;*.txt)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html\0"
+        L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.tsv;*.ods)\0*.xlsx;*.xls;*.csv;*.tsv;*.ods\0"
+        L"Presentations (*.pptx;*.ppt;*.odp)\0*.pptx;*.ppt;*.odp\0"
+        L"PDF Documents (*.pdf)\0*.pdf\0"
+        L"All Files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrFile = buf;
+    ofn.nMaxFile = MAX_PATH * 4;
+    std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
+    std::wstring activeInitDir = DirExistsW(initDir) ? initDir : g_defaultDocsDir;
+    if (!activeInitDir.empty() && DirExistsW(activeInitDir)) {
+        ofn.lpstrInitialDir = activeInitDir.c_str();
     }
-    if (!triedCom && !ok) {
-        wchar_t buf[MAX_PATH * 4] = {};
-        OPENFILENAMEW ofn{};
-        ofn.lStructSize = sizeof(ofn);
-        ofn.hwndOwner = owner;
-        ofn.lpstrFilter = L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf\0All Files (*.*)\0*.*\0";
-        ofn.lpstrFile = buf;
-        ofn.nMaxFile = MAX_PATH * 4;
-        ofn.lpstrTitle = L"Open Local File — OpenDesk";
-        ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-        if (GetOpenFileNameW(&ofn)) {
-            outPath = buf;
-            ok = true;
-        }
+    ofn.lpstrTitle = L"Open Local File — OpenDesk";
+    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (GetOpenFileNameW(&ofn)) {
+        outPath = buf;
+        LogLine(std::string("GetOpenFileNameW selected: ") + WideToUtf8(outPath));
+        return true;
     }
-    if (SUCCEEDED(hr)) CoUninitialize();
-    return ok;
+    DWORD cdErr = CommDlgExtendedError();
+    if (cdErr != 0) {
+        std::ostringstream oss;
+        oss << "GetOpenFileNameW failed with CommDlgExtendedError=0x" << std::hex << cdErr;
+        LogLine(oss.str());
+    }
+    return false;
 }
 
 static bool ShowSaveFileDialogDirectW(HWND owner, const std::wstring& suggestedName, const std::string& appKey, std::wstring& outPath) {
@@ -1424,8 +1401,28 @@ static const char* MimeForPath(const std::wstring& p) {
 }
 
 static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSameOriginCors, const char* forceMime = nullptr, bool headOnly = false) {
-    HANDLE hf = CreateFileW(fullPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    if (hf == INVALID_HANDLE_VALUE) { SendHttp(s, 404, "Not Found", "text/plain", "Not Found"); return; }
+    HANDLE hf = INVALID_HANDLE_VALUE;
+    DWORD lastErr = 0;
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        hf = CreateFileW(fullPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (hf != INVALID_HANDLE_VALUE) break;
+        lastErr = GetLastError();
+        // Retry transiently for OneDrive cloud hydration or brief sharing locks
+        if (attempt < 2) Sleep(300);
+    }
+    if (hf == INVALID_HANDLE_VALUE) {
+        std::ostringstream oss;
+        oss << "StreamLocalFile failed (" << lastErr << ") for: " << WideToUtf8(fullPath);
+        LogLine(oss.str());
+        if (forceMime && std::string(forceMime) == "application/octet-stream") {
+            std::ostringstream jerr;
+            jerr << "{\"error\":\"Could not read file (Win32 error " << lastErr << "). If this is a OneDrive cloud-only file, check your internet connection or mark it Always keep on this device.\"}";
+            SendHttp(s, 502, "Bad Gateway", "application/json", jerr.str());
+        } else {
+            SendHttp(s, 404, "Not Found", "text/plain", "Not Found");
+        }
+        return;
+    }
     LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
 
     std::ostringstream hdr;
