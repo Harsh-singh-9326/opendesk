@@ -395,7 +395,7 @@ svg { display: inline-block; flex-shrink: 0; }
 /* === Modal & Toast === */
 .modal-bg {
   position: fixed; inset: 0; background: rgba(10,15,25,.52);
-  display: flex; align-items: center; justify-content: center; z-index: 1000;
+  display: flex; align-items: center; justify-content: center; z-index: 9999;
 }
 .modal {
   background: var(--surface); border: 1px solid var(--border-s); border-radius: 11px;
@@ -3445,8 +3445,13 @@ document.querySelectorAll('.nav-item[data-open-app]').forEach(n => {
 });
 
 function showExitModal() {
-  if (document.getElementById('od-exit-modal-flag')) return;
+  if (document.getElementById('od-exit-modal-flag')) {
+    const existing = document.getElementById('od-exit-modal-flag').closest('.modal');
+    if (existing) existing.focus();
+    return;
+  }
   const unsavedTabs = state.tabs.filter(t => t.dirty);
+  const openCount = state.tabs.length;
   const bodyHtml = `
     <div id="od-exit-modal-flag" style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">
       <img src="/opendesk-logo.png" alt="OpenDesk" width="46" height="46" style="display:block;flex-shrink:0;">
@@ -3455,7 +3460,9 @@ function showExitModal() {
         <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
           ${unsavedTabs.length > 0
             ? `You have <strong style="color:var(--warn);">${unsavedTabs.length} unsaved document(s)</strong> open. Press <code>Ctrl+S</code> inside your tab first if you want to save them.`
-            : 'All your saved documents and local backups are safely stored on your PC.'}
+            : openCount > 0
+              ? `You currently have <strong>${openCount} open document tab(s)</strong>. Are you sure you want to close OpenDesk?`
+              : 'Are you sure you want to exit OpenDesk Suite? All saved documents and local backups remain safely on your PC.'}
         </div>
       </div>
     </div>
