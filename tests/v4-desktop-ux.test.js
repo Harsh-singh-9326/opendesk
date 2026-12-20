@@ -13,6 +13,11 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   assert.match(cpp, /APP_VERSION_A\s*=\s*"4\.0\.1"/);
   assert.match(cpp, /ignoreUpdatePopup/);
   assert.match(cpp, /skipUpdateVersion/);
+  assert.match(cpp, /OpenDesk_SingleInstance_Mutex_v4/);
+  assert.match(cpp, /FILE_SHARE_READ \| FILE_SHARE_WRITE \| FILE_SHARE_DELETE/);
+  assert.match(cpp, /GetOpenFileNameW\(&ofn\)/);
+  assert.match(cpp, /Wv2WindowCloseHandler/);
+  assert.match(cpp, /\/api\/app\/dirty/);
   assert.match(cpp, /SetCurrentProcessExplicitAppUserModelID\(L"OpenDesk\.OfficeSuite\.Desktop"\)/);
   assert.match(cpp, /RunNativeWebView2Window/);
   assert.match(cpp, /SW_SHOWMAXIMIZED/);

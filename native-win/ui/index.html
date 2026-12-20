@@ -654,29 +654,11 @@ svg { display: inline-block; flex-shrink: 0; }
 </head>
 <body>
 <a class="skip-link" href="#home-content">Skip to main workspace</a>
-<!-- Animated Enterprise Boot Splash Screen -->
-<div class="splash-screen" id="splash-screen" aria-hidden="true">
-  <div class="splash-emblem">
-    <div class="splash-ring"></div>
-    <div class="splash-logo-wrap">
-      <img src="/opendesk-logo.png" alt="OpenDesk" width="80" height="80" style="display:block;border-radius:18px;">
-    </div>
-  </div>
-  <div style="text-align:center;">
-    <div style="font-size:20px;font-weight:800;letter-spacing:-.02em;color:var(--text);">OpenDesk Suite</div>
-    <div id="splash-sub" style="font-size:12.5px;color:var(--muted);margin-top:3px;">Free &amp; Open-Source Alternative to WPS Office · Proudly Made in India</div>
-  </div>
-  <div class="splash-track"><div class="splash-bar"></div></div>
-  <div class="india-pill" style="margin-top:2px;">
-    <span class="india-flag" aria-hidden="true"><i style="background:#FF9933;"></i><i style="background:#FFFFFF;"></i><i style="background:#138808;"></i></span>
-    <span>Proudly Made in India · 100% Free &amp; Open Source</span>
-  </div>
-</div>
 <div class="shell">
-  <!-- OpenDesk Unified Tab Strip (WCAG 2.2 AA Landmarks) -->
+  <!-- OpenDesk Unified Desktop Tab Strip (WCAG 2.2 AA Landmarks) -->
   <header class="topbar" role="banner">
     <button class="home-tab active" id="btn-home" title="OpenDesk Home" aria-label="OpenDesk Home">
-      <img src="/opendesk-logo.png" alt="" width="22" height="22" style="display:block;flex-shrink:0;" aria-hidden="true">
+      <img src="/opendesk-logo.png" alt="" width="20" height="20" style="display:block;flex-shrink:0;" aria-hidden="true">
       <span id="lbl-brand-home">OpenDesk</span>
     </button>
     <div class="tabs-strip" id="tabs" role="tablist" aria-label="Open documents"></div>
@@ -686,16 +668,7 @@ svg { display: inline-block; flex-shrink: 0; }
         <span id="ico-search-top" aria-hidden="true"></span>
         <input id="global-search-input" type="text" aria-label="Search documents and templates" placeholder="Search files &amp; templates... (Ctrl+K)">
       </div>
-      <button class="pill-status" id="btn-defaults-pill" title="Default Apps &amp; File Associations" style="display:inline-flex;">
-        <span id="defaults-pill-txt">Default Apps</span>
-      </button>
-      <button class="pill-status" id="btn-backup-pill" title="Backup &amp; Recovery Center">
-        <span class="dot-ok"></span>
-        <span id="backup-pill-txt">Protected</span>
-      </button>
-      <select class="field-select" id="sel-lang-top" aria-label="Interface language" title="Choose Interface Language (22 Languages)" style="height:28px;padding:0 6px;font-size:11.5px;max-width:120px;"></select>
-      <button class="icon-btn" id="btn-theme" title="Switch Light / Dark Theme" aria-label="Switch Light or Dark Theme"></button>
-      <button class="icon-btn" id="btn-exit-app" title="Exit OpenDesk (Ctrl+Q)" aria-label="Exit OpenDesk" style="color:var(--err);"></button>
+      <button class="icon-btn" id="btn-top-settings" title="Settings" aria-label="Open Settings"></button>
     </div>
   </header>
 
@@ -1278,7 +1251,8 @@ function showModal(title, contentHtmlOrText, buttons = [{ label: 'Close', primar
 
 function setTheme(tMode) {
   document.documentElement.setAttribute('data-theme', tMode);
-  document.getElementById('btn-theme').innerHTML = tMode === 'dark' ? I.sun : I.moon;
+  const bt = document.getElementById('btn-theme');
+  if (bt) bt.innerHTML = tMode === 'dark' ? I.sun : I.moon;
 }
 
 function populateTopLanguageSelector() {
@@ -1426,6 +1400,11 @@ function handleShellShortcut(action) {
   }
 }
 
+function syncHostDirtyFlag() {
+  const unsaved = state.tabs.some(t => t.dirty);
+  api('/api/app/dirty', { unsaved }).catch(() => {});
+}
+
 window.addEventListener('message', async (e) => {
   if (e.origin !== location.origin || !e.data || typeof e.data.type !== 'string') return;
   if (e.data.type === 'opendesk:shortcut') {
@@ -1444,6 +1423,7 @@ window.addEventListener('message', async (e) => {
     await pushPayloadToTab(tab);
   } else if (e.data.type === `${prefix}:dirty`) {
     tab.dirty = !!e.data.dirty;
+    syncHostDirtyFlag();
     renderTabs();
     updateTabCtxBar(tab);
   } else if (e.data.type === `${prefix}:failed`) {
@@ -1487,6 +1467,7 @@ window.addEventListener('message', async (e) => {
         tab.filePath = out.path;
         tab.title = out.name;
         tab.dirty = false;
+        syncHostDirtyFlag();
       }
       renderTabs();
       updateTabCtxBar(tab);
@@ -1534,6 +1515,7 @@ function closeTab(id) {
     if (tab.slowTimer) { clearTimeout(tab.slowTimer); tab.slowTimer = null; }
     tab.pane.remove();
     state.tabs.splice(idx, 1);
+    syncHostDirtyFlag();
     activateTab(state.tabs[Math.max(0, idx - 1)]?.id ?? null);
     updateSidebarAndChrome();
   };
@@ -2115,14 +2097,12 @@ function updateSidebarAndChrome() {
 
   document.getElementById('btn-new-tab').innerHTML = I.plus;
   document.getElementById('ico-search-top').innerHTML = I.search;
-  const exBtn = document.getElementById('btn-exit-app');
-  if (exBtn) exBtn.innerHTML = I.x;
+  const topSetBtn = document.getElementById('btn-top-settings');
+  if (topSetBtn) topSetBtn.innerHTML = I.settings;
   document.getElementById('global-search-input').placeholder = t('searchPlaceholder');
   document.getElementById('lbl-brand-home').textContent = t('brand');
-  document.getElementById('defaults-pill-txt').textContent = t('defaultApps');
   document.getElementById('btn-create-new').innerHTML = `${I.plus}<span>${t('newBtn')}</span>`;
   document.getElementById('btn-open-file').innerHTML = `${I.folder}<span>${t('openBtn')}</span>`;
-  document.getElementById('backup-pill-txt').textContent = snapCount > 0 ? `${snapCount} ${t('backups').split(' ')[0]}` : t('protected');
 
   document.getElementById('nav-home').innerHTML = `${I.home}<span>${t('home')}</span>`;
   document.getElementById('nav-recent').innerHTML = `${I.clock}<span>${t('recent')}</span>${state.recent.length ? `<span class="nav-badge">${state.recent.length}</span>` : ''}`;
@@ -2262,14 +2242,8 @@ function renderHome() {
     c.innerHTML = `
       <div class="ws-header">
         <div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <h1 class="ws-title">${greeting()}</h1>
-            <span class="india-pill">
-              <span class="india-flag" aria-hidden="true"><i style="background:#FF9933;"></i><i style="background:#FFFFFF;"></i><i style="background:#138808;"></i></span>
-              <span>Proudly Made in India</span>
-            </span>
-          </div>
-          <div class="ws-sub">Free &amp; Open-Source Alternative to WPS Office · ${s.lastBackupAt ? `Last local backup: ${esc(s.lastBackupAt)}` : '100% Local-First · Zero Ads · Zero Paid AI'}</div>
+          <h1 class="ws-title">${greeting()}</h1>
+          <div class="ws-sub">${s.lastBackupAt ? `Last local backup: ${esc(s.lastBackupAt)}` : 'Local-First Desktop Office · Word, Excel, Presentation & PDF'}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${missing > 0 ? `<button class="btn btn-p btn-sm" onclick="openSetupWizard()">${I.download} Set Up ${missing} Remaining App(s)</button>` : ''}
@@ -3217,15 +3191,8 @@ document.getElementById('btn-home').onclick = () => activateTab(null);
 document.getElementById('btn-new-tab').onclick = showCreateNewModal;
 document.getElementById('btn-create-new').onclick = showCreateNewModal;
 document.getElementById('btn-open-file').onclick = openLocalFileDialog;
-document.getElementById('btn-defaults-pill').onclick = () => { state.sec = 'defaults'; activateTab(null); };
-document.getElementById('btn-backup-pill').onclick = () => { state.sec = 'backups'; activateTab(null); };
+document.getElementById('btn-top-settings')?.addEventListener('click', () => { state.sec = 'settings'; activateTab(null); });
 document.getElementById('btn-about-pill')?.addEventListener('click', () => { state.sec = 'help'; activateTab(null); });
-document.getElementById('btn-theme').onclick = () => changeTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-document.getElementById('sel-lang-top').onchange = async (e) => {
-  await api('/api/settings', { lang: e.target.value });
-  await loadAllData();
-  renderHome();
-};
 
 // Status Bar Zoom Controls
 async function setUiZoom(next) {
@@ -3433,16 +3400,6 @@ window.addEventListener('keydown', (e) => {
   await loadAllData();
   setTheme(state.status.theme || 'light');
   renderHome();
-
-  // Smooth animated splash dissolve
-  const splash = document.getElementById('splash-screen');
-  if (splash) {
-    const elapsed = Date.now() - tBoot;
-    setTimeout(() => {
-      splash.classList.add('hide');
-      setTimeout(() => splash.remove(), 420);
-    }, Math.max(0, 520 - elapsed));
-  }
 
 // Automatic Startup Update Popup (with "Ignore update popups" checkbox + 1-click Update & Restart!)
 async function checkAutoUpdateOnStartup() {

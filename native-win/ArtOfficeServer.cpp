@@ -66,6 +66,7 @@ static ICoreWebView2* g_wv = nullptr;
 static volatile LONG g_allowClose = 0;
 static volatile LONG g_wvReady = 0;
 static volatile LONG g_wvFailed = 0;
+static volatile LONG g_hasUnsavedDocs = 0;
 static std::wstring g_startUrl = L"http://127.0.0.1:47290/";
 
 struct ModuleSpec {
@@ -694,7 +695,7 @@ static void RemoveDirRecursiveW(const std::wstring& dir) {
 }
 
 static bool ReadWholeFileW(const std::wstring& path, std::string& out) {
-    HANDLE hf = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    HANDLE hf = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
     if (hf == INVALID_HANDLE_VALUE) return false;
     LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
     if (sz.QuadPart > 134217728LL) { CloseHandle(hf); return false; }
@@ -936,11 +937,13 @@ static void SetDialogInitialFolder(IFileDialog* pfd, const std::wstring& dir) {
 static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     bool ok = false;
+    bool triedCom = false;
     IFileOpenDialog* pfd = nullptr;
     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pfd))) && pfd) {
+        triedCom = true;
         DWORD opts = 0;
         pfd->GetOptions(&opts);
-        pfd->SetOptions((opts & ~FOS_PICKFOLDERS) | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+        pfd->SetOptions((opts & ~FOS_PICKFOLDERS) | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
         pfd->SetTitle(L"Open Local File — OpenDesk");
         static const COMDLG_FILTERSPEC filters[] = {
             { L"All Supported Office Files", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf" },
@@ -954,7 +957,8 @@ static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
         pfd->SetFileTypeIndex(1);
         std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
         SetDialogInitialFolder(pfd, DirExistsW(initDir) ? initDir : g_defaultDocsDir);
-        if (SUCCEEDED(pfd->Show(owner))) {
+        HRESULT showHr = pfd->Show(owner);
+        if (SUCCEEDED(showHr)) {
             IShellItem* psi = nullptr;
             if (SUCCEEDED(pfd->GetResult(&psi)) && psi) {
                 PWSTR pszPath = nullptr;
@@ -965,8 +969,25 @@ static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
                 }
                 psi->Release();
             }
+        } else if (showHr != HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+            triedCom = false; // Fall back to GetOpenFileNameW on unexpected COM error
         }
         pfd->Release();
+    }
+    if (!triedCom && !ok) {
+        wchar_t buf[MAX_PATH * 4] = {};
+        OPENFILENAMEW ofn{};
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = owner;
+        ofn.lpstrFilter = L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf\0All Files (*.*)\0*.*\0";
+        ofn.lpstrFile = buf;
+        ofn.nMaxFile = MAX_PATH * 4;
+        ofn.lpstrTitle = L"Open Local File — OpenDesk";
+        ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+        if (GetOpenFileNameW(&ofn)) {
+            outPath = buf;
+            ok = true;
+        }
     }
     if (SUCCEEDED(hr)) CoUninitialize();
     return ok;
@@ -1388,7 +1409,7 @@ static const char* MimeForPath(const std::wstring& p) {
 }
 
 static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSameOriginCors, const char* forceMime = nullptr, bool headOnly = false) {
-    HANDLE hf = CreateFileW(fullPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    HANDLE hf = CreateFileW(fullPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
     if (hf == INVALID_HANDLE_VALUE) { SendHttp(s, 404, "Not Found", "text/plain", "Not Found"); return; }
     LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
 
@@ -2118,6 +2139,10 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         if (!retention.empty()) WriteSettingStr(L"Backup", L"Retention", retention);
         if (body.find("\"authorName\"") != std::string::npos) WriteSettingStr(L"User", L"AuthorName", author);
         SendHttp(s, 200, "OK", "application/json", BuildStatusJson());
+    } else if (pathStr == "/api/app/dirty" && method == "POST") {
+        bool hasUnsaved = JsonHasTrue(body, "unsaved");
+        InterlockedExchange(&g_hasUnsavedDocs, hasUnsaved ? 1 : 0);
+        SendHttp(s, 200, "OK", "application/json", "{\"ok\":true}");
     } else if (pathStr == "/api/app/exit" && method == "POST") {
         SendHttp(s, 200, "OK", "application/json", "{\"exiting\":true}");
         InterlockedExchange(&g_allowClose, 1);
@@ -2374,6 +2399,33 @@ public:
     }
 };
 
+class Wv2WindowCloseHandler final : public ICoreWebView2WindowCloseRequestedEventHandler {
+    std::atomic<LONG> m_ref{1};
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        if (riid == IID_IUnknown || riid == IID_ICoreWebView2WindowCloseRequestedEventHandler) {
+            *ppv = static_cast<ICoreWebView2WindowCloseRequestedEventHandler*>(this);
+            AddRef();
+            return S_OK;
+        }
+        *ppv = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return (ULONG)++m_ref; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        LONG r = --m_ref;
+        if (r == 0) delete this;
+        return (ULONG)r;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2*, IUnknown*) override {
+        if (g_mainWnd && IsWindow(g_mainWnd)) {
+            PostMessageW(g_mainWnd, WM_APP_FORCE_CLOSE, 0, 0);
+        }
+        return S_OK;
+    }
+};
+
 class Wv2CtrlHandler final : public ICoreWebView2CreateCoreWebView2ControllerCompletedHandler {
     std::atomic<LONG> m_ref{1};
 public:
@@ -2420,13 +2472,16 @@ public:
                 st->put_IsBuiltInErrorPageEnabled(TRUE);
                 st->Release();
             }
-            EventRegistrationToken tok1{}, tok2{};
+            EventRegistrationToken tok1{}, tok2{}, tok3{};
             auto* nw = new Wv2NewWindowHandler();
             g_wv->add_NewWindowRequested(nw, &tok1);
             nw->Release();
             auto* th = new Wv2TitleHandler();
             g_wv->add_DocumentTitleChanged(th, &tok2);
             th->Release();
+            auto* wc = new Wv2WindowCloseHandler();
+            g_wv->add_WindowCloseRequested(wc, &tok3);
+            wc->Release();
 
             InterlockedExchange(&g_wvReady, 1);
             g_wv->Navigate(g_startUrl.c_str());
@@ -2504,10 +2559,11 @@ static LRESULT CALLBACK OpenDeskWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
             return 0;
         case WM_CLOSE:
             if (InterlockedCompareExchange(&g_allowClose, 0, 0) == 0 && g_wv &&
-                ReadSettingStr(L"UI", L"ConfirmClose", L"1") == "1") {
+                InterlockedCompareExchange(&g_hasUnsavedDocs, 0, 0) != 0) {
                 g_wv->ExecuteScript(L"window.showExitModal && window.showExitModal();", nullptr);
                 return 0;
             }
+            InterlockedExchange(&g_running, 0);
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY:
@@ -2723,8 +2779,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         LocalFree(argv);
     }
 
-    // Strict Single-Instance: if OpenDesk is already running on 127.0.0.1:47290, NEVER open a second taskbar window!
-    if (IsPortHealthy()) {
+    // Strict Single-Instance Mutex + Port Handoff: NEVER allow a second OpenDesk window!
+    HANDLE hSingleMutex = CreateMutexW(nullptr, TRUE, L"Local\\OpenDesk_SingleInstance_Mutex_v4");
+    bool alreadyExists = (hSingleMutex && GetLastError() == ERROR_ALREADY_EXISTS);
+    if (alreadyExists || IsPortHealthy()) {
+        // Wait briefly if primary instance is still binding port 47290
+        for (int wait = 0; wait < 20 && !IsPortHealthy(); ++wait) Sleep(150);
         for (const auto& f : cmdFiles) {
             WinHttpPostJsonLocal(L"/api/open-external", "{\"path\":\"" + JsonEsc(f) + "\"}");
         }
@@ -2735,6 +2795,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             HANDLE h = LaunchDedicatedAppWindow(L"http://127.0.0.1:47290/");
             if (h) CloseHandle(h);
         }
+        if (hSingleMutex) CloseHandle(hSingleMutex);
         DeleteCriticalSection(&g_lock);
         OleUninitialize();
         return 0;
