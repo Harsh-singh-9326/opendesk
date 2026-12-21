@@ -1659,14 +1659,23 @@ function applyAccessibilityAndLocale() {
 
 // === Data Sync ===
 async function loadAllData() {
-  const [st, rec, bk, assoc, plg] = await Promise.all([
-    api('/api/status'),
-    api('/api/recent'),
-    api('/api/backups'),
-    api('/api/associations').catch(() => ({ groups: [] })),
-    api('/api/plugins').catch(() => ({ pluginsDir: '', plugins: [] }))
-  ]);
+  const recP = api('/api/recent');
+  const bkP = api('/api/backups');
+  const assocP = api('/api/associations').catch(() => ({ groups: [] }));
+  const plgP = api('/api/plugins').catch(() => ({ pluginsDir: '', plugins: [] }));
+
+  const st = await api('/api/status');
   state.status = st;
+  applyAccessibilityAndLocale();
+  updateSidebarAndChrome();
+  if (st.pendingOpens && st.pendingOpens.length) {
+    for (const p of st.pendingOpens) openLocalFilePath(p);
+  }
+  if (st.pendingApps && st.pendingApps.length) {
+    for (const a of st.pendingApps) openAppTab(a);
+  }
+
+  const [rec, bk, assoc, plg] = await Promise.all([recP, bkP, assocP, plgP]);
   state.recent = rec.items || [];
   state.backups = bk;
   state.associations = assoc || { groups: [] };
@@ -1677,14 +1686,7 @@ async function loadAllData() {
   } else {
     state.cloud = { signedIn: false, usedBytes: 0, quotaBytes: 524288000, items: [] };
   }
-  applyAccessibilityAndLocale();
   updateSidebarAndChrome();
-  if (st.pendingOpens && st.pendingOpens.length) {
-    for (const p of st.pendingOpens) openLocalFilePath(p);
-  }
-  if (st.pendingApps && st.pendingApps.length) {
-    for (const a of st.pendingApps) openAppTab(a);
-  }
 }
 
 function detectAppFromPath(p) {
@@ -1824,7 +1826,7 @@ window.addEventListener('message', async (e) => {
     renderTabs();
     updateTabCtxBar(tab);
   } else if (e.data.type === `${prefix}:failed`) {
-    if (!tab.usedWebgl && tab.key !== 'pdf') {
+    if (!tab.usedWebgl) {
       toast(`${APP_META[tab.key].name}: WebGPU unavailable — switching to WebGL2 Compatibility Mode…`);
       tab.loadedIframe = false;
       tab.ready = false;
@@ -2425,13 +2427,13 @@ function renderMobileRightDrawer() {
 function mountRealRustIframe(tab, forceWebgl = false) {
   if (tab.loadedIframe) return;
   tab.loadedIframe = true;
-  // Default to universal GPU WebGL2 (ANGLE D3D11) so Windows laptops & Android WebView never stall in WebGPU adapter init
+  // Default to universal GPU WebGL2 (ANGLE D3D11) across ALL 4 modules (Word, Excel, Deck, PDF) so Windows laptops never stall in WebGPU adapter init
   const gpuPref = state.status?.gpuMode || 'webgl';
   const useWebgl = forceWebgl || gpuPref !== 'webgpu';
   tab.usedWebgl = useWebgl;
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
-  const extra = (useWebgl && tab.key !== 'pdf' ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
+  const extra = (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
   const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.3')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
@@ -2471,7 +2473,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   if (tab.slowTimer) clearTimeout(tab.slowTimer);
   tab.slowTimer = setTimeout(() => {
     if (tab.ready) return;
-    if (!useWebgl && tab.key !== 'pdf') {
+    if (!useWebgl) {
       // WebGPU stalled — automatically switch to fast WebGL2!
       tab.loadedIframe = false; tab.ready = false;
       mountRealRustIframe(tab, true);
@@ -5206,7 +5208,31 @@ async function checkAutoUpdateOnStartup() {
     }
     // Check quietly for newer OpenDesk app versions on startup (honors Ignore checkbox & Offline Mode)
     setTimeout(checkAutoUpdateOnStartup, 1800);
+    // Warm local WebView2 immutable disk cache for PDF & Excel engines in idle background (zero retained RAM, zero external network)
+    setTimeout(warmEngineCachesIdle, 700);
   };
+
+async function warmEngineCachesIdle() {
+  if (window.__OD_ANDROID__ || !state.status?.modules) return;
+  const order = ['pdf', 'grid', 'word', 'deck'];
+  for (const key of order) {
+    const mod = state.status.modules.find(m => m.key === key && m.installed);
+    if (!mod) continue;
+    try {
+      const r = await fetch(`/modules/${key}/index.html`, { priority: 'low' });
+      if (!r.ok) continue;
+      const html = await r.text();
+      const refs = [...html.matchAll(/href="(\.\/[^"]+\.(?:js|wasm))"/g)].map(m => m[1].slice(2));
+      for (const rel of refs) {
+        const res = await fetch(`/modules/${key}/${rel}`, { priority: 'low' });
+        if (res.ok && res.body) {
+          const reader = res.body.getReader();
+          while (!(await reader.read()).done) {}
+        }
+      }
+    } catch {}
+  }
+}
 
   if (!state.status.termsAccepted) {
     showTermsOnboarding(maybeShowSetupWizard);

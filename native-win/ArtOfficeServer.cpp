@@ -1841,7 +1841,7 @@ static void TriggerModuleInstall(int idx) {
 static bool SendAll(SOCKET s, const char* data, size_t len) {
     size_t sent = 0;
     while (sent < len) {
-        int r = send(s, data + sent, (int)std::min<size_t>(len - sent, 1048576), 0);
+        int r = send(s, data + sent, (int)std::min<size_t>(len - sent, 2097152), 0);
         if (r <= 0) return false;
         sent += (size_t)r;
     }
@@ -1908,7 +1908,7 @@ static void SendStreamFileError(SOCKET s, const std::wstring& fullPath, DWORD la
     }
 }
 
-static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSameOriginCors, const char* forceMime = nullptr, bool headOnly = false, bool immutableAsset = false) {
+static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSameOriginCors, const char* forceMime = nullptr, bool headOnly = false, bool immutableAsset = false, const std::string& ifNoneMatch = "") {
     HANDLE hf = INVALID_HANDLE_VALUE;
     DWORD lastErr = 0;
     for (int attempt = 0; attempt < 3; ++attempt) {
@@ -1924,9 +1924,29 @@ static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSa
     }
     LARGE_INTEGER sz{}; GetFileSizeEx(hf, &sz);
 
+    std::string etag;
+    if (immutableAsset) {
+        FILETIME ftWrite{};
+        if (GetFileTime(hf, nullptr, nullptr, &ftWrite)) {
+            char eb[64];
+            snprintf(eb, sizeof(eb), "\"%llx-%lx-%lx\"", (unsigned long long)sz.QuadPart, (unsigned long)ftWrite.dwHighDateTime, (unsigned long)ftWrite.dwLowDateTime);
+            etag = eb;
+            if (!ifNoneMatch.empty() && ifNoneMatch == etag) {
+                CloseHandle(hf);
+                std::ostringstream nm;
+                nm << "HTTP/1.1 304 Not Modified\r\nETag: " << etag
+                   << "\r\nCache-Control: public, max-age=31536000, immutable\r\nConnection: close\r\n\r\n";
+                std::string nmStr = nm.str();
+                SendAll(s, nmStr.data(), nmStr.size());
+                return;
+            }
+        }
+    }
+
     // Pre-read the first chunk BEFORE sending HTTP 200 OK so OneDrive ReadFile hydration errors
     // (such as Win32 error 362 ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING) return a proper JSON error!
-    std::vector<char> buf(1048576);
+    size_t bufCap = (size_t)std::min<LONGLONG>(std::max<LONGLONG>(sz.QuadPart, 4096), 2097152);
+    std::vector<char> buf(bufCap);
     DWORD firstRd = 0;
     if (!headOnly && sz.QuadPart > 0) {
         BOOL okRead = FALSE;
@@ -1949,6 +1969,7 @@ static void StreamLocalFile(SOCKET s, const std::wstring& fullPath, bool allowSa
         << "Content-Type: " << (forceMime ? forceMime : MimeForPath(fullPath)) << "\r\n"
         << "Content-Length: " << sz.QuadPart << "\r\n"
         << (allowSameOriginCors ? ("Access-Control-Allow-Origin: http://127.0.0.1:" + std::to_string(g_serverPort) + "\r\n") : "")
+        << (!etag.empty() ? ("ETag: " + etag + "\r\n") : "")
         << (immutableAsset ? "Cache-Control: public, max-age=31536000, immutable\r\n" : "Cache-Control: no-store, no-cache, must-revalidate\r\nPragma: no-cache\r\n")
         << "X-Content-Type-Options: nosniff\r\n"
         << "Referrer-Policy: no-referrer\r\n"
@@ -3367,7 +3388,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
                 std::wstring relW = Utf8ToWide(rel);
                 std::replace(relW.begin(), relW.end(), L'/', L'\\');
                 bool isImmutable = (rel != "index.html" && rel.find(".html") == std::string::npos);
-                StreamLocalFile(s, root + L"\\" + relW, true, nullptr, method == "HEAD", isImmutable);
+                StreamLocalFile(s, root + L"\\" + relW, true, nullptr, method == "HEAD", isImmutable, isImmutable ? GetHttpHeaderValue(hdrBlock, "if-none-match") : "");
             }
         }
     } else if (pathStr == "/" || pathStr == "/index.html") {

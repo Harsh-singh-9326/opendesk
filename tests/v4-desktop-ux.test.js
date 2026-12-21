@@ -25,6 +25,8 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   assert.match(cpp, /Incomplete request body received/);
   assert.match(cpp, /public, max-age=31536000, immutable/);
   assert.match(cpp, /chcp 65001/);
+  assert.match(cpp, /ETag: /);
+  assert.match(cpp, /304 Not Modified/);
   assert.match(cpp, /webUrlFallback/);
   assert.match(cpp, /\/api\/plugins\/install-local/);
   assert.match(cpp, /\/api\/plugins\/scaffold/);
