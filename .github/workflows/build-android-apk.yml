@@ -82,8 +82,8 @@ jobs:
           cp "$APK_PATH" ../../dist/OpenDesk-Android.apk
           ls -lh ../../dist/OpenDesk-Android.apk
 
-      - name: Attach OpenDesk-Android.apk to Latest Release (v4.4.3)
+      - name: Attach OpenDesk-Android.apk to Latest Release (v4.4.4)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.4.3
+          tag_name: v4.4.4
           files: dist/OpenDesk-Android.apk

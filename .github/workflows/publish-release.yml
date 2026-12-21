@@ -15,6 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Install MinGW-w64 & NSIS
         run: |
           sudo apt-get update
@@ -39,11 +43,12 @@ jobs:
 
       - name: Package Linux .deb (amd64)
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.3' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.4' }}
         run: |
           VER="${TAG_NAME#v}"
           mkdir -p deb-pkg/DEBIAN deb-pkg/opt/opendesk deb-pkg/usr/bin deb-pkg/usr/share/applications
-          cp -r native-win/ui apps packages config updater docs package.json deb-pkg/opt/opendesk/
+          cp -r native-win/ui apps packages config updater docs package.json package-lock.json deb-pkg/opt/opendesk/
+          (cd deb-pkg/opt/opendesk && npm ci --omit=dev --ignore-scripts)
           cp installer/linux/artoffice.desktop deb-pkg/usr/share/applications/opendesk.desktop
           sed -i 's|Exec=artoffice|Exec=/usr/bin/opendesk|g; s|Name=ArtOffice|Name=OpenDesk Suite|g' deb-pkg/usr/share/applications/opendesk.desktop
           cat > deb-pkg/usr/bin/opendesk << 'EOF'
@@ -180,7 +185,7 @@ jobs:
 
       - name: Flatten Release Assets, Bundle Offline Engine Archives & Compute SHA-256
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.3' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.4' }}
         run: |
           mkdir -p upload-assets
           find release-assets -type f -exec cp {} upload-assets/ \;
@@ -234,8 +239,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.3' }}
-          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.3' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.4' }}
+          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.4' }}
           body: |
             ## OpenDesk Suite — Free, Open-Source, Local-First Office Suite
 
@@ -245,8 +250,9 @@ jobs:
             - **`OpenDesk-Setup.exe`** — Lightweight Windows Online Installer (recommended)
             - **`OpenDesk-x64.msix`** — Windows 10/11 MSIX Package
             - **`OpenDesk-Windows-Portable.zip`** — Portable Windows x64 Archive
-            - **`ArtOffice.exe`** — Native 64-bit Win32 + WebView2 Host Binary
-            - **`opendesk_4.0.1_amd64.deb`** — Debian/Ubuntu Linux Package
+            - **`ArtOffice.exe`** + Per-App Windows `Open with` Launchers (`OpenDesk*.exe`)
+            - **`opendesk_4.4.4_amd64.deb`** — Debian/Ubuntu Linux Package
+            - **`OpenDesk-Android.apk`** — Offline Android Studio App
             - **`SHA256SUMS.txt`** — SHA-256 Checksums for verifying downloaded binaries
 
             Offline office engine packages (`word.zip`, `grid.zip`, `deck.zip`, `pdf.zip`) are also hosted directly on this GitHub Release so OpenDesk downloads and verifies them over HTTPS without relying on external development servers.
