@@ -27,9 +27,18 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
+      - name: Bundle Offline Rust Office Engines
+        run: |
+          for m in word grid deck pdf; do
+            mkdir -p "native-win/ui/modules/$m"
+            curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" && \
+            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
+          done
       - name: Build OpenDesk (${{ matrix.target }})
         working-directory: apps/desktop-tauri
-        run: cargo tauri build
+        run: |
+          cargo tauri icon ../../assets/opendesk-app-logo.png
+          cargo tauri build
 
   android-build:
     runs-on: ubuntu-22.04
@@ -42,9 +51,20 @@ jobs:
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
       - run: cargo install tauri-cli --version "^2" --locked
+      - name: Bundle Offline Rust Office Engines for Android
+        run: |
+          for m in word grid deck pdf; do
+            mkdir -p "native-win/ui/modules/$m"
+            curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" && \
+            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
+          done
       - name: Build OpenDesk Android APK
         working-directory: apps/desktop-tauri
-        run: cargo tauri android init --ci && cargo tauri android build --apk
+        run: |
+          cargo tauri icon ../../assets/opendesk-app-logo.png
+          cargo tauri android init --ci
+          python3 ../../scripts/patch-android-project.py
+          cargo tauri android build --apk --debug
 
   docker-enterprise-server:
     runs-on: ubuntu-22.04

@@ -150,7 +150,7 @@ export async function createDesktopServer({
     let payload;
     if (mod === 'word') {
       if (ext === '.docx') payload = parseDocxBuffer(read.buffer, title);
-      else if (ext === '.html' || ext === '.htm') payload = { title, pageSize: 'Letter', orientation: 'portrait', margins: { top: 72, right: 72, bottom: 72, left: 72 }, headerText: '', footerText: '', showPageNumbers: false, html: read.buffer.toString('utf8') };
+      else if (ext === '.html' || ext === '.htm') payload = { title, pageSize: 'Letter', orientation: 'portrait', margins: { top: 72, right: 72, bottom: 72, left: 72 }, headerText: '', footerText: '', showPageNumbers: false, html: sanitizeHtml(read.buffer.toString('utf8')) };
       else payload = parseTextOrMarkdown(read.buffer.toString('utf8'), title, ext === '.md');
     } else if (mod === 'grid') {
       if (ext === '.xlsx') payload = parseXlsxBuffer(read.buffer, title);
@@ -209,6 +209,12 @@ export async function createDesktopServer({
 
   const server = http.createServer(async (req, res) => {
     try {
+      const hostHdr = String(req.headers.host || '').split(':')[0].toLowerCase();
+      if (hostHdr && hostHdr !== '127.0.0.1' && hostHdr !== 'localhost' && hostHdr !== '0.0.0.0') {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        res.end('Forbidden: Invalid Host header');
+        return;
+      }
       const urlObj = new URL(req.url, 'http://127.0.0.1');
       const pathname = decodeURIComponent(urlObj.pathname);
 

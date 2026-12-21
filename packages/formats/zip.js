@@ -27,7 +27,7 @@ export function crc32(buf) {
 
 function validateZipEntryName(name) {
   const normalized = String(name).replace(/\\/g, '/').replace(/^\/+/, '');
-  if (!normalized || normalized.includes('\0') || normalized.split('/').includes('..')) {
+  if (!normalized || normalized.includes('\0') || normalized.includes(':') || normalized.split('/').includes('..')) {
     throw new Error(`Unsafe ZIP entry path rejected: "${name}"`);
   }
   return normalized;
@@ -150,16 +150,14 @@ export function readZip(buffer, { maxEntries = MAX_ZIP_ENTRIES, maxTotalBytes = 
     const commentLen = buf.readUInt16LE(cursor + 32);
     const localHeaderOffset = buf.readUInt32LE(cursor + 42);
 
+    if (cursor + 46 + nameLen + extraLen + commentLen > buf.length) {
+      throw new Error('Truncated ZIP central directory entry.');
+    }
     const rawName = buf.subarray(cursor + 46, cursor + 46 + nameLen).toString('utf8');
     cursor += 46 + nameLen + extraLen + commentLen;
 
     if (rawName.endsWith('/')) continue; // directory entry
     const safeName = validateZipEntryName(rawName);
-
-    totalInflated += uncompSize;
-    if (totalInflated > maxTotalBytes) {
-      throw new Error(`ZIP archive rejected: inflated size exceeds safety limit (${maxTotalBytes} bytes).`);
-    }
 
     if (localHeaderOffset + 30 > buf.length || buf.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
       throw new Error(`Corrupted local header for "${safeName}".`);
@@ -167,15 +165,34 @@ export function readZip(buffer, { maxEntries = MAX_ZIP_ENTRIES, maxTotalBytes = 
     const lNameLen = buf.readUInt16LE(localHeaderOffset + 26);
     const lExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
     const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+    if (dataStart + compSize > buf.length) {
+      throw new Error(`Truncated ZIP payload for "${safeName}".`);
+    }
     const compData = buf.subarray(dataStart, dataStart + compSize);
+    const remainingBudget = maxTotalBytes - totalInflated;
+    if (remainingBudget <= 0 || uncompSize > remainingBudget) {
+      throw new Error(`ZIP archive rejected: inflated size exceeds safety limit (${maxTotalBytes} bytes).`);
+    }
 
     let out;
     if (method === 0) {
       out = Buffer.from(compData);
     } else if (method === 8) {
-      out = zlib.inflateRawSync(compData, { maxOutputLength: maxTotalBytes });
+      try {
+        out = zlib.inflateRawSync(compData, { maxOutputLength: remainingBudget });
+      } catch (err) {
+        if (err && /Cannot create a Buffer larger than|output length|maxOutputLength/i.test(String(err.message))) {
+          throw new Error(`ZIP archive rejected: inflated size exceeds safety limit (${maxTotalBytes} bytes).`);
+        }
+        throw err;
+      }
     } else {
       throw new Error(`Unsupported ZIP compression method ${method} for "${safeName}".`);
+    }
+
+    totalInflated += out.length;
+    if (totalInflated > maxTotalBytes) {
+      throw new Error(`ZIP archive rejected: inflated size exceeds safety limit (${maxTotalBytes} bytes).`);
     }
 
     if (crc32(out) !== expectedCrc) {

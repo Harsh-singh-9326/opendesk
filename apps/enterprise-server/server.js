@@ -18,7 +18,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AuditLog } from './audit.js';
 import { ROLES, hasPermission, isValidRole } from './rbac.js';
-import { generateBase32Secret, verifyTotpCode, buildOtpAuthUri } from './totp.js';
+import { generateBase32Secret, verifyTotpCode, verifyTotpCodeWithStep, buildOtpAuthUri } from './totp.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../..');
@@ -78,6 +78,11 @@ export async function createEnterpriseServer(opts = {}) {
 
   function checkAuthRateLimit(ip) {
     const now = Date.now();
+    if (authBuckets.size > 1000) {
+      for (const [k, v] of authBuckets) {
+        if (!v.some(ts => now - ts < rateLimitWindowMs)) authBuckets.delete(k);
+      }
+    }
     const arr = (authBuckets.get(ip) || []).filter(ts => now - ts < rateLimitWindowMs);
     if (arr.length >= rateLimitMax) {
       authBuckets.set(ip, arr);
@@ -259,7 +264,8 @@ export async function createEnterpriseServer(opts = {}) {
         const st = await loadState();
         if (st.users[email]) { json(res, 409, { error: 'Email already registered.' }); return; }
         const isFirst = Object.keys(st.users).length === 0;
-        const role = isFirst ? 'admin' : (isValidRole(body.role) && body.role !== 'admin' ? body.role : 'editor');
+        // Self-registration only permits standard editor/viewer roles; admin/auditor require admin assignment
+        const role = isFirst ? 'admin' : (body.role === 'viewer' ? 'viewer' : 'editor');
         const salt = crypto.randomBytes(16).toString('hex');
         const token = crypto.randomBytes(32).toString('hex');
         const tokenExpiresAt = Date.now() + tokenTtlMs;
@@ -283,11 +289,13 @@ export async function createEnterpriseServer(opts = {}) {
           return;
         }
         if (user.totpEnabled) {
-          if (!body.totpCode || !verifyTotpCode(user.totpSecret, body.totpCode)) {
+          const check = verifyTotpCodeWithStep(user.totpSecret, body.totpCode);
+          if (!body.totpCode || !check.valid || (user.lastLoginTotpStep != null && check.step <= user.lastLoginTotpStep)) {
             await audit.append({ actor: email, role: user.role, action: 'auth.2fa_required', resource: email, status: 'failed', ip });
-            json(res, 401, { error: 'Valid 6-digit TOTP 2FA code required.', totpRequired: true });
+            json(res, 401, { error: 'Valid non-replayed 6-digit TOTP 2FA code required.', totpRequired: true });
             return;
           }
+          user.lastLoginTotpStep = check.step;
         }
         user.token = crypto.randomBytes(32).toString('hex');
         user.tokenExpiresAt = Date.now() + tokenTtlMs;
@@ -464,6 +472,12 @@ export async function createEnterpriseServer(opts = {}) {
         const strategy = String(body.strategy || 'branch_copy');
         const existing = ctx.st.docs[docId];
         if (!existing) { json(res, 404, { error: 'Document not found' }); return; }
+        const userOrg = ctx.user.orgId || 'default';
+        if ((existing.orgId || 'default') !== userOrg && ctx.user.role !== 'admin') {
+          await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'tenant.denied', resource: docId, status: 'denied', ip });
+          json(res, 403, { error: 'Forbidden: document belongs to another organization tenant.' });
+          return;
+        }
 
         if (strategy === 'keep_server') {
           const buf = await fs.readFile(existing.history[0].file);
@@ -479,7 +493,7 @@ export async function createEnterpriseServer(opts = {}) {
           const verFile = path.join(docsDir, `${copyId}_v1.bin`);
           await fs.writeFile(verFile, buf);
           const meta = { version: 1, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: new Date().toISOString(), file: verFile };
-          ctx.st.docs[copyId] = { docId: copyId, name: `Conflict Copy - ${existing.name}`, version: 1, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: meta.updatedAt, history: [meta] };
+          ctx.st.docs[copyId] = { docId: copyId, name: `Conflict Copy - ${existing.name}`, orgId: existing.orgId || userOrg, version: 1, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: meta.updatedAt, history: [meta] };
           await saveState(ctx.st);
           await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'sync.resolve_branch_copy', resource: docId, ip, details: { copyId } });
           json(res, 200, { resolved: true, strategy, docId: copyId, version: 1 });
@@ -546,7 +560,7 @@ export async function createEnterpriseServer(opts = {}) {
             Version: String(doc.version),
             UserCanWrite: hasPermission(wopiUser.role, 'documents:write'),
             SupportsUpdate: true,
-            SupportsLocks: true
+            SupportsLocks: false
           });
           return;
         }

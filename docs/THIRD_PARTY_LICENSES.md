@@ -24,9 +24,14 @@ Per the upstream `NOTICE` and `docs/brand/LICENSE-brand.txt` files, the **ArtCra
 
 Zero GPL, LGPL, AGPL, ad SDK, analytics SDK, or paid AI API dependencies are present.
 
-## 3. Upstream Third-Party Asset Notices (When Distributing Native Rust Craft Binaries)
+## 3. Bundled Offline Engine & AI Model Notices
 
-If native compiled binaries from `extracted/{wordcraft,gridcraft,deckcraft,pdfcraft}` are bundled alongside ArtOffice, distributors must include each repository's verbatim `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, and `ATTRIBUTION.md` files (covering OFL-1.1 bundled fonts, ISC/MIT Lucide icons, BSD-3-Clause Foxit/Adobe CMap resources, CC0-1.0 ICC profiles, MPL-2.0 `symphonia`, and Unicode-3.0 CLDR/ICU4X data).
+OpenDesk offline installers and release bundles distribute compiled WASM office engines and local OCR neural models whose original upstream copyright notices, license texts (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `ATTRIBUTION.md`), and asset licenses are preserved inside each `modules/<app>/` folder:
+
+- **PDFCraft Local OCR ONNX Models** (`modules/pdf/models/text-detection.onnx`, `modules/pdf/models/text-recognition.onnx`) — **CC-BY-SA-4.0** (ShareAlike attribution preserved in `modules/pdf/models/ATTRIBUTION.txt` and `text-detection.onnx.LICENCE.txt`).
+- **Fonts & Typography**: **SIL OFL-1.1** (`Noto Sans`, `BizUD`, `LXGW WenKai`, `Nanum Gothic`, `Shippori Mincho`, `Inter`, `JetBrains Mono`), **Ubuntu Font Licence 1.0**, and **Bitstream Vera + MIT** (`Hack`).
+- **Icons, Audio, CMap & Locale Libraries**: **ISC AND MIT** (`Lucide`), **BSD-3-Clause** (Foxit PDF fonts & Adobe CMap resources), **MPL-2.0** (`symphonia` media decoder in DeckCraft), **Unicode-3.0** (`ICU4X` / CLDR locale data), and **CC0-1.0** (ICC profiles & hyphenation patterns).
+- **Transitive npm Runtime Packages**: `@pdf-lib/standard-fonts` (**MIT**), `@pdf-lib/upng` (**MIT**), `pako` (**MIT AND Zlib**), `tslib` (**0BSD**), `@napi-rs/canvas` (**MIT**).
 
 ---
 

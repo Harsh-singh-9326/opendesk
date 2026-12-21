@@ -119,7 +119,11 @@ export function mountWordEditor(container, { doc, api, onDirty, onStatus, notify
   const imgInput = container.querySelector('[data-wc-img-input]');
   const spellBtn = container.querySelector('[data-act="toggleSpell"]');
 
-  editor.innerHTML = state.html;
+  const safeInitialHtml = String(state.html || '')
+    .replace(/<\s*(script|iframe|object|embed|base|svg)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|base|svg)[^>]*\/?>/gi, '')
+    .replace(/\s(?:on[a-z]+|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  editor.innerHTML = safeInitialHtml;
 
   function applyPageGeometry() {
     const base = PAGE_DIMS_PX[state.pageSize] || {
@@ -201,13 +205,21 @@ export function mountWordEditor(container, { doc, api, onDirty, onStatus, notify
       const cur = state.undoStack.pop();
       state.redoStack.push(cur);
       state.html = state.undoStack[state.undoStack.length - 1];
-      editor.innerHTML = state.html;
+      const safeInitialHtml = String(state.html || '')
+    .replace(/<\s*(script|iframe|object|embed|base|svg)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|base|svg)[^>]*\/?>/gi, '')
+    .replace(/\s(?:on[a-z]+|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  editor.innerHTML = safeInitialHtml;
       onDirty(); updateMetrics();
     } else if (act === 'redo' && state.redoStack.length > 0) {
       const next = state.redoStack.pop();
       state.undoStack.push(next);
       state.html = next;
-      editor.innerHTML = state.html;
+      const safeInitialHtml = String(state.html || '')
+    .replace(/<\s*(script|iframe|object|embed|base|svg)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|base|svg)[^>]*\/?>/gi, '')
+    .replace(/\s(?:on[a-z]+|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  editor.innerHTML = safeInitialHtml;
       onDirty(); updateMetrics();
     } else if (act === 'insertTable') {
       openModal({

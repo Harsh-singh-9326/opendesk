@@ -432,7 +432,10 @@ export function parseDocxBuffer(buffer, fallbackTitle = 'Imported Document') {
         const szM = rPr.match(/<w:sz[^>]*w:val="(\d+)"/);
         if (szM && !styleM && Number(szM[1]) !== 22) styles.push(`font-size:${Number(szM[1]) / 2}pt`);
         const fontM = rPr.match(/<w:rFonts[^>]*w:ascii="([^"]+)"/);
-        if (fontM) styles.push(`font-family:${fontM[1]}`);
+        if (fontM) {
+          const safeFont = fontM[1].replace(/[;"'<>\\]/g, '').trim();
+          if (safeFont) styles.push(`font-family:${safeFont}`);
+        }
         if (/<w:highlight/.test(rPr)) styles.push('background-color:#fff59d');
         if (styles.length) out = `<span style="${styles.join(';')}">${out}</span>`;
         if (/<w:strike(?:\s|\/|>)/.test(rPr)) out = `<s>${out}</s>`;

@@ -18,7 +18,13 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   assert.match(cpp, /SO_EXCLUSIVEADDRUSE/);
   assert.match(cpp, /https:\/\/github\.com\/Harsh-singh-9326\/opendesk\/releases\/latest\/download\/word\.zip/);
   assert.match(cpp, /https:\/\/github\.com\/Harsh-singh-9326\/opendesk\/releases\/latest\/download\/version\.json/);
-  assert.match(cpp, /WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS/);
+  assert.match(cpp, /WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP/);
+  assert.match(cpp, /X-OpenDesk-Token/);
+  assert.match(cpp, /GenerateHexToken256/);
+  assert.match(cpp, /ConstantTimeEq/);
+  assert.match(cpp, /Incomplete request body received/);
+  assert.match(cpp, /public, max-age=31536000, immutable/);
+  assert.match(cpp, /chcp 65001/);
   assert.match(cpp, /webUrlFallback/);
   assert.match(cpp, /\/api\/plugins\/install-local/);
   assert.match(cpp, /\/api\/plugins\/scaffold/);
@@ -115,6 +121,10 @@ test('v4.0 UI: zero-blink setup patching, Terms I-Agree screen, 22 languages + R
   // Drag-and-Drop + Fallback File Input + v4.1.0 Desktop Features
   assert.match(html, /id="drop-overlay"/);
   assert.match(html, /id="od-fallback-file-input"/);
+  assert.match(html, /prefetchPromise/);
+  assert.match(html, /sanitizeExtHtml/);
+  assert.match(html, /X-OpenDesk-Token/);
+  assert.match(html, /confirmClose === false/);
   assert.match(html, /async function openInMemoryFile/);
   assert.match(html, /function updateDocumentTitle/);
   assert.match(html, /function toggleSplitView/);

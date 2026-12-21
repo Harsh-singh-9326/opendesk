@@ -321,8 +321,8 @@
     if (p === '/api/fs/list') {
       const rec = readJson(LS_RECENT, []);
       return jsonResp({
-        dir: 'android://documents', parent: '',
-        entries: rec.map(r => ({ isDir: false, name: r.name, path: r.path, size: r.size || 0, modified: r.modified || '', appKey: r.appKey || 'word', cloudOnly: false }))
+        path: 'android://documents', parent: '',
+        entries: rec.map(r => ({ isDir: false, name: r.name, path: r.path, size: r.size || 0, modified: r.modified || '', appKey: r.appKey || 'word', isCloudOnly: false }))
       });
     }
     if (p === '/api/self-update/check') {

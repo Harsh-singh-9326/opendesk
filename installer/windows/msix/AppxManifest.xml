@@ -7,8 +7,8 @@
 
   <Identity
     Name="OpenDesk.OfficeSuite"
-    Publisher="CN=SignPath Foundation"
-    Version="4.0.1.0"
+    Publisher="CN=OpenDesk Contributors"
+    Version="4.4.3.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

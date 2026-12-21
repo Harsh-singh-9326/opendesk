@@ -28,8 +28,18 @@ jobs:
           npm test
           node --test tests/phase1a.test.js tests/enterprise-phases.test.js tests/security-and-shortcuts.test.js tests/v4-desktop-ux.test.js
 
+      - name: Build Windows Release Binaries if Missing
+        shell: bash
+        run: |
+          if [ ! -f dist/ArtOffice.exe ] && command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
+            bash scripts/build-windows-launchers.sh
+          fi
+
       - name: Sign with Azure Trusted Signing (when secrets configured)
-        if: ${{ secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SIGNING_ENDPOINT != '' }}
+        if: ${{ env.AZURE_TENANT_ID != '' && env.AZURE_SIGNING_ENDPOINT != '' }}
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
         uses: azure/trusted-signing-action@v0.5.0
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}

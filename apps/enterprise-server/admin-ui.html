@@ -117,27 +117,31 @@ async function loadDashboard() {
     document.getElementById('idp-saml').value = ov.idp?.samlEntityId || '';
     document.getElementById('idp-ldap').value = ov.idp?.ldapUrl || '';
 
+    const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const users = await api('/api/v1/admin/users');
     document.getElementById('tbl-users').innerHTML = users.users.map(u => `
       <tr>
-        <td>${u.email}</td><td>${u.displayName}</td>
-        <td><span class="pill">${u.role}</span></td>
+        <td>${escHtml(u.email)}</td><td>${escHtml(u.displayName)}</td>
+        <td><span class="pill">${escHtml(u.role)}</span></td>
         <td><span class="pill ${u.totpEnabled ? 'pill-ok' : ''}">${u.totpEnabled ? '2FA Active' : 'Off'}</span></td>
         <td>
-          <select onchange="changeRole('${u.email}', this.value)">
+          <select data-user-email="${escHtml(u.email)}" class="role-sel">
             ${['admin','editor','viewer','auditor'].map(r => `<option value="${r}" ${u.role===r?'selected':''}>${r}</option>`).join('')}
           </select>
         </td>
       </tr>
     `).join('');
+    document.querySelectorAll('.role-sel').forEach(sel => {
+      sel.onchange = () => changeRole(sel.dataset.userEmail, sel.value);
+    });
 
     const audit = await api('/api/v1/audit/logs?limit=25');
     document.getElementById('tbl-audit').innerHTML = audit.entries.map(e => `
       <tr>
-        <td>${e.timestamp.replace('T',' ').slice(0,19)}</td>
-        <td>${e.actor}</td><td><span class="pill">${e.role}</span></td>
-        <td><strong>${e.action}</strong></td><td>${e.resource || '-'}</td>
-        <td><code>${e.entryHash.slice(0,14)}…</code></td>
+        <td>${escHtml((e.timestamp || '').replace('T',' ').slice(0,19))}</td>
+        <td>${escHtml(e.actor)}</td><td><span class="pill">${escHtml(e.role)}</span></td>
+        <td><strong>${escHtml(e.action)}</strong></td><td>${escHtml(e.resource || '-')}</td>
+        <td><code>${escHtml((e.entryHash || '').slice(0,14))}…</code></td>
       </tr>
     `).join('');
   } catch (e) {

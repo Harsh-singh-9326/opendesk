@@ -143,10 +143,18 @@ export async function detectExternalConflict(filePath, expectedSha256) {
 export function sanitizeHtml(input) {
   if (typeof input !== 'string') return '';
   return input
-    .replace(/<\s*(script|iframe|object|embed|applet|meta|link|base)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-    .replace(/<\s*(script|iframe|object|embed|applet|meta|link|base)[^>]*\/?>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|data:text\/html)[^"']*\2/gi, '$1="#"');
+    .replace(/<\s*(script|iframe|object|embed|applet|meta|link|base|svg|math|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|applet|meta|link|base|svg|math|style)[^>]*\/?>/gi, '')
+    .replace(/\s(?:on[a-z]+|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src|xlink:href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (m, attr, q1, q2, uq) => {
+      const val = (q1 ?? q2 ?? uq ?? '').replace(/[\u0000-\u0020\u007f]+/g, '');
+      const decoded = val.replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+        .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(parseInt(d, 10)));
+      if (/^(?:javascript|vbscript|data:text\/html)/i.test(decoded)) {
+        return `${attr}="#"`;
+      }
+      return m;
+    });
 }
 
 export function isSafeExternalUrl(rawUrl) {

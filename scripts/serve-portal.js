@@ -118,7 +118,7 @@ function streamFile(res, fullPath, contentType, downloadName = null) {
 }
 
 async function renderDownloadPage(reqHost) {
-  const hostOnly = (reqHost || 'localhost:8080').split(':')[0];
+  const hostOnly = String(reqHost || 'localhost:8080').split(':')[0].replace(/[^a-zA-Z0-9.-]/g, '') || 'localhost';
   const liveUrl = `http://${hostOnly}:${APP_PORT}/`;
   let sumMap = {};
   try {

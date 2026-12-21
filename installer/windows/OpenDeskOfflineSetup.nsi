@@ -178,6 +178,11 @@ FunctionEnd
 Section "OpenDesk Native Desktop Suite + All 4 Offline Engines (Required)" SecCore
   SectionIn RO
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ArtOffice.exe'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM OpenDesk.exe'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "OpenDesk Word.exe"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "OpenDesk Excel.exe"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "OpenDesk Presentation.exe"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "OpenDesk PDF.exe"'
   nsExec::Exec '"$SYSDIR\cmd.exe" /C for /f "tokens=5" %a in ($\'netstat -aon ^| findstr :47290$\') do taskkill /F /PID %a'
 
   Delete "$INSTDIR\ArtOffice.vbs"
@@ -424,6 +429,11 @@ FunctionEnd
 
 Section "Uninstall"
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ArtOffice.exe'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM OpenDesk.exe'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "OpenDesk Word.exe"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "OpenDesk Excel.exe"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "OpenDesk Presentation.exe"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "OpenDesk PDF.exe"'
   Delete "$DESKTOP\ArtOffice.lnk"
   Delete "$DESKTOP\OpenDesk.lnk"
   RMDir /r "$SMPROGRAMS\ArtOffice"

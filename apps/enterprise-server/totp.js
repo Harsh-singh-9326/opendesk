@@ -49,14 +49,21 @@ export function generateTotpCode(base32Secret, timeMs = Date.now(), stepSec = 30
   return String(bin % (10 ** digits)).padStart(digits, '0');
 }
 
-export function verifyTotpCode(base32Secret, code, windowSteps = 1, timeMs = Date.now()) {
+export function verifyTotpCodeWithStep(base32Secret, code, windowSteps = 1, timeMs = Date.now()) {
   const clean = String(code || '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(clean)) return false;
+  if (!/^\d{6}$/.test(clean)) return { valid: false, step: null };
+  const baseStep = Math.floor(timeMs / 1000 / 30);
   for (let w = -windowSteps; w <= windowSteps; w++) {
     const expected = generateTotpCode(base32Secret, timeMs + w * 30_000);
-    if (crypto.timingSafeEqual(Buffer.from(clean), Buffer.from(expected))) return true;
+    if (crypto.timingSafeEqual(Buffer.from(clean), Buffer.from(expected))) {
+      return { valid: true, step: baseStep + w };
+    }
   }
-  return false;
+  return { valid: false, step: null };
+}
+
+export function verifyTotpCode(base32Secret, code, windowSteps = 1, timeMs = Date.now()) {
+  return verifyTotpCodeWithStep(base32Secret, code, windowSteps, timeMs).valid;
 }
 
 export function buildOtpAuthUri(email, base32Secret, issuer = 'OpenDesk') {

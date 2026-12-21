@@ -337,7 +337,11 @@ export function exportSheetToCsv(workbook, sheetIdx = 0) {
     for (let c = 0; c <= maxC; c++) {
       const ref = formatCellRef(c, r);
       const raw = vals[ref] ?? '';
-      const str = String(raw);
+      let str = String(raw);
+      // Guard against CSV/Excel formula injection (=CMD|..., +..., -..., @...)
+      if (/^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
       if (/[",\r\n]/.test(str)) {
         row.push(`"${str.replace(/"/g, '""')}"`);
       } else {

@@ -688,6 +688,7 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 [data-contrast="high"] {
   --border: #111827; --border-s: #000000; --muted: #1f2937; --text: #000000; --text2: #111827;
+  --brand: #0f3f8f; --topbar: #0b2247;
 }
 [data-theme="dark"][data-contrast="high"] {
   --bg: #000000; --surface: #0b0e14; --sidebar: #05070a; --topbar: #000000;
@@ -1574,10 +1575,21 @@ function toast(msg, actions = []) {
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 250ms'; setTimeout(() => el.remove(), 260); }, ttl);
 }
 
+function getOdToken() {
+  return document.querySelector('meta[name="od-token"]')?.content || '';
+}
+
+function apiHeaders(extra = {}) {
+  const h = { ...extra };
+  const tok = getOdToken();
+  if (tok) h['X-OpenDesk-Token'] = tok;
+  return h;
+}
+
 async function api(url, body = null) {
   const r = await fetch(url, body !== null ? {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-  } : {});
+    method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body)
+  } : { headers: apiHeaders() });
   return r.json();
 }
 
@@ -1705,10 +1717,11 @@ async function pushPayloadToTab(tab) {
   if (tab.filePath && tab.needsLoadFile) {
     tab.needsLoadFile = false;
     try {
-      const res = await fetch('/api/file/read', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const res = await (tab.prefetchPromise || fetch('/api/file/read', {
+        method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ path: tab.filePath })
-      });
+      }));
+      tab.prefetchPromise = null;
       if (!res.ok) {
         let errObj = null;
         try { errObj = await res.json(); } catch {}
@@ -1824,7 +1837,7 @@ window.addEventListener('message', async (e) => {
     updateTabCtxBar(tab);
   } else if (e.data.type === `${prefix}:save`) {
     const suggestedName = e.data.name || tab.title;
-    const isExport = !!e.data.export;
+    const isExport = !!e.data.export || (!e.data.saveAs && detectAppFromPath(suggestedName) !== tab.key && tab.key !== 'pdf');
     const isSaveAs = !!e.data.saveAs || isExport;
     const bytes = e.data.bytes;
     let destPath = null;
@@ -1843,7 +1856,7 @@ window.addEventListener('message', async (e) => {
 
     try {
       const res = await fetch(`/api/file/write?path=${encodeURIComponent(destPath)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes
+        method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/octet-stream' }), body: bytes
       });
       const out = await res.json();
       if (!res.ok || !out.saved) throw new Error(out.error || 'Write failed');
@@ -2072,7 +2085,6 @@ function updateTabCtxBar(tab) {
     await togglePin(tab.filePath);
     updateTabCtxBar(tab);
   });
-  bar.querySelector('[data-bk-tab]')?.addEventListener('click', () => runBackupSingle(tab.filePath));
   bar.querySelector('[data-rev-tab]')?.addEventListener('click', () => api('/api/file/reveal', { path: tab.filePath }));
 }
 
@@ -2287,7 +2299,7 @@ function renderMobileLeftDrawer() {
   el.querySelector('#mdl-open').onclick = () => { closeMobileDrawers(); openLocalFileDialog(); };
   el.querySelector('#mdl-home').onclick = () => { closeMobileDrawers(); state.sec = 'home'; activateTab(null); };
   el.querySelectorAll('[data-mdl-app]').forEach(b => b.onclick = () => { closeMobileDrawers(); openAppTab(b.dataset.mdlApp); });
-  el.querySelector('#mdl-theme').onclick = async () => { closeMobileDrawers(); await toggleTheme(); };
+  el.querySelector('#mdl-theme').onclick = async () => { closeMobileDrawers(); await changeTheme(state.status?.theme === 'dark' ? 'light' : 'dark'); };
   el.querySelector('#mdl-ext').onclick = () => { closeMobileDrawers(); state.sec = 'extensions'; activateTab(null); };
   el.querySelector('#mdl-settings').onclick = () => { closeMobileDrawers(); state.sec = 'settings'; activateTab(null); };
   el.querySelector('#mdl-help').onclick = () => { closeMobileDrawers(); state.sec = 'help'; activateTab(null); };
@@ -2554,6 +2566,10 @@ function openAppTab(key, opts = {}) {
     id, key, title, pane,
     filePath: opts.filePath || null,
     needsLoadFile: !!opts.filePath,
+    prefetchPromise: opts.filePath ? fetch('/api/file/read', {
+      method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ path: opts.filePath })
+    }).catch(() => null) : null,
     memoryBytes: opts.memoryBytes || null,
     memoryName: opts.memoryName || null,
     templateData: opts.templateData || null,
@@ -2594,7 +2610,7 @@ async function openLocalFileDialog() {
     }
     if (res && !res.cancelled && res.path) {
       openAppTab(res.appKey || detectAppFromPath(res.path), { filePath: res.path, forceNew: true });
-      refreshRecent();
+      api('/api/recent').then(r => { if (r && r.items) state.recent = r.items; }).catch(() => {});
       return;
     }
     if (res && res.cancelled) return;
@@ -3418,26 +3434,42 @@ const BUILTIN_MARKETPLACE = [
   }
 ];
 
+function sanitizeExtHtml(html) {
+  return String(html || '')
+    .replace(/<\s*(script|iframe|object|embed|base|meta|link|svg|math|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|base|meta|link|svg|math|style)[^>]*\/?>/gi, '')
+    .replace(/\s(?:on[a-z]+|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (m, a, q1, q2, uq) => {
+      const v = (q1 ?? q2 ?? uq ?? '').replace(/\s+/g, '');
+      return /^(?:javascript|vbscript|data:text\/html)/i.test(v) ? `${a}="#"` : m;
+    });
+}
+
 function createExtensionApi(plugin) {
   const prefix = 'opendesk_ext_' + plugin.id + '_';
-  return {
+  const perms = new Set(String(plugin.permissions || 'commands,ui:toast,ui:modal').split(/[\s,]+/).filter(Boolean));
+  const hasPerm = (p) => perms.has(p) || perms.has('*');
+  return Object.freeze({
     id: plugin.id,
     name: plugin.name,
     registerCommand(label, handler) {
-      if (typeof handler !== 'function') return;
+      if (!hasPerm('commands') || typeof handler !== 'function') return;
       state.pluginCommands.push({ pluginId: plugin.id, pluginName: plugin.name, label: String(label || plugin.name), handler });
     },
     openModal(title, htmlContent, buttons = [{ label: 'Close', primary: true }]) {
-      showModal(title, htmlContent, buttons, true);
+      if (!hasPerm('ui:modal')) return;
+      showModal(title, sanitizeExtHtml(htmlContent), buttons, true);
     },
-    toast(msg) { toast(String(msg || '')); },
+    toast(msg) { if (hasPerm('ui:toast')) toast(String(msg || '')); },
     setStatusBadge(text) {
+      if (!hasPerm('status')) return;
       const el = document.getElementById('status-ext-badge');
       if (!el) return;
       if (text) { el.textContent = String(text); el.style.display = 'inline'; }
       else { el.textContent = ''; el.style.display = 'none'; }
     },
     setAccentColor(hex) {
+      if (!hasPerm('theme')) return;
       if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
         document.documentElement.style.setProperty('--brand', hex);
         document.documentElement.style.setProperty('--brand-h', hex);
@@ -3450,11 +3482,11 @@ function createExtensionApi(plugin) {
     openNewDoc(appKey) {
       if (['word','grid','deck','pdf'].includes(appKey)) openAppTab(appKey);
     },
-    storage: {
-      get(k) { try { return localStorage.getItem(prefix + k); } catch { return null; } },
-      set(k, v) { try { localStorage.setItem(prefix + k, String(v ?? '')); } catch {} }
-    }
-  };
+    storage: Object.freeze({
+      get(k) { if (!hasPerm('storage')) return null; try { return localStorage.getItem(prefix + k); } catch { return null; } },
+      set(k, v) { if (!hasPerm('storage')) return; try { localStorage.setItem(prefix + k, String(v ?? '')); } catch {} }
+    })
+  });
 }
 
 async function loadAndRunPlugins() {
@@ -3471,12 +3503,18 @@ async function loadAndRunPlugins() {
   for (const plg of state.plugins) {
     if (!plg.enabled) continue;
     try {
-      const r = await fetch(`/api/plugins/code?id=${encodeURIComponent(plg.id)}`);
+      const r = await fetch(`/api/plugins/code?id=${encodeURIComponent(plg.id)}`, { headers: apiHeaders() });
       if (!r.ok) continue;
       const code = await r.text();
       const extApi = createExtensionApi(plg);
-      const fn = new Function('api', code);
-      fn(extApi);
+      const isBuiltin = plg.source === 'marketplace';
+      if (isBuiltin) {
+        const fn = new Function('api', 'fetch', 'XMLHttpRequest', 'WebSocket', 'localStorage', 'sessionStorage', '"use strict";\n' + code);
+        fn(extApi, undefined, undefined, undefined, undefined, undefined);
+      } else {
+        const fn = new Function('api', 'window', 'document', 'globalThis', 'self', 'parent', 'top', 'fetch', 'XMLHttpRequest', 'WebSocket', 'localStorage', 'sessionStorage', '"use strict";\n' + code);
+        fn(extApi, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+      }
     } catch (err) {
       console.warn('Extension error [' + plg.id + ']:', err);
     }
@@ -4189,7 +4227,7 @@ api.toast('My Custom Utility extension activated!');</textarea>
       try {
         const r = await fetch(url + '/api/v1/health');
         const j = await r.json();
-        box.innerHTML = j.ok ? `<strong style="color:var(--ok);">Connected ✓</strong> OpenDesk Enterprise v${esc(j.version)} (uptime ${j.uptimeSec}s)` : 'Unexpected server response';
+        box.innerHTML = j.ok ? `<strong style="color:var(--ok);">Connected ✓</strong> OpenDesk Enterprise v${esc(j.version)} (uptime ${esc(j.uptimeSec)}s)` : 'Unexpected server response';
       } catch {
         box.innerHTML = `<span style="color:var(--err);">Server unreachable at ${esc(url)} (check Docker/server status).</span>`;
       }
@@ -4419,8 +4457,8 @@ api.toast('My Custom Utility extension activated!');</textarea>
           <button class="btn btn-sm" id="btn-br-bk">Browse…</button>
         </div>
         <div class="setting-row">
-          <div><strong>Optional Encrypted Cloud Backup</strong><div style="font-size:12px;color:var(--muted);">${s.cloudSignedIn ? `Signed in as ${esc(s.cloudEmail)}` : 'Disabled by default (100% local-first · never required)'}</div></div>
-          <button class="btn btn-sm" onclick="state.sec='backups';state.backupTab='cloud';renderHome();">${s.cloudSignedIn ? 'Manage' : 'Configure'}</button>
+          <div><strong>Optional Encrypted Cloud Backup</strong><div style="font-size:12px;color:var(--muted);">Locked for upcoming release (100% local-first · never required)</div></div>
+          <button class="btn btn-sm" onclick="state.sec='backups';renderHome();">View Status</button>
         </div>
       `;
     } else if (curTab === 'engines') {
@@ -4817,8 +4855,6 @@ document.querySelectorAll('#menubar .menu-btn').forEach(btn => {
     showContextMenu(rc.left, rc.bottom + 2, items);
   });
 });
-document.getElementById('btn-about-pill')?.addEventListener('click', () => { state.sec = 'help'; activateTab(null); });
-
 // Status Bar Zoom Controls
 async function setUiZoom(next) {
   const z = Math.max(75, Math.min(150, next));
@@ -4901,12 +4937,19 @@ document.querySelectorAll('.nav-item[data-open-app]').forEach(n => {
 });
 
 function showExitModal() {
+  const unsavedTabs = state.tabs.filter(t => t.dirty);
+  if (unsavedTabs.length === 0 && state.status && state.status.confirmClose === false) {
+    state.allowDirectClose = true;
+    try { localStorage.removeItem('opendesk_session_v1'); } catch {}
+    api('/api/app/exit', {}).catch(() => {});
+    window.close();
+    return;
+  }
   if (document.getElementById('od-exit-modal-flag')) {
     const existing = document.getElementById('od-exit-modal-flag').closest('.modal');
     if (existing) existing.focus();
     return;
   }
-  const unsavedTabs = state.tabs.filter(t => t.dirty);
   const openCount = state.tabs.length;
   const bodyHtml = `
     <div id="od-exit-modal-flag" style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">
