@@ -9,7 +9,7 @@
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 
-Name "OpenDesk Suite 4.4.2"
+Name "OpenDesk Suite 4.4.3"
 OutFile "../../dist/OpenDesk-Setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\OpenDesk"
@@ -18,17 +18,17 @@ SetCompressor /SOLID lzma
 
 !define PRODUCT_NAME "OpenDesk"
 !define PRODUCT_PUBLISHER "OpenDesk Contributors"
-!define PRODUCT_VERSION "4.4.2"
+!define PRODUCT_VERSION "4.4.3"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenDesk"
 !define LEGACY_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtOffice"
 
-VIProductVersion "4.4.2.0"
+VIProductVersion "4.4.3.0"
 VIAddVersionKey "ProductName" "OpenDesk Suite"
 VIAddVersionKey "CompanyName" "OpenDesk Contributors"
 VIAddVersionKey "LegalCopyright" "Apache-2.0 — OpenDesk Contributors (Proudly Made in India)"
-VIAddVersionKey "FileDescription" "OpenDesk Suite v4.4.2 Lightweight Online Installer"
-VIAddVersionKey "FileVersion" "4.4.2.0"
-VIAddVersionKey "ProductVersion" "4.4.2"
+VIAddVersionKey "FileDescription" "OpenDesk Suite v4.4.3 Lightweight Online Installer"
+VIAddVersionKey "FileVersion" "4.4.3.0"
+VIAddVersionKey "ProductVersion" "4.4.3"
 
 !define MUI_ICON "artoffice.ico"
 !define MUI_UNICON "artoffice.ico"
@@ -38,7 +38,7 @@ VIAddVersionKey "ProductVersion" "4.4.2"
 !define MUI_HEADERIMAGE_BITMAP "wizard-header.bmp"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.4.2"
+!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.4.3"
 !define MUI_WELCOMEPAGE_TEXT "Install or upgrade OpenDesk — Free & Open-Source Alternative to WPS Office (Proudly Made in India):$\r$\n$\r$\n• Unified Word, Excel, Presentation & PDF (+ Local OCR) in one fast native desktop app$\r$\n• Choose All Users (Program Files) or Current User Only, plus custom install folder$\r$\n• 100% Free, Local-First, Zero Ads, Zero Subscriptions, Zero Mandatory Paid AI$\r$\n• Smart In-Place Upgrade preserves all your documents, backups & settings"
 
 ; Installer Pages (WPS-Style Flow)
@@ -193,6 +193,11 @@ Section "OpenDesk Native Desktop Suite (Required)" SecCore
 
   SetOutPath "$INSTDIR"
   File "../../dist/ArtOffice.exe"
+  File "../../dist/OpenDesk.exe"
+  File "../../dist/OpenDesk Word.exe"
+  File "../../dist/OpenDesk Excel.exe"
+  File "../../dist/OpenDesk Presentation.exe"
+  File "../../dist/OpenDesk PDF.exe"
   File "../../native-win/webview2/WebView2Loader.dll"
   File "artoffice.ico"
   File "../../docs/THIRD_PARTY_LICENSES.md"
@@ -213,6 +218,16 @@ Section "OpenDesk Native Desktop Suite (Required)" SecCore
   WriteRegStr SHCTX "${UNINST_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\ArtOffice.exe" "" "$INSTDIR\ArtOffice.exe"
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\ArtOffice.exe" "Path" "$INSTDIR"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk.exe" "" "$INSTDIR\OpenDesk.exe"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk.exe" "Path" "$INSTDIR"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Word.exe" "" "$INSTDIR\OpenDesk Word.exe"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Word.exe" "Path" "$INSTDIR"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Excel.exe" "" "$INSTDIR\OpenDesk Excel.exe"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Excel.exe" "Path" "$INSTDIR"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Presentation.exe" "" "$INSTDIR\OpenDesk Presentation.exe"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Presentation.exe" "Path" "$INSTDIR"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk PDF.exe" "" "$INSTDIR\OpenDesk PDF.exe"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk PDF.exe" "Path" "$INSTDIR"
 
   ; Enterprise All-Users Shared Offline Engine Store (C:\ProgramData\OpenDesk\modules)
   ; When Admin installs for All Users, every Windows user account shares one offline copy of Word/Excel/Presentation/PDF!
@@ -230,12 +245,22 @@ SectionEnd
 Section "Start Menu Shortcuts (Suite + Word, Excel, Presentation & PDF)" SecStartMenu
   RMDir /r "$SMPROGRAMS\ArtOffice"
   CreateDirectory "$SMPROGRAMS\OpenDesk"
-  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk.lnk" "$INSTDIR\ArtOffice.exe" "" "$INSTDIR\ArtOffice.exe" 0
-  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk Word.lnk" "$INSTDIR\ArtOffice.exe" "--app=word" "$INSTDIR\ArtOffice.exe" 0
-  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk Excel.lnk" "$INSTDIR\ArtOffice.exe" "--app=grid" "$INSTDIR\ArtOffice.exe" 0
-  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk Presentation.lnk" "$INSTDIR\ArtOffice.exe" "--app=deck" "$INSTDIR\ArtOffice.exe" 0
-  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk PDF.lnk" "$INSTDIR\ArtOffice.exe" "--app=pdf" "$INSTDIR\ArtOffice.exe" 0
+  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk.lnk" "$INSTDIR\OpenDesk.exe" "" "$INSTDIR\OpenDesk.exe" 0
+  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk Word.lnk" "$INSTDIR\OpenDesk Word.exe" "" "$INSTDIR\OpenDesk Word.exe" 0
+  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk Excel.lnk" "$INSTDIR\OpenDesk Excel.exe" "" "$INSTDIR\OpenDesk Excel.exe" 0
+  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk Presentation.lnk" "$INSTDIR\OpenDesk Presentation.exe" "" "$INSTDIR\OpenDesk Presentation.exe" 0
+  CreateShortcut "$SMPROGRAMS\OpenDesk\OpenDesk PDF.lnk" "$INSTDIR\OpenDesk PDF.exe" "" "$INSTDIR\OpenDesk PDF.exe" 0
   CreateShortcut "$SMPROGRAMS\OpenDesk\Uninstall OpenDesk.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\artoffice.ico" 0
+
+  ; Add Windows "Send to" menu shortcuts (always per-user $APPDATA\Microsoft\Windows\SendTo)
+  SetShellVarContext current
+  CreateShortcut "$SENDTO\OpenDesk Word.lnk" "$INSTDIR\OpenDesk Word.exe" "" "$INSTDIR\OpenDesk Word.exe" 0
+  CreateShortcut "$SENDTO\OpenDesk Excel.lnk" "$INSTDIR\OpenDesk Excel.exe" "" "$INSTDIR\OpenDesk Excel.exe" 0
+  CreateShortcut "$SENDTO\OpenDesk Presentation.lnk" "$INSTDIR\OpenDesk Presentation.exe" "" "$INSTDIR\OpenDesk Presentation.exe" 0
+  CreateShortcut "$SENDTO\OpenDesk PDF.lnk" "$INSTDIR\OpenDesk PDF.exe" "" "$INSTDIR\OpenDesk PDF.exe" 0
+  ${If} $InstallAllUsers == "1"
+    SetShellVarContext all
+  ${EndIf}
 SectionEnd
 
 Section "Set OpenDesk Default for Word, Excel, Presentation & PDF" SecFileAssoc
@@ -243,46 +268,91 @@ Section "Set OpenDesk Default for Word, Excel, Presentation & PDF" SecFileAssoc
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities" "ApplicationDescription" "OpenDesk — Free Open-Source Alternative to WPS Office"
   WriteRegStr SHCTX "Software\RegisteredApplications" "OpenDesk" "Software\OpenDesk\Capabilities"
 
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe" "FriendlyAppName" "OpenDesk Suite"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\DefaultIcon" "" "$INSTDIR\OpenDesk.exe,0"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\shell\open\command" "" '"$INSTDIR\OpenDesk.exe" "%1"'
+
   WriteRegStr SHCTX "Software\Classes\OpenDesk.Word" "" "OpenDesk Word Document"
-  WriteRegStr SHCTX "Software\Classes\OpenDesk.Word\DefaultIcon" "" "$INSTDIR\ArtOffice.exe,0"
-  WriteRegStr SHCTX "Software\Classes\OpenDesk.Word\shell\open\command" "" '"$INSTDIR\ArtOffice.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\OpenDesk.Word\DefaultIcon" "" "$INSTDIR\OpenDesk Word.exe,0"
+  WriteRegStr SHCTX "Software\Classes\OpenDesk.Word\shell\open\command" "" '"$INSTDIR\OpenDesk Word.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe" "FriendlyAppName" "OpenDesk Word"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\DefaultIcon" "" "$INSTDIR\OpenDesk Word.exe,0"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\shell\open\command" "" '"$INSTDIR\OpenDesk Word.exe" "%1"'
   WriteRegStr SHCTX "Software\Classes\.docx" "" "OpenDesk.Word"
   WriteRegStr SHCTX "Software\Classes\.docx\OpenWithProgids" "OpenDesk.Word" ""
+  WriteRegStr SHCTX "Software\Classes\.doc\OpenWithProgids" "OpenDesk.Word" ""
   WriteRegStr SHCTX "Software\Classes\.odt\OpenWithProgids" "OpenDesk.Word" ""
   WriteRegStr SHCTX "Software\Classes\.rtf\OpenWithProgids" "OpenDesk.Word" ""
+  WriteRegStr SHCTX "Software\Classes\.txt\OpenWithProgids" "OpenDesk.Word" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\SupportedTypes" ".docx" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\SupportedTypes" ".doc" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\SupportedTypes" ".odt" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\SupportedTypes" ".rtf" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\SupportedTypes" ".txt" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".docx" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".doc" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".odt" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".rtf" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".txt" ""
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".docx" "OpenDesk.Word"
+  WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".doc" "OpenDesk.Word"
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".odt" "OpenDesk.Word"
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".rtf" "OpenDesk.Word"
 
   WriteRegStr SHCTX "Software\Classes\OpenDesk.Excel" "" "OpenDesk Excel Spreadsheet"
-  WriteRegStr SHCTX "Software\Classes\OpenDesk.Excel\DefaultIcon" "" "$INSTDIR\ArtOffice.exe,0"
-  WriteRegStr SHCTX "Software\Classes\OpenDesk.Excel\shell\open\command" "" '"$INSTDIR\ArtOffice.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\OpenDesk.Excel\DefaultIcon" "" "$INSTDIR\OpenDesk Excel.exe,0"
+  WriteRegStr SHCTX "Software\Classes\OpenDesk.Excel\shell\open\command" "" '"$INSTDIR\OpenDesk Excel.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe" "FriendlyAppName" "OpenDesk Excel"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe\DefaultIcon" "" "$INSTDIR\OpenDesk Excel.exe,0"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe\shell\open\command" "" '"$INSTDIR\OpenDesk Excel.exe" "%1"'
   WriteRegStr SHCTX "Software\Classes\.xlsx" "" "OpenDesk.Excel"
   WriteRegStr SHCTX "Software\Classes\.xlsx\OpenWithProgids" "OpenDesk.Excel" ""
   WriteRegStr SHCTX "Software\Classes\.xls\OpenWithProgids" "OpenDesk.Excel" ""
   WriteRegStr SHCTX "Software\Classes\.csv\OpenWithProgids" "OpenDesk.Excel" ""
   WriteRegStr SHCTX "Software\Classes\.ods\OpenWithProgids" "OpenDesk.Excel" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe\SupportedTypes" ".xlsx" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe\SupportedTypes" ".xls" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe\SupportedTypes" ".csv" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe\SupportedTypes" ".ods" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".xlsx" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".xls" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".csv" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".ods" ""
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".xlsx" "OpenDesk.Excel"
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".xls" "OpenDesk.Excel"
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".csv" "OpenDesk.Excel"
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".ods" "OpenDesk.Excel"
 
   WriteRegStr SHCTX "Software\Classes\OpenDesk.Presentation" "" "OpenDesk Presentation"
-  WriteRegStr SHCTX "Software\Classes\OpenDesk.Presentation\DefaultIcon" "" "$INSTDIR\ArtOffice.exe,0"
-  WriteRegStr SHCTX "Software\Classes\OpenDesk.Presentation\shell\open\command" "" '"$INSTDIR\ArtOffice.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\OpenDesk.Presentation\DefaultIcon" "" "$INSTDIR\OpenDesk Presentation.exe,0"
+  WriteRegStr SHCTX "Software\Classes\OpenDesk.Presentation\shell\open\command" "" '"$INSTDIR\OpenDesk Presentation.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe" "FriendlyAppName" "OpenDesk Presentation"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe\DefaultIcon" "" "$INSTDIR\OpenDesk Presentation.exe,0"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe\shell\open\command" "" '"$INSTDIR\OpenDesk Presentation.exe" "%1"'
   WriteRegStr SHCTX "Software\Classes\.pptx" "" "OpenDesk.Presentation"
   WriteRegStr SHCTX "Software\Classes\.pptx\OpenWithProgids" "OpenDesk.Presentation" ""
   WriteRegStr SHCTX "Software\Classes\.ppt\OpenWithProgids" "OpenDesk.Presentation" ""
   WriteRegStr SHCTX "Software\Classes\.odp\OpenWithProgids" "OpenDesk.Presentation" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe\SupportedTypes" ".pptx" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe\SupportedTypes" ".ppt" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe\SupportedTypes" ".odp" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".pptx" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".ppt" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".odp" ""
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".pptx" "OpenDesk.Presentation"
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".ppt" "OpenDesk.Presentation"
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".odp" "OpenDesk.Presentation"
 
   WriteRegStr SHCTX "Software\Classes\OpenDesk.PDF" "" "OpenDesk PDF Document"
-  WriteRegStr SHCTX "Software\Classes\OpenDesk.PDF\DefaultIcon" "" "$INSTDIR\ArtOffice.exe,0"
-  WriteRegStr SHCTX "Software\Classes\OpenDesk.PDF\shell\open\command" "" '"$INSTDIR\ArtOffice.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\OpenDesk.PDF\DefaultIcon" "" "$INSTDIR\OpenDesk PDF.exe,0"
+  WriteRegStr SHCTX "Software\Classes\OpenDesk.PDF\shell\open\command" "" '"$INSTDIR\OpenDesk PDF.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk PDF.exe" "FriendlyAppName" "OpenDesk PDF"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk PDF.exe\DefaultIcon" "" "$INSTDIR\OpenDesk PDF.exe,0"
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk PDF.exe\shell\open\command" "" '"$INSTDIR\OpenDesk PDF.exe" "%1"'
   WriteRegStr SHCTX "Software\Classes\.pdf" "" "OpenDesk.PDF"
   WriteRegStr SHCTX "Software\Classes\.pdf\OpenWithProgids" "OpenDesk.PDF" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk PDF.exe\SupportedTypes" ".pdf" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk.exe\SupportedTypes" ".pdf" ""
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".pdf" "OpenDesk.PDF"
 
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
@@ -358,6 +428,15 @@ Section "Uninstall"
   Delete "$DESKTOP\OpenDesk.lnk"
   RMDir /r "$SMPROGRAMS\ArtOffice"
   RMDir /r "$SMPROGRAMS\OpenDesk"
+  SetShellVarContext current
+  Delete "$SENDTO\OpenDesk Word.lnk"
+  Delete "$SENDTO\OpenDesk Excel.lnk"
+  Delete "$SENDTO\OpenDesk Presentation.lnk"
+  Delete "$SENDTO\OpenDesk PDF.lnk"
+  ReadRegStr $0 HKLM "${UNINST_KEY}" "InstallLocation"
+  ${If} $0 != ""
+    SetShellVarContext all
+  ${EndIf}
   DeleteRegKey SHCTX "${UNINST_KEY}"
   DeleteRegKey HKCU "${LEGACY_UNINST_KEY}"
   DeleteRegKey SHCTX "Software\Classes\ArtOffice.Document"
@@ -365,9 +444,19 @@ Section "Uninstall"
   DeleteRegKey SHCTX "Software\Classes\OpenDesk.Excel"
   DeleteRegKey SHCTX "Software\Classes\OpenDesk.Presentation"
   DeleteRegKey SHCTX "Software\Classes\OpenDesk.PDF"
+  DeleteRegKey SHCTX "Software\Classes\Applications\OpenDesk.exe"
+  DeleteRegKey SHCTX "Software\Classes\Applications\OpenDesk Word.exe"
+  DeleteRegKey SHCTX "Software\Classes\Applications\OpenDesk Excel.exe"
+  DeleteRegKey SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe"
+  DeleteRegKey SHCTX "Software\Classes\Applications\OpenDesk PDF.exe"
   DeleteRegKey SHCTX "Software\OpenDesk"
   DeleteRegValue SHCTX "Software\RegisteredApplications" "OpenDesk"
   DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\ArtOffice.exe"
+  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk.exe"
+  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Word.exe"
+  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Excel.exe"
+  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Presentation.exe"
+  DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk PDF.exe"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 
   RMDir /r "$INSTDIR\ui"
@@ -377,6 +466,11 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\.staging"
   Delete "$INSTDIR\ArtOffice.exe"
   Delete "$INSTDIR\ArtOffice.exe.old"
+  Delete "$INSTDIR\OpenDesk.exe"
+  Delete "$INSTDIR\OpenDesk Word.exe"
+  Delete "$INSTDIR\OpenDesk Excel.exe"
+  Delete "$INSTDIR\OpenDesk Presentation.exe"
+  Delete "$INSTDIR\OpenDesk PDF.exe"
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\artoffice.ico"
   Delete "$INSTDIR\THIRD_PARTY_LICENSES.md"

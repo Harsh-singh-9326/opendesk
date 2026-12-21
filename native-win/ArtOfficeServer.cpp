@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.4.2";
+static const char*    APP_VERSION_A   = "4.4.3";
 static const wchar_t* SELF_UPDATE_URL = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/version.json";
 static const wchar_t* SELF_UPDATE_URL_FALLBACK = L"http://103.135.121.152:8080/native/version.json";
 static const wchar_t* GH_RELEASE_LATEST_BASE   = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download";
@@ -608,15 +608,17 @@ struct AssocGroup {
     const char* name;
     const wchar_t* progId;
     const wchar_t* friendlyType;
-    const wchar_t* exts[5];
+    const wchar_t* appExe;
+    const wchar_t* friendlyApp;
+    const wchar_t* exts[6];
     int extCount;
 };
 
 static const AssocGroup ASSOC_GROUPS[4] = {
-    { "word", "Word", L"OpenDesk.Word", L"OpenDesk Word Document", { L".docx", L".odt", L".rtf", L".txt", nullptr }, 4 },
-    { "grid", "Excel", L"OpenDesk.Excel", L"OpenDesk Excel Spreadsheet", { L".xlsx", L".xls", L".csv", L".ods", nullptr }, 4 },
-    { "deck", "Presentation", L"OpenDesk.Presentation", L"OpenDesk Presentation", { L".pptx", L".ppt", L".odp", nullptr, nullptr }, 3 },
-    { "pdf",  "PDF", L"OpenDesk.PDF", L"OpenDesk PDF Document", { L".pdf", nullptr, nullptr, nullptr, nullptr }, 1 }
+    { "word", "Word", L"OpenDesk.Word", L"OpenDesk Word Document", L"OpenDesk Word.exe", L"OpenDesk Word", { L".docx", L".doc", L".odt", L".rtf", L".txt", nullptr }, 5 },
+    { "grid", "Excel", L"OpenDesk.Excel", L"OpenDesk Excel Spreadsheet", L"OpenDesk Excel.exe", L"OpenDesk Excel", { L".xlsx", L".xls", L".csv", L".ods", nullptr, nullptr }, 4 },
+    { "deck", "Presentation", L"OpenDesk.Presentation", L"OpenDesk Presentation", L"OpenDesk Presentation.exe", L"OpenDesk Presentation", { L".pptx", L".ppt", L".odp", nullptr, nullptr, nullptr }, 3 },
+    { "pdf",  "PDF", L"OpenDesk.PDF", L"OpenDesk PDF Document", L"OpenDesk PDF.exe", L"OpenDesk PDF", { L".pdf", nullptr, nullptr, nullptr, nullptr, nullptr }, 1 }
 };
 
 static bool RegSetStrHKCU(const std::wstring& subKey, const wchar_t* valueName, const std::wstring& data) {
@@ -660,24 +662,41 @@ static void RegisterModuleAssociations(const std::string& targetKey, bool enable
     RegSetStrHKCU(L"Software\\OpenDesk\\Capabilities", L"ApplicationDescription", L"OpenDesk Enterprise Local-First Office Suite (Word, Excel, Presentation, PDF)");
     RegSetStrHKCU(L"Software\\RegisteredApplications", L"OpenDesk", L"Software\\OpenDesk\\Capabilities");
 
+    std::wstring instDir = GetModuleInstallRootDirW();
     for (int i = 0; i < 4; ++i) {
         const auto& g = ASSOC_GROUPS[i];
         if (targetKey != "all" && targetKey != g.key) continue;
         std::wstring progKey = std::wstring(L"Software\\Classes\\") + g.progId;
+        std::wstring appKey = std::wstring(L"Software\\Classes\\Applications\\") + g.appExe;
+        std::wstring appExeFull = (!instDir.empty()) ? (instDir + L"\\" + g.appExe) : L"";
+        std::wstring appCmdW = (appExeFull.empty() || !FileExistsW(appExeFull)) ? cmdW : (L"\"" + appExeFull + L"\" \"%1\"");
+        std::wstring appIcoW = (appExeFull.empty() || !FileExistsW(appExeFull)) ? icoW : (appExeFull + L",0");
+
         if (enable) {
             RegSetStrHKCU(progKey, L"", g.friendlyType);
-            RegSetStrHKCU(progKey + L"\\DefaultIcon", L"", icoW);
-            RegSetStrHKCU(progKey + L"\\shell\\open\\command", L"", cmdW);
+            RegSetStrHKCU(progKey + L"\\DefaultIcon", L"", appIcoW);
+            RegSetStrHKCU(progKey + L"\\shell\\open\\command", L"", appCmdW);
+
+            // Register per-app EXE in Windows "Open with" Applications list
+            RegSetStrHKCU(appKey, L"FriendlyAppName", g.friendlyApp);
+            RegSetStrHKCU(appKey + L"\\DefaultIcon", L"", appIcoW);
+            RegSetStrHKCU(appKey + L"\\shell\\open\\command", L"", appCmdW);
             for (int e = 0; e < g.extCount; ++e) {
                 std::wstring ext = g.exts[e];
                 RegSetStrHKCU(L"Software\\Classes\\" + ext + L"\\OpenWithProgids", g.progId, L"");
+                RegSetStrHKCU(appKey + L"\\SupportedTypes", ext.c_str(), L"");
+                RegSetStrHKCU(L"Software\\Classes\\Applications\\OpenDesk.exe\\SupportedTypes", ext.c_str(), L"");
                 RegSetStrHKCU(L"Software\\OpenDesk\\Capabilities\\FileAssociations", ext.c_str(), g.progId);
                 RegSetStrHKCU(L"Software\\Classes\\" + ext, L"", g.progId);
             }
+            RegSetStrHKCU(L"Software\\Classes\\Applications\\OpenDesk.exe", L"FriendlyAppName", L"OpenDesk Suite");
+            RegSetStrHKCU(L"Software\\Classes\\Applications\\OpenDesk.exe\\DefaultIcon", L"", icoW);
+            RegSetStrHKCU(L"Software\\Classes\\Applications\\OpenDesk.exe\\shell\\open\\command", L"", cmdW);
         } else {
             for (int e = 0; e < g.extCount; ++e) {
                 std::wstring ext = g.exts[e];
                 RegDelValHKCU(L"Software\\Classes\\" + ext + L"\\OpenWithProgids", g.progId);
+                RegDelValHKCU(appKey + L"\\SupportedTypes", ext.c_str());
                 RegDelValHKCU(L"Software\\OpenDesk\\Capabilities\\FileAssociations", ext.c_str());
                 if (_wcsicmp(RegGetStrHKCU(L"Software\\Classes\\" + ext, L"").c_str(), g.progId) == 0) {
                     RegDelValHKCU(L"Software\\Classes\\" + ext, L"");
@@ -1522,7 +1541,7 @@ static void WriteSessionPort(int port) {
 
 static void WinHttpPostJsonLocal(const wchar_t* path, const std::string& body, int port = 0) {
     if (port <= 0) port = g_serverPort;
-    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.4.2", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
+    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.4.3", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
     if (!hS) return;
     HINTERNET hC = WinHttpConnect(hS, L"127.0.0.1", (INTERNET_PORT)port, 0);
     HINTERNET hR = hC ? WinHttpOpenRequest(hC, L"POST", path, nullptr, nullptr, nullptr, 0) : nullptr;

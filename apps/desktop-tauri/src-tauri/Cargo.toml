@@ -1,6 +1,6 @@
 [package]
 name = "opendesk-shell"
-version = "4.4.2"
+version = "4.4.3"
 description = "OpenDesk Cross-Platform Unified Office Suite Shell (Windows, Linux, macOS, Android, iOS)"
 authors = ["OpenDesk Contributors"]
 license = "Apache-2.0"

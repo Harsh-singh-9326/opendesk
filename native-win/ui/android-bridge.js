@@ -101,7 +101,7 @@
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.4.2', installedVersion: bundled ? '4.4.2' : '',
+        key, name, version: '4.4.3', installedVersion: bundled ? '4.4.3' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
@@ -110,7 +110,7 @@
     }));
 
     return {
-      version: '4.4.2',
+      version: '4.4.3',
       engine: 'OpenDesk Android Shell (Tauri v2 + Full Offline Rust Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
@@ -151,7 +151,7 @@
     }
 
     if (p === '/health' || p === '/api/heartbeat') {
-      return jsonResp({ ok: true, version: '4.4.2', hasPending: false });
+      return jsonResp({ ok: true, version: '4.4.3', hasPending: false });
     }
     if (p === '/api/status') {
       return jsonResp(await buildStatus());
@@ -326,8 +326,34 @@
       });
     }
     if (p === '/api/self-update/check') {
-      return jsonResp({ reachable: true, currentVersion: '4.4.2', availableVersion: '4.4.2', updateAvailable: false });
+      return jsonResp({ reachable: true, currentVersion: '4.4.3', availableVersion: '4.4.3', updateAvailable: false });
     }
     return jsonResp({ ok: true });
+  };
+
+  // Android OS "Open with -> OpenDesk" intent receiver called by MainActivity.kt
+  window.__opendeskOpenAndroidIntent = function (fileName, base64Data) {
+    try {
+      if (typeof window.openAppTab !== 'function') return 'pending';
+      const name = String(fileName || 'Document.pdf');
+      const binStr = atob(String(base64Data || ''));
+      const raw = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) raw[i] = binStr.charCodeAt(i);
+      const memPath = 'android://' + Date.now() + '/' + name;
+      const appKey = detectAppKey(name);
+
+      idbPut(memPath, raw).catch(() => {});
+      const rec = readJson(LS_RECENT, []).filter(r => r.name !== name);
+      rec.unshift({
+        pinned: false, appKey, name, dir: 'Android Open With', path: memPath,
+        size: raw.length, modified: new Date().toISOString().slice(0, 16).replace('T', ' '), exists: true
+      });
+      writeJson(LS_RECENT, rec.slice(0, 50));
+
+      window.openAppTab(appKey, { memoryBytes: raw.buffer, memoryName: name, forceNew: true });
+      return 'ok';
+    } catch {
+      return 'error';
+    }
   };
 })();

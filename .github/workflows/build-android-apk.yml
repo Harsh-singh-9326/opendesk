@@ -61,12 +61,13 @@ jobs:
         if: steps.cache-tauri-cli.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --version "^2" --locked
 
-      - name: Generate Android App Icons & Build APK
+      - name: Generate Android App Icons, Patch 'Open with' Manifest & Build APK
         working-directory: apps/desktop-tauri
         run: |
           set -o pipefail
           cargo tauri icon ../../assets/opendesk-app-logo.png
           cargo tauri android init --ci
+          python3 ../../scripts/patch-android-project.py
           if ! cargo tauri android build --apk --target aarch64 --debug 2>&1 | tee /tmp/android-build.log; then
             echo "First Android build attempt failed — retrying once..."
             if ! cargo tauri android build --apk --target aarch64 --debug 2>&1 | tee /tmp/android-build.log; then
@@ -81,8 +82,8 @@ jobs:
           cp "$APK_PATH" ../../dist/OpenDesk-Android.apk
           ls -lh ../../dist/OpenDesk-Android.apk
 
-      - name: Attach OpenDesk-Android.apk to Latest Release (v4.4.2)
+      - name: Attach OpenDesk-Android.apk to Latest Release (v4.4.3)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.4.2
+          tag_name: v4.4.3
           files: dist/OpenDesk-Android.apk
