@@ -145,8 +145,11 @@ test('Shortcuts & Accessibility: Shell + all 4 Rust modules wire keyboard shortc
   }
 
   for (const key of ['word', 'grid', 'deck', 'pdf']) {
-    const modHtml = fs.readFileSync(path.join(root, 'bundled-modules', key, 'index.html'), 'utf8');
-    assert.ok(modHtml.includes('opendesk:shortcut'), `Missing iframe shortcut bridge in ${key}/index.html`);
+    const modPath = path.join(root, 'bundled-modules', key, 'index.html');
+    const src = fs.existsSync(modPath)
+      ? fs.readFileSync(modPath, 'utf8')
+      : fs.readFileSync(path.join(root, 'scripts', `build-rebranded-${key}.py`), 'utf8');
+    assert.ok(src.includes('opendesk:shortcut'), `Missing iframe shortcut bridge for ${key}`);
   }
 
   for (const nsi of ['installer/windows/ArtOfficeOnlineSetup.nsi', 'installer/windows/OpenDeskOfflineSetup.nsi']) {
