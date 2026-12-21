@@ -469,22 +469,105 @@ svg { display: inline-block; flex-shrink: 0; }
 }
 .ctx-pill.unsaved { background: var(--warn-s); color: var(--warn); }
 .doc-frame-wrap { flex: 1; position: relative; min-height: 0; width: 100%; overflow: hidden; background: var(--bg); }
-.doc-frame-wrap.pan-mode { overflow: auto; -webkit-overflow-scrolling: touch; }
-.doc-frame-stage { position: relative; width: 100%; height: 100%; }
+.doc-frame-wrap.pan-mode { overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.doc-frame-stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .doc-frame-wrap iframe { width: 100%; height: 100%; border: none; display: block; transform-origin: 0 0; }
-.mob-eng-ctrls { display: none; align-items: center; gap: 4px; flex-shrink: 0; }
+
+/* === Slim 46px Mobile Document Header + Left & Right Slide-Over Drawers === */
+.mob-doc-header {
+  display: none; height: calc(46px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 8px 0;
+  background: #153e6f; color: #fff; border-bottom: 1px solid rgba(0,0,0,.22);
+  align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; user-select: none;
+}
+[data-theme="dark"] .mob-doc-header { background: #141416; border-bottom-color: var(--border); }
+.mob-hdr-btn {
+  height: 36px; min-width: 36px; padding: 0 9px; border: 1px solid rgba(255,255,255,.16);
+  border-radius: 7px; background: rgba(255,255,255,.1); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  font-size: 12.5px; font-weight: 600; cursor: pointer; flex-shrink: 0;
+}
+.mob-hdr-btn:active { background: rgba(255,255,255,.22); }
+.mob-hdr-btn.save { background: #1e6fe8; border-color: #3b85f2; }
+.mob-hdr-center {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px;
+  padding: 4px 6px; border-radius: 6px; cursor: pointer;
+}
+.mob-hdr-center:active { background: rgba(255,255,255,.12); }
+.mob-hdr-title {
+  font-weight: 700; font-size: 13.5px; color: #fff;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;
+}
+.mob-hdr-mode {
+  font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
+  background: rgba(255,255,255,.16); color: rgba(255,255,255,.94); flex-shrink: 0;
+}
+
+.mob-drawer-backdrop {
+  position: fixed; inset: 0; z-index: 2800; background: rgba(0,0,0,.48);
+  opacity: 0; pointer-events: none; transition: opacity 180ms ease;
+}
+.mob-drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+.mob-drawer {
+  position: fixed; top: 0; bottom: 0; z-index: 2900; width: min(308px, 84vw);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; overflow: hidden;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  transition: transform 200ms cubic-bezier(.22,1,.36,1);
+}
+.mob-drawer.left { left: 0; border-right: 1px solid var(--border); transform: translateX(-105%); }
+.mob-drawer.right { right: 0; border-left: 1px solid var(--border); transform: translateX(105%); }
+.mob-drawer.open { transform: translateX(0); }
+.mob-drawer-hd {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--sidebar); flex-shrink: 0;
+}
+.mob-drawer-hd strong { font-size: 14px; color: var(--text); }
+.mob-drawer-body { flex: 1; overflow-y: auto; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 14px; }
+.mob-drawer-sec-lbl {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted); margin-bottom: 6px;
+}
+.mob-drawer-list { display: flex; flex-direction: column; gap: 4px; }
+.mob-drawer-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius);
+  background: transparent; color: var(--text); font-size: 13px; font-weight: 500;
+  cursor: pointer; text-align: left; width: 100%;
+}
+.mob-drawer-item:active { background: var(--subtle); }
+.mob-drawer-item.active { background: var(--brand-s); border-color: var(--brand); color: var(--brand); font-weight: 600; }
+.mob-tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mob-tool-btn {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 38px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--sidebar); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.mob-tool-btn:active { background: var(--hover); }
+.mob-tool-btn.active { background: var(--brand-s); border-color: var(--brand); color: var(--brand); }
+.mob-preset-card {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 11px; width: 100%; text-align: left;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--sidebar); cursor: pointer;
+}
+.mob-preset-card.active { background: var(--brand-s); border-color: var(--brand); }
+.mob-preset-card strong { font-size: 13px; color: var(--text); }
+.mob-preset-card.active strong { color: var(--brand); }
+.mob-preset-card span { font-size: 11.5px; color: var(--muted); }
+.mob-zoom-row {
+  display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--sidebar);
+}
+.mob-zoom-val { flex: 1; text-align: center; font-weight: 700; font-size: 13.5px; color: var(--text); }
+
 .mob-fs-exit {
   position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: 10px; z-index: 3000;
-  display: none; align-items: center; gap: 5px; height: 30px; padding: 0 11px;
+  display: none; align-items: center; gap: 5px; height: 32px; padding: 0 12px;
   border-radius: 999px; border: 1px solid rgba(255,255,255,.25);
-  background: rgba(21,62,111,.88); color: #fff; font: 600 12px/1 inherit; cursor: pointer;
+  background: rgba(21,62,111,.9); color: #fff; font: 600 12px/1 inherit; cursor: pointer;
   box-shadow: 0 4px 12px rgba(0,0,0,.28); backdrop-filter: blur(6px);
 }
-body.od-mobile-fs .topbar, body.od-mobile-fs .doc-ctx-bar, body.od-mobile-fs .mobile-nav { display: none !important; }
+body.od-mobile-fs .topbar, body.od-mobile-fs .doc-ctx-bar, body.od-mobile-fs .mobile-nav, body.od-mobile-fs .mob-doc-header { display: none !important; }
 body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
-@media (max-width: 960px) {
-  .mob-eng-ctrls { display: inline-flex; }
-}
 
 /* === Desktop Context & File Dropdown Menu === */
 .od-menu {
@@ -715,7 +798,10 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
   .file-dir { max-width: 100%; font-size: 11.5px; }
   .row-act { width: 32px; height: 32px; flex-shrink: 0; }
 
-  /* Open Document Editor Context Bar on Phone */
+  /* Open Document Editor Mode on Phone: Replace 2 stacked bars with single 46px Slim Mobile Header! */
+  body.od-editing-mobile .topbar { display: none !important; }
+  body.od-editing-mobile .doc-ctx-bar { display: none !important; }
+  body.od-editing-mobile .mob-doc-header { display: flex; }
   .doc-ctx-bar { height: 42px; padding: 0 8px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .doc-ctx-left { gap: 6px; flex: 1; min-width: 0; }
   .doc-ctx-left strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; font-size: 12.5px; }
@@ -913,6 +999,19 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
     </div>
   </nav>
 
+  <!-- Slim 46px Mobile Document Header (shown ONLY when viewing/editing a document on <=768px phones) -->
+  <header class="mob-doc-header" id="mob-doc-header" aria-label="Document controls">
+    <button class="mob-hdr-btn" id="btn-mob-left-drawer" title="Open navigation &amp; file menu" aria-label="Open file menu">☰</button>
+    <div class="mob-hdr-center" id="mob-hdr-title-tap" title="Switch open tabs">
+      <span id="mob-hdr-badge"></span>
+      <span class="mob-hdr-title" id="mob-hdr-title">Document</span>
+      <span class="dirty-dot" id="mob-hdr-dirty" style="display:none;"></span>
+      <span class="mob-hdr-mode" id="mob-hdr-mode">90%</span>
+    </div>
+    <button class="mob-hdr-btn save" id="btn-mob-save" title="Save document">Save</button>
+    <button class="mob-hdr-btn" id="btn-mob-right-drawer" title="Open view &amp; editing tools" aria-label="Open tools drawer">🛠</button>
+  </header>
+
   <main class="main" id="main" role="main">
     <div class="home-layout" id="home-view">
       <!-- Authentic 72px Office Backstage Activity Rail -->
@@ -972,7 +1071,10 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
 </div>
 
 <div class="toast-host" id="toast-host" role="status" aria-live="polite"></div>
-<button class="mob-fs-exit" id="btn-mob-fs-exit" onclick="document.body.classList.remove('od-mobile-fs');state.tabs.forEach(applyResponsiveEngineViewport);">✕ Exit Fullscreen</button>
+<div class="mob-drawer-backdrop" id="mob-drawer-backdrop"></div>
+<aside class="mob-drawer left" id="mob-drawer-left" aria-label="File and navigation drawer"></aside>
+<aside class="mob-drawer right" id="mob-drawer-right" aria-label="Tools and view controls drawer"></aside>
+<button class="mob-fs-exit" id="btn-mob-fs-exit" onclick="document.body.classList.remove('od-mobile-fs');state.tabs.forEach(t=>applyResponsiveEngineViewport(t));">✕ Exit Fullscreen</button>
 <div class="setup-overlay" id="setup-overlay" style="display:none;"></div>
 <div class="terms-overlay" id="terms-overlay"></div>
 <div class="drop-overlay" id="drop-overlay">
@@ -1855,6 +1957,7 @@ function renderTabs() {
     </div>
   `).join('');
   updateDocumentTitle();
+  updateMobileDocHeader();
   saveSessionSnapshot();
 }
 
@@ -1880,7 +1983,15 @@ function activateTab(tid, preserveSplit = false) {
     }
   }
   renderTabs();
-  if (tid === null) renderHome();
+  updateMobileDocHeader();
+  if (tid === null) {
+    document.body.classList.remove('od-mobile-fs');
+    closeMobileDrawers();
+    renderHome();
+  } else {
+    const active = state.tabs.find(t => t.id === tid);
+    if (active) requestAnimationFrame(() => applyResponsiveEngineViewport(active));
+  }
 }
 
 function closeTab(id) {
@@ -1924,12 +2035,6 @@ function updateTabCtxBar(tab) {
     </div>
     <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
       ${tab.failedError ? `<button class="btn btn-sm btn-p" data-webgl-retry>Retry in WebGL2 Mode</button>` : ''}
-      <div class="mob-eng-ctrls">
-        <button class="btn btn-sm ${(!tab.mobView || tab.mobView === 'fit') ? 'btn-p' : ''}" data-mob-view="fit" title="Fit full 1024px engine to screen">Fit</button>
-        <button class="btn btn-sm ${tab.mobView === 'compact' ? 'btn-p' : ''}" data-mob-view="compact" title="Larger readable compact view">860</button>
-        <button class="btn btn-sm ${tab.mobView === 'pan' ? 'btn-p' : ''}" data-mob-view="pan" title="Zoomed touch-pan editing mode">Zoom</button>
-        <button class="btn btn-sm" data-mob-fs title="Fullscreen editing">⛶</button>
-      </div>
       ${state.tabs.length >= 2 ? `<button class="btn btn-sm ${isSplit ? 'btn-p' : 'btn-ghost'}" data-split-tab title="Compare two documents side-by-side">${isSplit ? 'Exit Split' : 'Split View'}</button>` : ''}
       ${tab.filePath ? `
         <button class="btn btn-sm btn-ghost" data-pin-tab title="${pinned ? 'Unpin' : 'Star / Pin file'}">${pinned ? I.starFill : I.star} ${pinned ? 'Starred' : 'Star'}</button>
@@ -1937,6 +2042,7 @@ function updateTabCtxBar(tab) {
       ` : ''}
     </div>
   `;
+  if (state.activeTab === tab.id) updateMobileDocHeader();
   bar.querySelector('[data-file-menu]')?.addEventListener('click', (ev) => {
     ev.stopPropagation();
     const rc = ev.currentTarget.getBoundingClientRect();
@@ -1962,17 +2068,6 @@ function updateTabCtxBar(tab) {
     tab.loadedIframe = false;
     mountRealRustIframe(tab, true);
   });
-  bar.querySelectorAll('[data-mob-view]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      tab.mobView = btn.dataset.mobView;
-      applyResponsiveEngineViewport(tab);
-      updateTabCtxBar(tab);
-    });
-  });
-  bar.querySelector('[data-mob-fs]')?.addEventListener('click', () => {
-    document.body.classList.toggle('od-mobile-fs');
-    setTimeout(() => applyResponsiveEngineViewport(tab), 60);
-  });
   bar.querySelector('[data-pin-tab]')?.addEventListener('click', async () => {
     await togglePin(tab.filePath);
     updateTabCtxBar(tab);
@@ -1981,7 +2076,63 @@ function updateTabCtxBar(tab) {
   bar.querySelector('[data-rev-tab]')?.addEventListener('click', () => api('/api/file/reveal', { path: tab.filePath }));
 }
 
-function applyResponsiveEngineViewport(tab) {
+function getMobileModeLabel(tab) {
+  const mode = tab?.mobView || 'read';
+  if (mode === 'fit') return 'Fit';
+  if (mode === 'clean') return 'Reader';
+  const pct = Math.round((tab?.mobZoom || 0.90) * 100);
+  return `${pct}%`;
+}
+
+function updateMobileDocHeader() {
+  const tab = state.tabs.find(t => t.id === state.activeTab);
+  const badge = document.getElementById('mob-hdr-badge');
+  const ttl = document.getElementById('mob-hdr-title');
+  const dot = document.getElementById('mob-hdr-dirty');
+  const modeEl = document.getElementById('mob-hdr-mode');
+  if (!tab || !ttl) return;
+  if (badge) badge.innerHTML = appBadge(tab.key, 'app-badge-xs');
+  ttl.textContent = tab.title || 'Document';
+  if (dot) dot.style.display = tab.dirty ? 'inline-block' : 'none';
+  if (modeEl) modeEl.textContent = getMobileModeLabel(tab);
+}
+
+function sendEngineShortcut(key, opts = {}) {
+  const tab = state.tabs.find(t => t.id === state.activeTab);
+  if (!tab || !tab.iframe || !tab.iframe.contentWindow) {
+    toast('Open a document first');
+    return false;
+  }
+  const win = tab.iframe.contentWindow;
+  const doc = win.document;
+  try { win.focus(); } catch {}
+  const target = doc?.querySelector('canvas') || doc?.body || doc;
+  try { target?.focus?.(); } catch {}
+  const evInit = {
+    key,
+    code: opts.code || (key.length === 1 ? 'Key' + key.toUpperCase() : key),
+    ctrlKey: !!opts.ctrlKey,
+    shiftKey: !!opts.shiftKey,
+    altKey: !!opts.altKey,
+    bubbles: true,
+    cancelable: true
+  };
+  try {
+    target.dispatchEvent(new win.KeyboardEvent('keydown', evInit));
+    win.dispatchEvent(new win.KeyboardEvent('keydown', evInit));
+    setTimeout(() => {
+      try {
+        target.dispatchEvent(new win.KeyboardEvent('keyup', evInit));
+        win.dispatchEvent(new win.KeyboardEvent('keyup', evInit));
+      } catch {}
+    }, 35);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function applyResponsiveEngineViewport(tab, opts = {}) {
   if (!tab || !tab.pane || !tab.iframe) return;
   const wrap = tab.pane.querySelector('.doc-frame-wrap');
   const stage = tab.pane.querySelector('.doc-frame-stage');
@@ -1990,51 +2141,273 @@ function applyResponsiveEngineViewport(tab) {
   const wrapH = wrap.clientHeight;
   if (!wrapW || !wrapH) return;
 
-  // Desktop widths (>= 960px): 100% native 1:1 Rust engine viewport (zero scaling)
+  // Desktop widths (>= 960px and not Android WebView): 100% native 1:1 Rust engine viewport (zero scaling)
   if (wrapW >= 960 && !window.__OD_ANDROID__) {
     wrap.classList.remove('pan-mode');
     stage.style.width = '100%';
     stage.style.height = '100%';
     tab.iframe.style.width = '100%';
     tab.iframe.style.height = '100%';
+    tab.iframe.style.marginTop = '0px';
     tab.iframe.style.transform = 'none';
     return;
   }
 
-  // Mobile / Android / Tablet (< 960px): Give Rust egui engine a clean desktop logical resolution
-  // so its Ribbon & Toolbars NEVER cluster or overlap, then scale accurately with CSS transform!
-  const mode = tab.mobView || 'fit';
-  let logicalW = 1024;
-  let scale = wrapW / logicalW;
-  let logicalH = Math.ceil(wrapH / scale);
+  // Mobile / Android Readable Reader & Pan Architecture:
+  // Avoid shrinking desktop 1024px UI to unreadable 0.35x micro-text!
+  // Default ('read') keeps crisp 90% readable scale & auto-centers onto the document/PDF page.
+  const mode = tab.mobView || 'read';
+  let logicalW = 900;
+  let scale = tab.mobZoom || (wrapW >= 720 ? 1.0 : 0.90);
+  let logicalH = Math.max(Math.ceil(wrapH / scale), 820);
+  let cropTop = 0;
 
-  if (mode === 'compact') {
-    logicalW = 860;
-    scale = wrapW / logicalW;
-    logicalH = Math.ceil(wrapH / scale);
-    wrap.classList.remove('pan-mode');
-    stage.style.width = wrapW + 'px';
-    stage.style.height = wrapH + 'px';
-  } else if (mode === 'pan') {
-    logicalW = 1024;
-    scale = Math.max(wrapW / logicalW, 0.78);
-    logicalH = Math.max(Math.ceil(wrapH / scale), 760);
-    wrap.classList.add('pan-mode');
-    stage.style.width = Math.ceil(logicalW * scale) + 'px';
-    stage.style.height = Math.ceil(logicalH * scale) + 'px';
-  } else {
-    // 'fit' mode: full 1024px Ribbon cleanly scaled to exact device width, full height filled
+  if (mode === 'fit') {
     logicalW = wrapW >= 820 ? Math.max(wrapW, 960) : 1024;
     scale = Math.min(1, wrapW / logicalW);
     logicalH = Math.ceil(wrapH / scale);
     wrap.classList.remove('pan-mode');
     stage.style.width = wrapW + 'px';
     stage.style.height = wrapH + 'px';
+  } else if (mode === 'clean') {
+    // Pure Header + Document/PDF Canvas: hide the ~92px desktop Ribbon & sidebars via stage clip
+    logicalW = 900;
+    scale = tab.mobZoom || (wrapW >= 720 ? 1.0 : 0.95);
+    cropTop = 92;
+    logicalH = Math.max(Math.ceil(wrapH / scale) + cropTop, 920);
+    wrap.classList.add('pan-mode');
+    stage.style.width = Math.ceil(logicalW * scale) + 'px';
+    stage.style.height = Math.ceil((logicalH - cropTop) * scale) + 'px';
+  } else {
+    // 'read' (Default): Readable ~90% text with smooth touch pan + access to ribbon by scrolling top
+    logicalW = 900;
+    scale = tab.mobZoom || (wrapW >= 720 ? 1.0 : 0.90);
+    logicalH = Math.max(Math.ceil(wrapH / scale), 820);
+    wrap.classList.add('pan-mode');
+    stage.style.width = Math.ceil(logicalW * scale) + 'px';
+    stage.style.height = Math.ceil(logicalH * scale) + 'px';
   }
 
   tab.iframe.style.width = logicalW + 'px';
   tab.iframe.style.height = logicalH + 'px';
-  tab.iframe.style.transform = scale < 0.999 ? `scale(${scale})` : 'none';
+  tab.iframe.style.marginTop = cropTop ? (-Math.round(cropTop * scale) + 'px') : '0px';
+  tab.iframe.style.transform = Math.abs(scale - 1) > 0.002 ? `scale(${scale})` : 'none';
+
+  // Auto-center onto the document/PDF page on initial mount or mode change (Excel stays anchored left at Col A)
+  if ((opts.recenter || !tab._mobCentered) && mode !== 'fit') {
+    tab._mobCentered = true;
+    requestAnimationFrame(() => {
+      const targetX = tab.key === 'grid' ? 0 : Math.max(0, Math.round((stage.clientWidth - wrap.clientWidth) / 2));
+      wrap.scrollLeft = targetX;
+      if (opts.recenter) wrap.scrollTop = 0;
+    });
+  }
+  updateMobileDocHeader();
+}
+
+function closeMobileDrawers() {
+  document.getElementById('mob-drawer-left')?.classList.remove('open');
+  document.getElementById('mob-drawer-right')?.classList.remove('open');
+  document.getElementById('mob-drawer-backdrop')?.classList.remove('open');
+}
+
+function openMobileDrawer(side) {
+  closeMobileDrawers();
+  if (side === 'left') renderMobileLeftDrawer();
+  else renderMobileRightDrawer();
+  document.getElementById(`mob-drawer-${side}`)?.classList.add('open');
+  document.getElementById('mob-drawer-backdrop')?.classList.add('open');
+}
+
+function renderMobileLeftDrawer() {
+  const el = document.getElementById('mob-drawer-left');
+  if (!el) return;
+  const isDark = state.status?.theme === 'dark';
+  const tabsHtml = state.tabs.length
+    ? state.tabs.map(t => `
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button class="mob-drawer-item ${t.id === state.activeTab ? 'active' : ''}" data-md-tab="${t.id}" style="flex:1;min-width:0;">
+            <span style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+              ${appBadge(t.key, 'app-badge-sm')}
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.title)}</span>
+            </span>
+            ${t.dirty ? '<span class="dirty-dot"></span>' : ''}
+          </button>
+          <button class="btn btn-sm btn-ghost" data-md-close="${t.id}" title="Close tab" style="padding:0 8px;">✕</button>
+        </div>`).join('')
+    : '<div style="font-size:12px;color:var(--muted);padding:4px 2px;">No open documents</div>';
+
+  el.innerHTML = `
+    <div class="mob-drawer-hd">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <img src="/opendesk-logo.png" alt="" width="22" height="22">
+        <strong>OpenDesk Menu</strong>
+      </div>
+      <button class="btn btn-sm btn-ghost" onclick="closeMobileDrawers()">✕</button>
+    </div>
+    <div class="mob-drawer-body">
+      <div>
+        <div class="mob-drawer-sec-lbl">Open Documents (${state.tabs.length})</div>
+        <div class="mob-drawer-list">${tabsHtml}</div>
+      </div>
+      <div>
+        <div class="mob-drawer-sec-lbl">File Actions</div>
+        <div class="mob-drawer-list">
+          <button class="mob-drawer-item" id="mdl-save">${I.download} <span>Save Document (Ctrl+S)</span></button>
+          <button class="mob-drawer-item" id="mdl-new">${I.plus} <span>New Document…</span></button>
+          <button class="mob-drawer-item" id="mdl-open">${I.folder} <span>Open Local File…</span></button>
+          <button class="mob-drawer-item" id="mdl-home">${I.home} <span>Return to Home Hub</span></button>
+        </div>
+      </div>
+      <div>
+        <div class="mob-drawer-sec-lbl">Launch App</div>
+        <div class="mob-tool-grid">
+          <button class="mob-tool-btn" data-mdl-app="word">${appBadge('word', 'app-badge-xs')} Word</button>
+          <button class="mob-tool-btn" data-mdl-app="grid">${appBadge('grid', 'app-badge-xs')} Excel</button>
+          <button class="mob-tool-btn" data-mdl-app="deck">${appBadge('deck', 'app-badge-xs')} Slides</button>
+          <button class="mob-tool-btn" data-mdl-app="pdf">${appBadge('pdf', 'app-badge-xs')} PDF</button>
+        </div>
+      </div>
+      <div>
+        <div class="mob-drawer-sec-lbl">Workspace</div>
+        <div class="mob-drawer-list">
+          <button class="mob-drawer-item" id="mdl-theme">${isDark ? I.sun : I.moon} <span>Switch to ${isDark ? 'Light' : 'Dark'} Theme</span></button>
+          <button class="mob-drawer-item" id="mdl-ext">${I.puzzle} <span>Extensions &amp; Plugins</span></button>
+          <button class="mob-drawer-item" id="mdl-settings">${I.settings} <span>Settings</span></button>
+          <button class="mob-drawer-item" id="mdl-help">${I.help} <span>Help &amp; Shortcuts</span></button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  el.querySelectorAll('[data-md-tab]').forEach(b => b.onclick = () => { closeMobileDrawers(); activateTab(b.dataset.mdTab); });
+  el.querySelectorAll('[data-md-close]').forEach(b => b.onclick = () => { closeTab(b.dataset.mdClose); renderMobileLeftDrawer(); });
+  el.querySelector('#mdl-save').onclick = () => { closeMobileDrawers(); if (!sendEngineShortcut('s', { ctrlKey: true })) toast('Tap Save inside document'); else toast('Saving document…'); };
+  el.querySelector('#mdl-new').onclick = () => { closeMobileDrawers(); showCreateNewModal(); };
+  el.querySelector('#mdl-open').onclick = () => { closeMobileDrawers(); openLocalFileDialog(); };
+  el.querySelector('#mdl-home').onclick = () => { closeMobileDrawers(); state.sec = 'home'; activateTab(null); };
+  el.querySelectorAll('[data-mdl-app]').forEach(b => b.onclick = () => { closeMobileDrawers(); openAppTab(b.dataset.mdlApp); });
+  el.querySelector('#mdl-theme').onclick = async () => { closeMobileDrawers(); await toggleTheme(); };
+  el.querySelector('#mdl-ext').onclick = () => { closeMobileDrawers(); state.sec = 'extensions'; activateTab(null); };
+  el.querySelector('#mdl-settings').onclick = () => { closeMobileDrawers(); state.sec = 'settings'; activateTab(null); };
+  el.querySelector('#mdl-help').onclick = () => { closeMobileDrawers(); state.sec = 'help'; activateTab(null); };
+}
+
+function renderMobileRightDrawer() {
+  const el = document.getElementById('mob-drawer-right');
+  if (!el) return;
+  const tab = state.tabs.find(t => t.id === state.activeTab);
+  const mode = tab?.mobView || 'read';
+  const zoomPct = Math.round((tab?.mobZoom || (mode === 'clean' ? 0.95 : 0.90)) * 100);
+  const isFs = document.body.classList.contains('od-mobile-fs');
+
+  el.innerHTML = `
+    <div class="mob-drawer-hd">
+      <strong>Reader &amp; Engine Tools</strong>
+      <button class="btn btn-sm btn-ghost" onclick="closeMobileDrawers()">✕</button>
+    </div>
+    <div class="mob-drawer-body">
+      <div>
+        <div class="mob-drawer-sec-lbl">Viewport Mode</div>
+        <div class="mob-drawer-list" style="gap:7px;">
+          <button class="mob-preset-card ${mode === 'read' ? 'active' : ''}" data-mr-mode="read">
+            <strong>Readable Focus (Recommended)</strong>
+            <span>Crisp ~90% text size, centered on page with touch pan</span>
+          </button>
+          <button class="mob-preset-card ${mode === 'clean' ? 'active' : ''}" data-mr-mode="clean">
+            <strong>Clean Reader (Hide Ribbon)</strong>
+            <span>Hides top desktop Ribbon so only PDF / page content fills screen</span>
+          </button>
+          <button class="mob-preset-card ${mode === 'fit' ? 'active' : ''}" data-mr-mode="fit">
+            <strong>Full Ribbon Overview (Fit Width)</strong>
+            <span>Zooms out to show all Ribbon tabs across the full width at once</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="mob-drawer-sec-lbl">Zoom &amp; Screen</div>
+        <div class="mob-zoom-row">
+          <button class="btn btn-sm" id="mr-zout">−</button>
+          <span class="mob-zoom-val" id="mr-zval">${mode === 'fit' ? 'Fit' : zoomPct + '%'}</span>
+          <button class="btn btn-sm" id="mr-zin">+</button>
+          <button class="btn btn-sm" id="mr-zreset">90%</button>
+        </div>
+        <div class="mob-tool-grid" style="margin-top:8px;">
+          <button class="mob-tool-btn" id="mr-center">⌖ Center Page</button>
+          <button class="mob-tool-btn" id="mr-top">↑ Top Ribbon</button>
+          <button class="mob-tool-btn ${isFs ? 'active' : ''}" id="mr-fs" style="grid-column:span 2;">⛶ ${isFs ? 'Exit Fullscreen' : 'Fullscreen Canvas'}</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="mob-drawer-sec-lbl">Quick Engine Commands</div>
+        <div class="mob-tool-grid">
+          <button class="mob-tool-btn" data-ek="z" data-ctrl="1">↶ Undo</button>
+          <button class="mob-tool-btn" data-ek="y" data-ctrl="1">↷ Redo</button>
+          <button class="mob-tool-btn" data-ek="s" data-ctrl="1">💾 Save</button>
+          <button class="mob-tool-btn" data-ek="f" data-ctrl="1">🔍 Find</button>
+          <button class="mob-tool-btn" data-ek="b" data-ctrl="1"><b>B</b> Bold</button>
+          <button class="mob-tool-btn" data-ek="i" data-ctrl="1"><i>I</i> Italic</button>
+          <button class="mob-tool-btn" data-ek="u" data-ctrl="1"><u>U</u> Underline</button>
+          <button class="mob-tool-btn" data-ek="a" data-ctrl="1">Select All</button>
+          <button class="mob-tool-btn" data-ek="PageUp">◀ Prev Page</button>
+          <button class="mob-tool-btn" data-ek="PageDown">Next Page ▶</button>
+          <button class="mob-tool-btn" data-ek="=" data-ctrl="1">Doc Zoom +</button>
+          <button class="mob-tool-btn" data-ek="-" data-ctrl="1">Doc Zoom −</button>
+        </div>
+      </div>
+
+      <div style="font-size:11.5px;color:var(--muted);line-height:1.5;background:var(--sidebar);padding:10px;border-radius:var(--radius);border:1px solid var(--border);">
+        <strong>Tip:</strong> Drag with 1 finger to pan inside the document. Switch between <em>Clean Reader</em> and <em>Full Ribbon Overview</em> anytime for full desktop commands.
+      </div>
+    </div>
+  `;
+
+  el.querySelectorAll('[data-mr-mode]').forEach(btn => {
+    btn.onclick = () => {
+      if (!tab) return;
+      tab.mobView = btn.dataset.mrMode;
+      applyResponsiveEngineViewport(tab, { recenter: true });
+      renderMobileRightDrawer();
+    };
+  });
+  const setZoom = (next) => {
+    if (!tab) return;
+    if (tab.mobView === 'fit') tab.mobView = 'read';
+    tab.mobZoom = Math.max(0.50, Math.min(1.60, Number(next.toFixed(2))));
+    applyResponsiveEngineViewport(tab);
+    renderMobileRightDrawer();
+  };
+  el.querySelector('#mr-zout').onclick = () => setZoom((tab?.mobZoom || 0.90) - 0.10);
+  el.querySelector('#mr-zin').onclick = () => setZoom((tab?.mobZoom || 0.90) + 0.10);
+  el.querySelector('#mr-zreset').onclick = () => setZoom(0.90);
+  el.querySelector('#mr-center').onclick = () => {
+    if (!tab) return;
+    if (tab.mobView === 'fit') tab.mobView = 'read';
+    applyResponsiveEngineViewport(tab, { recenter: true });
+    closeMobileDrawers();
+  };
+  el.querySelector('#mr-top').onclick = () => {
+    if (!tab) return;
+    tab.mobView = 'read';
+    applyResponsiveEngineViewport(tab);
+    const wrap = tab.pane.querySelector('.doc-frame-wrap');
+    if (wrap) { wrap.scrollTop = 0; wrap.scrollLeft = 0; }
+    closeMobileDrawers();
+  };
+  el.querySelector('#mr-fs').onclick = () => {
+    closeMobileDrawers();
+    document.body.classList.toggle('od-mobile-fs');
+    if (tab) setTimeout(() => applyResponsiveEngineViewport(tab), 60);
+  };
+  el.querySelectorAll('[data-ek]').forEach(btn => {
+    btn.onclick = () => {
+      const ok = sendEngineShortcut(btn.dataset.ek, { ctrlKey: btn.dataset.ctrl === '1' });
+      if (ok) toast(`Sent ${btn.textContent.trim()}`);
+      closeMobileDrawers();
+    };
+  });
 }
 
 function mountRealRustIframe(tab, forceWebgl = false) {
@@ -4456,12 +4829,31 @@ document.getElementById('btn-zoom-out').onclick = () => setUiZoom((state.status?
 document.getElementById('btn-zoom-in').onclick = () => setUiZoom((state.status?.uiZoom || 100) + 10);
 document.getElementById('btn-zoom-reset').onclick = () => setUiZoom(100);
 
-// Mobile Bottom Toolbar Events
+// Mobile Bottom Toolbar & Slide-Over Drawer Events
 document.getElementById('mob-home').onclick = () => { state.sec = 'home'; activateTab(null); };
 document.getElementById('mob-new').onclick = showCreateNewModal;
 document.getElementById('mob-open').onclick = openLocalFileDialog;
 document.getElementById('mob-backups').onclick = () => { state.sec = 'extensions'; activateTab(null); };
 document.getElementById('mob-settings').onclick = () => { state.sec = 'settings'; activateTab(null); };
+document.getElementById('btn-mob-left-drawer')?.addEventListener('click', () => openMobileDrawer('left'));
+document.getElementById('btn-mob-right-drawer')?.addEventListener('click', () => openMobileDrawer('right'));
+document.getElementById('mob-hdr-title-tap')?.addEventListener('click', () => openMobileDrawer('left'));
+document.getElementById('btn-mob-save')?.addEventListener('click', () => {
+  if (!sendEngineShortcut('s', { ctrlKey: true })) toast('Open a document first');
+  else toast('Saving document locally…');
+});
+document.getElementById('mob-drawer-backdrop')?.addEventListener('click', closeMobileDrawers);
+['left', 'right'].forEach((side) => {
+  const dr = document.getElementById(`mob-drawer-${side}`);
+  if (!dr) return;
+  let sx = 0, sy = 0;
+  dr.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  dr.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = Math.abs(e.changedTouches[0].clientY - sy);
+    if (dy < 60 && ((side === 'left' && dx < -48) || (side === 'right' && dx > 48))) closeMobileDrawers();
+  }, { passive: true });
+});
 
 document.getElementById('global-search-input').addEventListener('input', (e) => {
   state.search = e.target.value;
@@ -4629,6 +5021,11 @@ function showTermsOnboarding(onAccepted) {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (document.querySelector('.mob-drawer.open')) {
+      e.preventDefault();
+      closeMobileDrawers();
+      return;
+    }
     const modals = document.querySelectorAll('.modal-bg');
     if (modals.length) {
       e.preventDefault();
