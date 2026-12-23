@@ -128,40 +128,23 @@ def main():
             pos = i + len(old_b)
         print(f"[STR] Replaced {count:3d}x {old_s!r}")
 
-    # 3. Safely replace standalone UI occurrences of 'GridCraft' (9B) -> 'OpenSheet' (9B, pure ASCII, no spaces)
+    # 3. Safely replace ALL remaining UI occurrences of 'GridCraft' -> 'OpenDesk ' and 'ArtCraft' -> 'OpenDesk'
     # Preserving internal PDF names (/GridCraftArabic, /GridCraftArabicUnicode) and lowercase protocol IDs.
-    old_tok = b"GridCraft"
-    new_tok = b"OpenSheet"
-    safe_cnt, pos = 0, 0
-    while True:
-        i = data.find(old_tok, pos)
-        if i < 0:
-            break
-        prev_b = data[i - 1] if i > 0 else 0
-        next_b = data[i + 9] if i + 9 < len(data) else 0
-        is_internal = (
-            prev_b in (ord("/"), ord("_"), ord("."))
-            or (65 <= next_b <= 90)
-            or (97 <= next_b <= 122)
-            or next_b == ord("_")
-        )
-        if not is_internal:
-            data[i : i + 9] = new_tok
-            safe_cnt += 1
-        pos = i + 9
-    print(f"[STR] Safely replaced {safe_cnt} standalone UI occurrences of 'GridCraft' -> 'OpenSheet'")
-
-    # Replace remaining standalone 'ArtCraft' (8B) -> 'OpenDesk' (8B)
-    ac_cnt, pos = 0, 0
-    while True:
-        i = data.find(b"ArtCraft", pos)
-        if i < 0:
-            break
-        if (data[i - 1] if i > 0 else 0) != ord("/"):
-            data[i : i + 8] = b"OpenDesk"
-            ac_cnt += 1
-        pos = i + 8
-    print(f"[STR] Safely replaced {ac_cnt} occurrences of 'ArtCraft' -> 'OpenDesk'")
+    preserve_exact = (b"/GridCraftArabic",)
+    for old_b, new_b in [(b"GridCraft", b"OpenDesk "), (b"ArtCraft", b"OpenDesk")]:
+        pos, cnt, n = 0, 0, len(old_b)
+        while True:
+            i = data.find(old_b, pos)
+            if i < 0:
+                break
+            skip = any(p in data[max(0, i - len(p) + 1) : i + len(p)] for p in preserve_exact)
+            prev_b = data[i - 1] if i > 0 else 0
+            next_b = data[i + n] if i + n < len(data) else 0
+            if not skip and prev_b not in (ord("/"), ord("_")) and next_b != ord("_"):
+                data[i : i + n] = new_b
+                cnt += 1
+            pos = i + n
+        print(f"[STR] Safely replaced {cnt} occurrences of {old_b.decode()!r} -> {new_b.decode()!r}")
 
     assert len(data) == orig_len
     with open(wasm_path, "wb") as f:

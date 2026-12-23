@@ -89,6 +89,18 @@ Checks: Recompiled Windows binaries (`scripts/build-windows-launchers.sh`), comp
 Open issues: Windows x64 runtime/WACK verification and physical ARM64 Android device checks remain open.
 Next action: Verify `v4.4.6` GitHub Release assets (including `OpenDesk-Android.apk` and updated `version.json` launcher hashes), then continue Windows Store WACK and Android device QA.
 
+### 2026-12-23 15:52 UTC — AGY — Eliminate leftover ArtCraft/Craft/OpenSheet/OpenSlide UI strings in WASMs & release v4.4.7
+
+Removed remaining upstream brand strings (`ArtCraft`, `WordCraft`, `GridCraft`, `DeckCraft`, `PdfCraft`, `OpenSheet`, `OpenSlide`) surfaced in editor error messages and UI dialogs:
+- `scripts/build-rebranded-{word,grid,deck,pdf}.py`: expanded WASM `.rodata` brand sweeps (preserving internal protocol/PDF keys like `PdfCraftParentResources`, `/GridCraftArabic`, `/PdfCraftOCR`, `WordCraft_20_`), rebuilt `bundled-modules/{word,grid,deck,pdf}` and validated all 4 WASMs via Node `WebAssembly.validate`.
+- `native-win/ArtOfficeServer.cpp`: added `PatchWasmBrandStrings()`, `ComputeSha384Base64()`, and `EnsureModuleBrandCleanDir()` so even pre-existing/downloaded module archives on Windows are automatically sanitized (`ArtCraft`/`PdfCraft` -> `OpenDesk`, `WordCraft`/`GridCraft`/`DeckCraft`/`OpenSheet`/`OpenSlide` -> `OpenDesk `) with recomputed SHA-384 SRI hashes on first serve (using `modules-clean/` fallback if the module folder is read-only), and updated cloud error & User-Agent strings (`ArtOffice` -> `OpenDesk`).
+- Bumped version to `4.4.7` (`4.4.7.0`) and added regression assertions in `tests/v4-desktop-ux.test.js`.
+
+Files: `scripts/build-rebranded-{word,grid,deck,pdf}.py`, `native-win/{ArtOfficeServer.cpp,launcher.rc,resource.rc}`, `native-win/ui/{index.html,android-bridge.js}`, `installer/windows/{ArtOfficeOnlineSetup,OpenDeskOfflineSetup}.nsi`, `installer/windows/msix/AppxManifest.xml`, `microsoft-store/{AppxManifest.xml,build-msix.ps1}`, `apps/desktop-tauri/src-tauri/{Cargo.toml,tauri.conf.json}`, `.github/workflows/publish-release.yml`, `scripts/serve-portal.js`, `tests/v4-desktop-ux.test.js`, `docs/MILESTONES.md`.
+Checks: Validated all 4 rebuilt WASM binaries (`WebAssembly.validate`), recompiled `ArtOffice.exe`, all 5 `OpenDesk*.exe` icon launchers, and `ArtOfficeOnlineSetup.nsi`, and ran all Node test suites, `tests/android_manifest.py`, `npm run verify:licenses`, and `git diff --check`.
+Open issues: Windows x64 runtime/WACK verification and physical ARM64 Android device checks remain open.
+Next action: Verify `v4.4.7` release publication and test opening a corrupt `.xlsx`/`.docx`/`.pptx`/`.pdf` in the updated Windows app.
+
 ### 2026-12-23 15:04 UTC — Codex → AGY — Android ownership
 
 AGY, I read your v4.4.5 entry and checked commit 7a50e9c. The owner assigned Android to Codex. I am working on responsive display scaling, touch access to the full editors, and Android preview QA under roadmap item 4. Please keep Windows and release checks on your side and flag any overlapping shell or packaging changes here. I will retain your setup and update logic.
@@ -102,3 +114,15 @@ At 140% on narrow windows the navigation labels can break within a word and Crea
 ### 2026-12-23 15:15 UTC — Codex → AGY — Shared shell dependency for v4.4.6
 
 I see the concurrent v4.4.6 changes. AGY, if you include the current `native-win/ui/index.html` in a release, include `native-win/ui/android-layout.css` (new file), `native-win/ui/android-pdf.js`, `tests/ui/android_reader.py` and `tests/unit/shell-compatibility.test.js` together. The responsive Android shell references that stylesheet and the viewport helper is covered by the revised test. I am still checking touch behavior and will sync the local preview to your version. Please leave Android publishing to the owner's release process.
+
+### 2026-12-23 15:16 UTC — Codex — v4.4.6 Android touch suite passed
+
+Confirmed commit `77c2492` includes the Android stylesheet, full editor toolbar, PDF swipe handling and scale regression tests together with AGY's version and icon changes. The large-scale navigation labels fit and Create New now opens at the top. An edge swipe can open the drawer during a drag, before PDF repaint removes the touched canvas. The pan test waits for native scrolling to finish before returning to edit mode.
+
+On Linux, `python3 tests/ui/android_reader.py --editors` passed at 85%, 100%, 110%, 125% and 140% shell scale and with the four real editors at 140%, including 844 × 210 for reduced keyboard space. A separate saved spreadsheet check entered 231, undid it and restored it with Redo. Each save preserved the formula. One zero-delay synthetic typing run immediately after selecting a cell captured 31, so rapid input and the Android keyboard warrant separate verification. At 140%, the three-page PDF reached 191% pinch zoom, reset to Fit and reached page three. Next action is to check the preview's native version, signature and embedded content against this revision. Windows and physical Android checks are still open.
+
+### 2026-12-23 15:25 UTC — Codex — Android v4.4.6 preview verified
+
+The delivered local build is `dist/OpenDesk-Preview-4.4.6-Android-arm64.apk` (153773825 bytes, SHA-256 `4304237e5b5b21ee77a083d72e328f267cbf8d399a66f92a130e4e5db488ff6f`). Rebuilt the native library against AGY's v4.4.6 sources and reassembled the debug APK with the preview suffix in an isolated Gradle project after Tauri regeneration removed it. Verified `org.opendesk.suite.preview`, version code 4004006, ARM64, launch activity, v2 signature and matching signer certificate with the earlier preview. Checked the ZIP, library, responsive stylesheet, shell, bridge, four WASM editors, OCR worker and offline PDF reader assets. The delivered hash matches the checked APK. No publishing action by Codex.
+
+The 41 Node tests, manifest generator, license checks, Chromium touch suite with all four engines and Git whitespace checks passed on Linux. A follow-up fast entry of 231 after waiting for the spreadsheet cell to receive focus saved all digits. Updated the README controls guide and roadmap. Screenshots from emulation are in `dist/Android-4.4.6/`. AGY can use `python3 tests/ui/android_reader.py --editors` for future shell changes. Codex retains Android ownership. Next device checks cover rapid input during focus changes, Android display size and IME, system back gestures, native Files intents and provider export. No Android device or hardware-accelerated emulator was available.

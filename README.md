@@ -22,11 +22,19 @@
 - **Global & Accessible:** English, Hindi (`हिन्दी`), Arabic (`العربية` RTL), WCAG 2.2 AA High-Contrast theme, Light/Dark modes, zoom (`75%–150%`), and responsive phone bottom bar.
 - **Optional Self-Hosted Enterprise Server (`apps/enterprise-server/`):** RFC 6238 TOTP 2FA, SAML 2.0 / OIDC / LDAP SSO, RBAC, tamper-evident SHA-256 hash-chained audit logs, offline-first sync with conflict resolution, Collabora WOPI host, Admin Dashboard, Prometheus metrics, Docker Compose, Kubernetes Helm chart, and sandboxed Plugin SDK (`packages/plugin-sdk/`).
 
+## Android display and editing
+
+Open **Settings → Appearance & Display → Workspace Interface Scale** to change the size of the interface. On a phone the editor controls use two rows. In a wide window they share one row so the document gets more space.
+
+- Tap **☰** or swipe inward from the left edge to open files, switch documents or save a copy.
+- Existing PDFs open at page width. Pinch to magnify, use **Fit** to reset and tap **Edit PDF** for PDF Studio.
+- In any full editor, tap **Ribbon** to enlarge the tools. Tap **Move**, drag the workspace, then tap **Edit** to use the controls under your finger. **Fit** restores the full workspace. These view controls leave the document contents and print size unchanged.
+
 ## Continuing development
 
 Codex and AGY read the [shared milestone log](docs/MILESTONES.md) before starting or resuming work and append an entry whenever they complete a milestone or hand off unfinished work. See the [repository instructions](AGENTS.md).
 
-Use the [AGY architecture and remaining-feature roadmap](docs/AGY_ROADMAP.md) for the v4.4.4 working-tree checkpoint, MSIX validation, editor acceptance fixtures and release checks.
+Use the [AGY architecture and remaining-feature roadmap](docs/AGY_ROADMAP.md) for Android touch tests, MSIX validation, editor acceptance fixtures and release checks.
 
 ## Repository Layout
 

@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.4.6";
+static const char*    APP_VERSION_A   = "4.4.7";
 static const wchar_t* SELF_UPDATE_URL = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/version.json";
 static const wchar_t* GH_RELEASE_LATEST_BASE   = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
@@ -918,6 +918,171 @@ static bool ComputeSha256Bytes(const BYTE* data, size_t len, BYTE outDigest[32])
     }
     BCryptCloseAlgorithmProvider(hAlg, 0);
     return ok;
+}
+
+static std::string Base64EncodeBytes(const BYTE* data, size_t len) {
+    static const char* b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((len + 2) / 3) * 4);
+    for (size_t i = 0; i < len; i += 3) {
+        unsigned int v = (unsigned int)data[i] << 16;
+        if (i + 1 < len) v |= (unsigned int)data[i + 1] << 8;
+        if (i + 2 < len) v |= (unsigned int)data[i + 2];
+        out.push_back(b64[(v >> 18) & 63]);
+        out.push_back(b64[(v >> 12) & 63]);
+        out.push_back(i + 1 < len ? b64[(v >> 6) & 63] : '=');
+        out.push_back(i + 2 < len ? b64[v & 63] : '=');
+    }
+    return out;
+}
+
+static std::string ComputeSha384Base64(const BYTE* data, size_t len) {
+    BCRYPT_ALG_HANDLE hAlg = nullptr;
+    BCRYPT_HASH_HANDLE hHash = nullptr;
+    if (BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA384_ALGORITHM, nullptr, 0) != 0) return "";
+    DWORD objLen = 0, cb = 0;
+    BCryptGetProperty(hAlg, BCRYPT_OBJECT_LENGTH, (PUCHAR)&objLen, sizeof(objLen), &cb, 0);
+    std::vector<BYTE> obj(objLen);
+    BYTE digest[48] = {};
+    bool ok = false;
+    if (BCryptCreateHash(hAlg, &hHash, obj.data(), objLen, nullptr, 0, 0) == 0) {
+        if (len > 0) BCryptHashData(hHash, (PUCHAR)data, (ULONG)len, 0);
+        if (BCryptFinishHash(hHash, digest, 48, 0) == 0) ok = true;
+        BCryptDestroyHash(hHash);
+    }
+    BCryptCloseAlgorithmProvider(hAlg, 0);
+    return ok ? Base64EncodeBytes(digest, 48) : "";
+}
+
+static bool ReadWholeFileBytes(const std::wstring& path, std::string& out) {
+    HANDLE hf = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER sz{};
+    if (!GetFileSizeEx(hf, &sz) || sz.QuadPart <= 0 || sz.QuadPart > 256 * 1024 * 1024) {
+        CloseHandle(hf);
+        return false;
+    }
+    out.resize((size_t)sz.QuadPart);
+    size_t off = 0;
+    while (off < out.size()) {
+        DWORD chunk = (DWORD)std::min<size_t>(1048576, out.size() - off);
+        DWORD rd = 0;
+        if (!ReadFile(hf, &out[off], chunk, &rd, nullptr) || rd == 0) break;
+        off += rd;
+    }
+    CloseHandle(hf);
+    return off == out.size();
+}
+
+static bool PatchWasmBrandStrings(std::string& wasm) {
+    if (wasm.size() < 8 || wasm.compare(0, 8, "\0asm\x01\0\0\0", 8) != 0) return false;
+    static const char* preserve[] = {
+        "PdfCraftParentResources", "/GridCraftArabic", "/PdfCraftOCR",
+        "WordCraft_20_", "GridCraft_20_", "DeckCraft_20_", "PdfCraft_20_"
+    };
+    struct Rule { const char* oldStr; const char* newStr; size_t len; };
+    static const Rule rules[] = {
+        { "ArtCraft",  "OpenDesk",  8 },
+        { "PdfCraft",  "OpenDesk",  8 },
+        { "WordCraft", "OpenDesk ", 9 },
+        { "GridCraft", "OpenDesk ", 9 },
+        { "DeckCraft", "OpenDesk ", 9 },
+        { "OpenSheet", "OpenDesk ", 9 },
+        { "OpenSlide", "OpenDesk ", 9 }
+    };
+    bool modified = false;
+    for (const auto& r : rules) {
+        size_t pos = 0;
+        while ((pos = wasm.find(r.oldStr, pos)) != std::string::npos) {
+            bool skip = false;
+            for (const char* p : preserve) {
+                size_t plen = strlen(p);
+                size_t wStart = pos >= plen ? pos - plen + 1 : 0;
+                size_t wEnd = std::min(wasm.size(), pos + plen);
+                if (wasm.find(p, wStart) < wEnd) { skip = true; break; }
+            }
+            unsigned char prevB = pos > 0 ? (unsigned char)wasm[pos - 1] : 0;
+            unsigned char nextB = pos + r.len < wasm.size() ? (unsigned char)wasm[pos + r.len] : 0;
+            if (!skip && prevB != '/' && prevB != '_' && nextB != '_') {
+                wasm.replace(pos, r.len, r.newStr, r.len);
+                modified = true;
+            }
+            pos += r.len;
+        }
+    }
+    return modified;
+}
+
+static bool WriteFileAtomicW(const std::wstring& targetPath, const char* data, size_t len, std::string& errOut);
+
+static std::wstring EnsureModuleBrandCleanDir(int idx, const std::wstring& root) {
+    static const wchar_t* MARKER = L"\\.opendesk-rebrand-v447";
+    if (FileExistsW(root + MARKER)) return root;
+    std::wstring cleanFallback = g_dataDir + L"\\modules-clean\\" + MODULES[idx].keyW;
+    if (FileExistsW(cleanFallback + MARKER)) return cleanFallback;
+
+    EnterCriticalSection(&g_lock);
+    if (FileExistsW(root + MARKER)) { LeaveCriticalSection(&g_lock); return root; }
+    if (FileExistsW(cleanFallback + MARKER)) { LeaveCriticalSection(&g_lock); return cleanFallback; }
+
+    std::wstring dest = IsDirWritableW(root) ? root : cleanFallback;
+    EnsureDirRecursive(dest);
+
+    std::string html;
+    bool htmlLoaded = ReadWholeFileBytes(root + L"\\index.html", html);
+    WIN32_FIND_DATAW fd{};
+    HANDLE hFind = FindFirstFileW((root + L"\\*_bg.wasm").c_str(), &fd);
+    if (hFind != INVALID_HANDLE_VALUE) {
+        do {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+            std::wstring wname = fd.cFileName;
+            std::string wasm;
+            if (!ReadWholeFileBytes(root + L"\\" + wname, wasm)) continue;
+            bool changed = PatchWasmBrandStrings(wasm);
+            if (changed || dest != root) {
+                std::string wErr;
+                WriteFileAtomicW(dest + L"\\" + wname, wasm.data(), wasm.size(), wErr);
+                if (changed && htmlLoaded) {
+                    std::string sri = ComputeSha384Base64((const BYTE*)wasm.data(), wasm.size());
+                    if (!sri.empty()) {
+                        std::string wnameUtf8 = WideToUtf8(wname);
+                        size_t ref = html.find(wnameUtf8);
+                        if (ref != std::string::npos) {
+                            size_t intPos = html.find("integrity=\"sha384-", ref);
+                            size_t lineEnd = html.find('>', ref);
+                            if (intPos != std::string::npos && (lineEnd == std::string::npos || intPos < lineEnd)) {
+                                size_t qStart = intPos + 18;
+                                size_t qEnd = html.find('"', qStart);
+                                if (qEnd != std::string::npos) {
+                                    html.replace(qStart, qEnd - qStart, sri);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } while (FindNextFileW(hFind, &fd));
+        FindClose(hFind);
+    }
+    if (htmlLoaded) {
+        for (const auto& pair : std::vector<std::pair<std::string, std::string>>{
+            {"WordCraft", "OpenDesk"}, {"GridCraft", "OpenDesk"}, {"DeckCraft", "OpenDesk"}, {"PdfCraft", "OpenDesk"},
+            {"OpenSheet", "OpenDesk"}, {"OpenSlide", "OpenDesk"}
+        }) {
+            size_t p = 0;
+            while ((p = html.find(pair.first, p)) != std::string::npos) {
+                if (p > 0 && html[p - 1] == '/') { p += pair.first.size(); continue; }
+                html.replace(p, pair.first.size(), pair.second);
+                p += pair.second.size();
+            }
+        }
+        std::string hErr;
+        WriteFileAtomicW(dest + L"\\index.html", html.data(), html.size(), hErr);
+    }
+    std::string mErr;
+    WriteFileAtomicW(dest + MARKER, "1", 1, mErr);
+    LeaveCriticalSection(&g_lock);
+    return dest;
 }
 
 // Local pre-upload stream encryption (SHA-256 CTR keystream derived from user's local secret + random 16B salt)
@@ -1833,7 +1998,7 @@ static bool WinHttpRequestEx(
     uc.lpszUrlPath = pathBuf; uc.dwUrlPathLength = 2048;
     if (!WinHttpCrackUrl(fullUrl.c_str(), 0, 0, &uc)) return false;
 
-    HINTERNET hS = WinHttpOpen(L"ArtOffice/2.6", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.4.7", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
     if (!hS) return false;
     HINTERNET hC = WinHttpConnect(hS, host, uc.nPort, 0);
     DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
@@ -3056,7 +3221,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         } else {
             DWORD sc = 0; std::string resp;
             if (!WinHttpRequestEx(L"POST", std::wstring(CLOUD_BASE_URL) + L"/api/cloud/register", body, L"application/json", L"", sc, resp)) {
-                SendHttp(s, 502, "Bad Gateway", "application/json", "{\"error\":\"Could not reach ArtOffice Cloud Backup service.\"}");
+                SendHttp(s, 502, "Bad Gateway", "application/json", "{\"error\":\"Could not reach OpenDesk Cloud Backup service.\"}");
             } else {
                 if (sc == 200) {
                     std::string tok = JsonGetStr(resp, "token");
@@ -3077,7 +3242,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         } else {
             DWORD sc = 0; std::string resp;
             if (!WinHttpRequestEx(L"POST", std::wstring(CLOUD_BASE_URL) + L"/api/cloud/login", body, L"application/json", L"", sc, resp)) {
-                SendHttp(s, 502, "Bad Gateway", "application/json", "{\"error\":\"Could not reach ArtOffice Cloud Backup service.\"}");
+                SendHttp(s, 502, "Bad Gateway", "application/json", "{\"error\":\"Could not reach OpenDesk Cloud Backup service.\"}");
             } else {
                 if (sc == 200) {
                     std::string tok = JsonGetStr(resp, "token");
@@ -3571,10 +3736,13 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
             if (root.empty()) {
                 SendHttp(s, 404, "Not Found", "text/plain", "Module not downloaded yet");
             } else {
+                std::wstring cleanDir = EnsureModuleBrandCleanDir(foundIdx, root);
                 std::wstring relW = Utf8ToWide(rel);
                 std::replace(relW.begin(), relW.end(), L'/', L'\\');
+                std::wstring targetPath = cleanDir + L"\\" + relW;
+                if (cleanDir != root && !FileExistsW(targetPath)) targetPath = root + L"\\" + relW;
                 bool isImmutable = (rel != "index.html" && rel.find(".html") == std::string::npos);
-                StreamLocalFile(s, root + L"\\" + relW, true, nullptr, method == "HEAD", isImmutable, isImmutable ? GetHttpHeaderValue(hdrBlock, "if-none-match") : "");
+                StreamLocalFile(s, targetPath, true, nullptr, method == "HEAD", isImmutable, isImmutable ? GetHttpHeaderValue(hdrBlock, "if-none-match") : "");
             }
         }
     } else if (pathStr == "/" || pathStr == "/index.html") {

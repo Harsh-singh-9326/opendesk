@@ -134,19 +134,19 @@ def main():
             pos = i + len(old_b)
         print(f"[STR] Replaced {cnt:3d}x {old_s!r}")
 
-    # 3. Replace ALL verified UI occurrences of 'DeckCraft' (9B) -> 'OpenSlide' (9B, pure ASCII, zero spaces)
-    # Verified: all remaining hits in deckcraft-web WASM are packed .rodata UI display/theme/title strings!
+    # 3. Replace ALL verified UI occurrences of 'DeckCraft' (9B) -> 'OpenDesk ' (9B)
     cnt, pos = 0, 0
     while True:
         i = data.find(b"DeckCraft", pos)
         if i < 0:
             break
         prev_b = data[i - 1] if i > 0 else 0
-        if prev_b not in (ord("/"), ord("_"), ord(".")):
-            data[i : i + 9] = b"OpenSlide"
+        next_b = data[i + 9] if i + 9 < len(data) else 0
+        if prev_b not in (ord("/"), ord("_")) and next_b != ord("_"):
+            data[i : i + 9] = b"OpenDesk "
             cnt += 1
         pos = i + 9
-    print(f"[STR] Replaced {cnt} remaining UI occurrences of 'DeckCraft' -> 'OpenSlide'")
+    print(f"[STR] Replaced {cnt} remaining UI occurrences of 'DeckCraft' -> 'OpenDesk '")
 
     # Replace remaining ArtCraft (8B) -> OpenDesk (8B)
     ac, pos = 0, 0

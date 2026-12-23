@@ -132,6 +132,23 @@ def main():
             pos = i + len(old_b)
         print(f"[STR] Replaced {cnt:3d}x {old_s!r}")
 
+    # Sweep remaining UI occurrences of PdfCraft (8B) / ArtCraft (8B) -> OpenDesk (8B) and WordCraft (9B) -> 'OpenDesk ' (9B)
+    preserve_exact = (b"PdfCraftParentResources", b"/PdfCraftOCR", b"PdfCraft_20_")
+    for old_b, new_b in [(b"PdfCraft", b"OpenDesk"), (b"ArtCraft", b"OpenDesk"), (b"WordCraft", b"OpenDesk ")]:
+        pos, cnt, n = 0, 0, len(old_b)
+        while True:
+            i = data.find(old_b, pos)
+            if i < 0:
+                break
+            skip = any(p in data[max(0, i - len(p) + 1) : i + len(p)] for p in preserve_exact)
+            prev_b = data[i - 1] if i > 0 else 0
+            next_b = data[i + n] if i + n < len(data) else 0
+            if not skip and prev_b not in (ord("/"), ord("_")) and next_b != ord("_"):
+                data[i : i + n] = new_b
+                cnt += 1
+            pos = i + n
+        print(f"[STR] Swept {cnt} UI occurrences of {old_b.decode()!r} -> {new_b.decode()!r}")
+
     assert len(data) == orig_len
     with open(wasm_path, "wb") as f:
         f.write(data)
