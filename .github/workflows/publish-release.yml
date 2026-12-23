@@ -43,7 +43,7 @@ jobs:
 
       - name: Package Linux .deb (amd64)
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.4' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.5' }}
         run: |
           VER="${TAG_NAME#v}"
           mkdir -p deb-pkg/DEBIAN deb-pkg/opt/opendesk deb-pkg/usr/bin deb-pkg/usr/share/applications
@@ -146,6 +146,7 @@ jobs:
           for m in word grid deck pdf; do
             mkdir -p "native-win/ui/modules/$m"
             (curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" || \
+             curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "/tmp/$m.zip" || \
              curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "/tmp/$m.zip") && \
             unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
           done
@@ -185,7 +186,7 @@ jobs:
 
       - name: Flatten Release Assets, Bundle Offline Engine Archives & Compute SHA-256
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.4' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.5' }}
         run: |
           mkdir -p upload-assets
           find release-assets -type f -exec cp {} upload-assets/ \;
@@ -196,7 +197,7 @@ jobs:
           cp native-win/ui/opendesk-logo.png upload-assets/opendesk-logo.png
           cp native-win/ui/favicon.ico upload-assets/favicon.ico
 
-          # Bundle offline engine packages on GitHub Releases CDN (try previous GitHub Release first, fallback to bootstrap mirror)
+          # Bundle offline engine packages on GitHub Releases CDN (latest release -> pinned v4.4.3 -> bootstrap mirror)
           declare -A EXPECT_SHA=(
             [word]="77f63a68bbaf1da029980cc3400cc7ee79abdf88cb702bf08d1e1ca562ec8db2"
             [grid]="1cf919744f0e7862266b9218c8b580e63a29691bf458f4a96ee7e4a7953a0f88"
@@ -206,7 +207,9 @@ jobs:
           for m in word grid deck pdf; do
             echo "Fetching engine package $m.zip..."
             if ! curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "upload-assets/$m.zip"; then
-              curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "upload-assets/$m.zip"
+              if ! curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "upload-assets/$m.zip"; then
+                curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "upload-assets/$m.zip"
+              fi
             fi
             ACTUAL=$(sha256sum "upload-assets/$m.zip" | awk '{print $1}')
             if [ "$ACTUAL" != "${EXPECT_SHA[$m]}" ]; then
@@ -239,8 +242,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.4' }}
-          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.4' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.5' }}
+          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.5' }}
           body: |
             ## OpenDesk Suite — Free, Open-Source, Local-First Office Suite
 
@@ -251,7 +254,7 @@ jobs:
             - **`OpenDesk-x64.msix`** — Windows 10/11 MSIX Package
             - **`OpenDesk-Windows-Portable.zip`** — Portable Windows x64 Archive
             - **`ArtOffice.exe`** + Per-App Windows `Open with` Launchers (`OpenDesk*.exe`)
-            - **`opendesk_4.4.4_amd64.deb`** — Debian/Ubuntu Linux Package
+            - **`opendesk_*.deb`** — Debian/Ubuntu Linux Package
             - **`OpenDesk-Android.apk`** — Offline Android Studio App
             - **`SHA256SUMS.txt`** — SHA-256 Checksums for verifying downloaded binaries
 

@@ -247,6 +247,7 @@ async function openTab({ moduleType, title, doc, filePath = null, sha256 = null,
       notify,
       openModal,
       onDirty: () => {
+        tab.editVersion = (tab.editVersion || 0) + 1;
         tab.dirty = true;
         renderTabs();
         if (appState.activeTabId === tab.id) updateSaveIndicator(tab);
@@ -306,13 +307,14 @@ async function closeTab(tabId) {
 async function saveActiveTab(forceSaveAs = false) {
   const tab = appState.tabs.find(t => t.id === appState.activeTabId);
   if (!tab || !tab.instance) return;
-  const currentDoc = tab.instance.getDocument();
+  if (tab.isCraftWasm || tab.saving) return;
+  if (/\.(md|rtf|deckcraft)$/i.test(tab.filePath || '')) forceSaveAs = true;
 
   let targetPath = forceSaveAs ? null : tab.filePath;
   if (!targetPath) {
     if (window.artofficeNative?.saveFileDialog) {
       targetPath = await window.artofficeNative.saveFileDialog({
-        defaultName: tab.title,
+        defaultName: tab.title.replace(/\.[^.]+$/, '') + defaultExt(tab.moduleType),
         extension: defaultExt(tab.moduleType)
       });
       if (!targetPath) return;
@@ -330,39 +332,48 @@ async function saveActiveTab(forceSaveAs = false) {
         onConfirm: async (m) => {
           const p = m.querySelector('#ao-save-path').value.trim();
           if (!p) return;
-          tab.filePath = p;
-          tab.title = p.split(/[\\/]/).pop();
-          await performSave(tab, currentDoc);
+          await performSave(tab, p);
         }
       });
     }
   }
-  tab.filePath = targetPath;
-  tab.title = targetPath.split(/[\\/]/).pop();
-  await performSave(tab, currentDoc);
+  await performSave(tab, targetPath);
 }
 
-async function performSave(tab, currentDoc) {
+async function performSave(tab, targetPath) {
+  if (tab.saving) return;
+  const version = tab.editVersion;
+  tab.saving = true;
   try {
     const res = await api.post('/api/file/save', {
-      filePath: tab.filePath,
+      filePath: targetPath,
       moduleType: tab.moduleType,
-      doc: currentDoc,
-      expectedSha256: tab.sha256
+      doc: tab.instance.getDocument(),
+      expectedSha256: targetPath === tab.filePath ? tab.sha256 : null
     });
     if (res.conflict) {
       notify(res.message, 'warning');
       return;
     }
-    tab.dirty = false;
+    if (!res.saved) throw new Error(res.error || 'Write failed');
+    const name = targetPath.split(/[\\/]/).pop();
+    if (tab.moduleType !== 'pdf' && /\.pdf$/i.test(name)) {
+      notify(`Exported "${name}".`, 'success');
+      return;
+    }
+    tab.filePath = targetPath;
+    tab.title = name;
+    tab.dirty = tab.editVersion !== version;
     tab.sha256 = res.sha256;
-    await api.post('/api/recovery/clear', { docId: tab.id }).catch(() => {});
-    appState.boot = await api.get('/api/bootstrap');
+    if (!tab.dirty) await api.post('/api/recovery/clear', { docId: tab.id }).catch(() => {});
     renderTabs();
-    updateSaveIndicator(tab);
-    notify(`Saved "${tab.title}" safely.`, 'success');
+    if (appState.activeTabId === tab.id) updateSaveIndicator(tab);
+    notify(`Saved "${name}".`, 'success');
+    appState.boot = await api.get('/api/bootstrap').catch(() => appState.boot);
   } catch (err) {
     notify(`Save failed: ${err.message}`, 'error');
+  } finally {
+    tab.saving = false;
   }
 }
 
@@ -403,7 +414,7 @@ async function openLocalPath(filePath) {
     const ext = (filePath.match(/\.[^.\\/]+$/) || [''])[0].toLowerCase();
     const modByExt = {
       '.docx': 'word', '.odt': 'word', '.rtf': 'word', '.txt': 'word', '.md': 'word', '.html': 'word',
-      '.xlsx': 'grid', '.xls': 'grid', '.xlsb': 'grid', '.csv': 'grid', '.ods': 'grid',
+      '.xlsx': 'grid', '.xls': 'grid', '.xlsb': 'grid', '.csv': 'grid', '.tsv': 'grid', '.ods': 'grid',
       '.pptx': 'deck', '.ppt': 'deck', '.deckcraft': 'deck',
       '.pdf': 'pdf'
     }[ext];

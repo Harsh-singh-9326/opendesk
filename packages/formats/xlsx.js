@@ -1,6 +1,7 @@
 // ArtOffice Formats — GridCraft XLSX (OOXML) & CSV Reader/Writer
 import { createZip, readZip } from './zip.js';
-import { colIndexToLetters, evaluateWorkbook, formatCellRef, parseCellRef } from './formulas.js';
+import { relationships } from './ooxml.js';
+import { parseCellInput, colIndexToLetters, evaluateWorkbook, formatCellRef, parseCellRef } from './formulas.js';
 
 function escXml(str) {
   return String(str ?? '')
@@ -20,15 +21,70 @@ function unescXml(str) {
     .replace(/&amp;/g, '&');
 }
 
+function createStyles() {
+  const fonts = [], fills = ['<patternFill patternType="none"/>','<patternFill patternType="gray125"/>'], xfs = [];
+  const indices = new Map();
+  function intern(list, xml) {
+    const key = list === fonts ? 'font:' : list === fills ? 'fill:' : 'xf:';
+    if (!indices.has(key + xml)) {
+      indices.set(key + xml, list.length);
+      list.push(xml);
+    }
+    return indices.get(key + xml);
+  }
+  const argb = color => /^#[0-9a-f]{6}$/i.test(color) ? 'FF' + color.slice(1).toUpperCase() : '';
+  function index(cell) {
+    const fg = argb(cell.color), bg = argb(cell.bg);
+    const font = intern(fonts, `<font>${cell.bold ? '<b/>' : ''}${fg ? `<color rgb="${fg}"/>` : ''}<sz val="11"/><name val="Calibri"/></font>`);
+    const fill = bg ? intern(fills, `<patternFill patternType="solid"><fgColor rgb="${bg}"/></patternFill>`) : 0;
+    return intern(xfs, `<xf numFmtId="0" fontId="${font}" fillId="${fill}" borderId="0" xfId="0" applyFont="1" applyFill="1"/>`);
+  }
+  index({});
+  function xml() {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="${fonts.length}">${fonts.join('')}</fonts>
+  <fills count="${fills.length}">${fills.map(f => '<fill>' + f + '</fill>').join('')}</fills>
+  <borders count="1"><border/></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+  }
+  return { index, xml };
+}
+
+function parseStyles(xml) {
+  const fonts = [...xml.matchAll(/<font\b[^>]*?(?:\/>|>[\s\S]*?<\/font>)/g)].map(([font]) => {
+    const style = {};
+    if (/<b\b(?![^>]*val="(?:0|false)")/.test(font)) style.bold = true;
+    const color = font.match(/<color\b[^>]*rgb="(?:[\da-f]{2})?([\da-f]{6})"/i);
+    if (color) style.color = '#' + color[1];
+    return style;
+  });
+  const fills = [...xml.matchAll(/<fill\b[^>]*?(?:\/>|>[\s\S]*?<\/fill>)/g)].map(([fill]) =>
+    fill.match(/<fgColor\b[^>]*rgb="(?:[\da-f]{2})?([\da-f]{6})"/i)?.[1]);
+  const cellXfs = xml.match(/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/)?.[1] || '';
+  return [...cellXfs.matchAll(/<xf\b[^>]*>/g)].map(([xf]) => {
+    const style = { ...fonts[xf.match(/fontId="(\d+)"/)?.[1] || 0] };
+    const bg = fills[xf.match(/fillId="(\d+)"/)?.[1]];
+    if (bg) style.bg = '#' + bg;
+    return style;
+  });
+}
+
 /**
  * Build a standards-compliant OOXML .xlsx Buffer preserving multiple sheets,
  * formulas, cached values, bold styles, merged cells, and frozen panes.
  */
 export function buildXlsxBuffer(workbook) {
   const { computed } = evaluateWorkbook(workbook);
+  const styles = createStyles();
+  let stringCount = 0;
   const sharedStrings = [];
   const ssIndex = new Map();
   const internString = (str) => {
+    stringCount++;
     const s = String(str);
     if (ssIndex.has(s)) return ssIndex.get(s);
     const idx = sharedStrings.length;
@@ -62,20 +118,21 @@ export function buildXlsxBuffer(workbook) {
     const rowsXml = sortedRows.map(rIdx => {
       const rowCells = rowsMap.get(rIdx).sort((a, b) => a.col - b.col);
       const cellsXml = rowCells.map(({ ref, cell }) => {
-        const styleAttr = cell.bold ? ' s="1"' : '';
+        const style = styles.index(cell);
+        const styleAttr = style ? ` s="${style}"` : '';
         const computedVal = computed[sIdx]?.[ref];
         if (typeof cell.f === 'string' && cell.f.trim().startsWith('=')) {
           const expr = escXml(cell.f.trim().slice(1));
-          const isStr = typeof computedVal === 'string';
-          const tAttr = isStr ? ' t="str"' : '';
-          const vXml = computedVal !== undefined && computedVal !== '' ? `<v>${escXml(computedVal)}</v>` : '';
-          return `<c r="${ref}"${styleAttr}${tAttr}><f>${expr}</f>${vXml}</c>`;
+          const isBool = typeof computedVal === 'boolean';
+          const type = isBool ? 'b' : typeof computedVal === 'string' ? 'str' : 'n';
+          const cached = isBool ? Number(computedVal) : computedVal;
+          const vXml = cached != null && cached !== '' ? `<v>${escXml(cached)}</v>` : '';
+          return `<c r="${ref}"${styleAttr} t="${type}"><f>${expr}</f>${vXml}</c>`;
         }
         const val = cell.v;
-        if (val === '' || val === null || val === undefined) return '';
-        if (typeof val === 'number' || (typeof val === 'string' && val.trim() !== '' && !Number.isNaN(Number(val)))) {
-          return `<c r="${ref}"${styleAttr}><v>${Number(val)}</v></c>`;
-        }
+        if (val === '' || val == null) return style ? `<c r="${ref}"${styleAttr}/>` : '';
+        if (typeof val === 'boolean') return `<c r="${ref}"${styleAttr} t="b"><v>${Number(val)}</v></c>`;
+        if (Number.isFinite(val)) return `<c r="${ref}"${styleAttr}><v>${val}</v></c>`;
         const idx = internString(val);
         return `<c r="${ref}"${styleAttr} t="s"><v>${idx}</v></c>`;
       }).join('');
@@ -85,7 +142,7 @@ export function buildXlsxBuffer(workbook) {
     let sheetViews = '<sheetViews><sheetView workbookViewId="0"';
     if (sheet.freezeRows > 0 || sheet.freezeCols > 0) {
       const topLeft = formatCellRef(sheet.freezeCols || 0, sheet.freezeRows || 0);
-      sheetViews += `><pane${sheet.freezeCols > 0 ? ` xSplit="${sheet.freezeCols}"` : ''}${sheet.freezeRows > 0 ? ` ySplit="${sheet.freezeRows}"` : ''} topLeftCell="${topLeft}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`;
+      sheetViews += `><pane${sheet.freezeCols > 0 ? ` xSplit="${sheet.freezeCols}"` : ''}${sheet.freezeRows > 0 ? ` ySplit="${sheet.freezeRows}"` : ''} topLeftCell="${topLeft}" activePane="${sheet.freezeCols ? (sheet.freezeRows ? 'bottomRight' : 'topRight') : 'bottomLeft'}" state="frozen"/></sheetView></sheetViews>`;
     } else {
       sheetViews += '/></sheetViews>';
     }
@@ -106,26 +163,15 @@ export function buildXlsxBuffer(workbook) {
   const stylesRelId = `rId${workbook.sheets.length + 2}`;
 
   const sharedStringsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${sharedStrings.length}" uniqueCount="${sharedStrings.length}">
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${stringCount}" uniqueCount="${sharedStrings.length}">
 ${sharedStrings.map(s => `  <si><t xml:space="preserve">${escXml(s)}</t></si>`).join('\n')}
 </sst>`;
 
-  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="2">
-    <font><sz val="11"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><name val="Calibri"/></font>
-  </fonts>
-  <fills count="1"><fill><patternFill patternType="none"/></fill></fills>
-  <borders count="1"><border/></borders>
-  <cellXfs count="2">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"/>
-  </cellXfs>
-</styleSheet>`;
-
+  const stylesXml = styles.xml();
+  const active = workbook.sheets[workbook.activeSheet] ? workbook.activeSheet : 0;
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <bookViews><workbookView activeTab="${active}"/></bookViews>
   <sheets>${sheetEntries.join('')}</sheets>
 </workbook>`;
 
@@ -181,14 +227,8 @@ export function parseXlsxBuffer(buffer, title = 'Imported Workbook') {
     }
   }
 
-  // Relationships
-  const relMap = new Map();
-  const relsBuf = entries.get('xl/_rels/workbook.xml.rels');
-  if (relsBuf) {
-    for (const rm of relsBuf.toString('utf8').matchAll(/Id="([^"]+)"[^>]*Target="([^"]+)"/g)) {
-      relMap.set(rm[1], rm[2].replace(/^\/?xl\//, ''));
-    }
-  }
+  const styles = parseStyles(entries.get('xl/styles.xml')?.toString('utf8') || '');
+  const relMap = relationships(entries.get('xl/_rels/workbook.xml.rels')?.toString('utf8') || '');
 
   const sheets = [];
   const wbXml = wbBuf.toString('utf8');
@@ -199,8 +239,9 @@ export function parseXlsxBuffer(buffer, title = 'Imported Workbook') {
     const attrs = sm[1];
     const name = unescXml((attrs.match(/name="([^"]+)"/) || [])[1] || `Sheet${sheetIndex}`);
     const rId = (attrs.match(/r:id="([^"]+)"/) || [])[1];
-    const target = relMap.get(rId) || `worksheets/sheet${sheetIndex}.xml`;
+    const target = relMap.get(rId)?.replace(/^\/?xl\//, '') || `worksheets/sheet${sheetIndex}.xml`;
     const sheetBuf = entries.get(`xl/${target}`) || entries.get(target);
+    if (!sheetBuf) throw new Error(`Invalid XLSX: worksheet missing for ${name}`);
     const cells = {};
     const merges = [];
     let freezeRows = 0;
@@ -225,23 +266,23 @@ export function parseXlsxBuffer(buffer, title = 'Imported Workbook') {
         const styleIdx = Number((cAttrs.match(/s="(\d+)"/) || [])[1] || 0);
         const fM = inner.match(/<f[^>]*>([\s\S]*?)<\/f>/);
         const vM = inner.match(/<v>([\s\S]*?)<\/v>/);
-        const isM = inner.match(/<is>[\s\S]*?<t[^>]*>([\s\S]*?)<\/t>[\s\S]*?<\/is>/);
-        const cellObj = {};
-        if (styleIdx === 1) cellObj.bold = true;
+        const cellObj = { ...styles[styleIdx] };
 
         if (fM) {
           cellObj.f = '=' + unescXml(fM[1]);
         } else if (type === 's' && vM) {
           cellObj.v = sharedStrings[Number(vM[1])] ?? '';
-        } else if (type === 'inlineStr' && isM) {
-          cellObj.v = unescXml(isM[1]);
+        } else if (type === 'inlineStr') {
+          cellObj.v = [...inner.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(t => unescXml(t[1])).join('');
+        } else if (type === 'b' && vM) {
+          cellObj.v = vM[1] === '1' || vM[1] === 'true';
         } else if (type === 'str' && vM) {
           cellObj.v = unescXml(vM[1]);
         } else if (vM) {
           const n = Number(vM[1]);
           cellObj.v = Number.isNaN(n) ? unescXml(vM[1]) : n;
         }
-        if (cellObj.f !== undefined || cellObj.v !== undefined) {
+        if (Object.keys(cellObj).length) {
           cells[ref] = cellObj;
         }
       }
@@ -262,13 +303,15 @@ export function parseXlsxBuffer(buffer, title = 'Imported Workbook') {
   if (sheets.length === 0) {
     sheets.push({ name: 'Sheet1', cells: {}, merges: [], freezeRows: 0, freezeCols: 0, conditionalFormats: [], validations: [], charts: [] });
   }
-  return { title, activeSheet: 0, sheets };
+  const active = Number(wbXml.match(/<workbookView\b[^>]*activeTab="(\d+)"/)?.[1]);
+  return { title, activeSheet: sheets[active] ? active : 0, sheets };
 }
 
 /**
  * RFC-4180 CSV parser & serializer.
  */
 export function parseCsvToWorkbook(csvText, title = 'Imported CSV') {
+  const delimiter = /\.tsv$/i.test(title) ? '\t' : ',';
   const rows = [];
   let row = [];
   let field = '';
@@ -283,7 +326,7 @@ export function parseCsvToWorkbook(csvText, title = 'Imported CSV') {
       else field += ch;
     } else if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       row.push(field); field = '';
     } else if (ch === '\r' && text[i + 1] === '\n') {
       row.push(field); rows.push(row); row = []; field = ''; i++;
@@ -303,8 +346,7 @@ export function parseCsvToWorkbook(csvText, title = 'Imported CSV') {
     r.forEach((val, cIdx) => {
       if (val === '') return;
       const ref = `${colIndexToLetters(cIdx)}${rIdx + 1}`;
-      const num = Number(val);
-      cells[ref] = { v: (val.trim() !== '' && !Number.isNaN(num)) ? num : val };
+      cells[ref] = { v: parseCellInput(val) };
     });
   });
 
@@ -315,7 +357,7 @@ export function parseCsvToWorkbook(csvText, title = 'Imported CSV') {
   };
 }
 
-export function exportSheetToCsv(workbook, sheetIdx = 0) {
+export function exportSheetToCsv(workbook, sheetIdx = 0, delimiter = ',') {
   const sheet = workbook.sheets[sheetIdx];
   if (!sheet) return '';
   const { computed } = evaluateWorkbook(workbook);
@@ -339,16 +381,16 @@ export function exportSheetToCsv(workbook, sheetIdx = 0) {
       const raw = vals[ref] ?? '';
       let str = String(raw);
       // Guard against CSV/Excel formula injection (=CMD|..., +..., -..., @...)
-      if (/^[=+\-@\t\r]/.test(str)) {
+      if (typeof raw === 'string' && /^[=+\-@\t\r\n]/.test(str)) {
         str = `'${str}`;
       }
-      if (/[",\r\n]/.test(str)) {
+      if (str.includes(delimiter) || /["\r\n]/.test(str)) {
         row.push(`"${str.replace(/"/g, '""')}"`);
       } else {
         row.push(str);
       }
     }
-    lines.push(row.join(','));
+    lines.push(row.join(delimiter));
   }
   return lines.join('\r\n');
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "OpenDesk",
-  "version": "4.4.4",
+  "version": "4.4.5",
   "identifier": "org.opendesk.suite",
   "build": {
     "frontendDist": "../../../native-win/ui"
@@ -27,9 +27,9 @@
     "category": "Productivity",
     "shortDescription": "Open-source, local-first enterprise office suite (Word, Excel, Presentation, PDF)",
     "fileAssociations": [
-      { "ext": ["docx", "odt", "rtf", "txt"], "name": "OpenDesk Word Document", "role": "Editor" },
-      { "ext": ["xlsx", "xls", "csv", "ods"], "name": "OpenDesk Excel Spreadsheet", "role": "Editor" },
-      { "ext": ["pptx", "ppt", "odp"], "name": "OpenDesk Presentation", "role": "Editor" },
+      { "ext": ["docx", "doc", "odt", "rtf", "txt", "md"], "name": "OpenDesk Word Document", "role": "Editor" },
+      { "ext": ["xlsx", "xls", "csv", "ods", "tsv", "gridcraft"], "name": "OpenDesk Excel Spreadsheet", "role": "Editor" },
+      { "ext": ["pptx", "ppt", "odp", "potx", "ppsx", "deckcraft"], "name": "OpenDesk Presentation", "role": "Editor" },
       { "ext": ["pdf"], "name": "OpenDesk PDF Document", "role": "Editor" }
     ]
   }

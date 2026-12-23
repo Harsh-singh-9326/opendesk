@@ -10,7 +10,7 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   const rc = fs.readFileSync(path.join(root, 'native-win/resource.rc'), 'utf8');
   const manifest = fs.readFileSync(path.join(root, 'native-win/app.manifest'), 'utf8');
 
-  assert.match(cpp, /APP_VERSION_A\s*=\s*"4\.4\.4"/);
+  assert.match(cpp, /APP_VERSION_A\s*=\s*"4\.4\.5"/);
   assert.match(cpp, /CSIDL_COMMON_APPDATA/);
   assert.match(cpp, /GetModuleInstallRootDirW/);
   assert.match(cpp, /\.opendesk-version/);
@@ -46,6 +46,10 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   assert.match(cpp, /IsCloudProviderWin32Err/);
   assert.match(cpp, /\/api\/onedrive\/launch/);
   assert.match(cpp, /EnsureWebView2RuntimeInstalled/);
+  assert.match(cpp, /FetchLatestVersionManifest/);
+  const regAssocFn = cpp.slice(cpp.indexOf('static void RegisterModuleAssociations('), cpp.indexOf('static std::string BuildFileAssociationsJson('));
+  assert.match(regAssocFn, /instDir\s*=\s*g_exeDir/, 'RegisterModuleAssociations must resolve per-app icon EXEs from g_exeDir');
+  assert.doesNotMatch(regAssocFn, /GetModuleInstallRootDirW/, 'RegisterModuleAssociations must not look up launcher EXEs in modulesDir');
   assert.match(cpp, /ignoreUpdatePopup/);
   assert.match(cpp, /skipUpdateVersion/);
   assert.match(cpp, /OpenDesk_SingleInstance_Mutex_v4/);
@@ -67,7 +71,7 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   assert.match(cpp, /WebView2Loader\.dll/);
 
   assert.match(rc, /1 24 "app\.manifest"/);
-  assert.match(rc, /FILEVERSION\s+4,4,4,0/);
+  assert.match(rc, /FILEVERSION\s+4,4,5,0/);
   assert.match(manifest, /Microsoft\.Windows\.Common-Controls/);
   assert.match(manifest, /PerMonitorV2/);
   assert.match(manifest, /8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a/);
@@ -98,6 +102,7 @@ test('v4.0 UI: zero-blink setup patching, Terms I-Agree screen, 22 languages + R
   assert.match(html, /if \(tab\.pane\.dataset\.dlMounted !== '1'\)/);
   assert.match(html, /function patchProgressInPlace/);
   assert.match(html, /async function checkAutoUpdateOnStartup/);
+  assert.match(html, /schedulePostSetupStartupTasks/);
   assert.match(html, /id="chk-ignore-upd-popup"/);
   assert.match(html, /id="btn-set-autoupd"/);
   assert.match(html, /window\.showExitModal = showExitModal;/);
@@ -139,12 +144,12 @@ test('v4.0 UI: zero-blink setup patching, Terms I-Agree screen, 22 languages + R
 test('v4.0 Installers bundle WebView2Loader.dll and embed Windows VERSIONINFO metadata', () => {
   for (const nsi of ['installer/windows/ArtOfficeOnlineSetup.nsi', 'installer/windows/OpenDeskOfflineSetup.nsi']) {
     const src = fs.readFileSync(path.join(root, nsi), 'utf8');
-    assert.match(src, /!define PRODUCT_VERSION "4\.4\.4"/, `${nsi} version mismatch`);
+    assert.match(src, /!define PRODUCT_VERSION "4\.4\.5"/, `${nsi} version mismatch`);
     assert.match(src, /File "\.\.\/\.\.\/native-win\/webview2\/WebView2Loader\.dll"/, `${nsi} missing WebView2Loader.dll`);
     assert.match(src, /File "\.\.\/\.\.\/dist\/OpenDesk Word\.exe"/, `${nsi} missing per-app redirector`);
     assert.match(src, /Applications\\OpenDesk Word\.exe/, `${nsi} missing Open with Applications registration`);
     assert.match(src, /\$SENDTO\\OpenDesk Word\.lnk/, `${nsi} missing SendTo shortcut`);
-    assert.match(src, /VIProductVersion "4\.4\.4\.0"/, `${nsi} missing VIProductVersion`);
+    assert.match(src, /VIProductVersion "4\.4\.5\.0"/, `${nsi} missing VIProductVersion`);
     assert.match(src, /VIAddVersionKey "CompanyName"/, `${nsi} missing CompanyName`);
   }
 
@@ -156,6 +161,35 @@ test('v4.0 Installers bundle WebView2Loader.dll and embed Windows VERSIONINFO me
   assert.match(androidPatcher, /ACTION_VIEW/);
   assert.match(androidPatcher, /__opendeskOpenAndroidIntent/);
 
+  const androidWorkflow = fs.readFileSync(path.join(root, '.github/workflows/build-android-apk.yml'), 'utf8');
+  assert.doesNotMatch(androidWorkflow, /action-gh-release/, 'Android branch workflow must not hijack GitHub Releases ahead of publish-release.yml');
+
   const androidBridge = fs.readFileSync(path.join(root, 'native-win/ui/android-bridge.js'), 'utf8');
   assert.match(androidBridge, /window\.__opendeskOpenAndroidIntent/);
+});
+
+test('Microsoft Store MSIX packaging, Store identity, and runtime guards stay wired', () => {
+  const hostSrc = fs.readFileSync(path.join(root, 'native-win/ArtOfficeServer.cpp'), 'utf8');
+  assert.match(hostSrc, /IsRunningInMsixContainer/);
+  assert.match(hostSrc, /storeManaged/);
+
+  const uiHtml = fs.readFileSync(path.join(root, 'native-win/ui/index.html'), 'utf8');
+  assert.match(uiHtml, /s\.storeManaged/);
+  assert.match(uiHtml, /state\.status\.storeManaged/);
+
+  for (const manifestRel of ['microsoft-store/AppxManifest.xml', 'installer/windows/msix/AppxManifest.xml']) {
+    const manifestDir = path.dirname(path.join(root, manifestRel));
+    const manifest = fs.readFileSync(path.join(root, manifestRel), 'utf8');
+    assert.match(manifest, /Name="OpenDesk\.OpenDesk"/, `${manifestRel} identity mismatch`);
+    assert.match(manifest, /Publisher="CN=014BF8B8-78C7-44E5-9228-BC764635E232"/, `${manifestRel} publisher mismatch`);
+    assert.match(manifest, /runFullTrust/, `${manifestRel} missing runFullTrust`);
+    for (const ext of ['.docx', '.xlsx', '.pptx', '.pdf']) {
+      assert.ok(manifest.includes(`>${ext}</uap:FileType>`), `${manifestRel} missing ${ext}`);
+    }
+    const assetRefs = [...manifest.matchAll(/Assets\\[^"<\s]+\.png/g)].map((m) => m[0].replace(/\\/g, '/'));
+    assert.ok(assetRefs.length >= 4, `${manifestRel} missing asset references`);
+    for (const relAsset of assetRefs) {
+      assert.ok(fs.existsSync(path.join(manifestDir, relAsset)), `${manifestRel} missing file ${relAsset}`);
+    }
+  }
 });

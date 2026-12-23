@@ -31,7 +31,8 @@ jobs:
         run: |
           for m in word grid deck pdf; do
             mkdir -p "native-win/ui/modules/$m"
-            curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" && \
+            (curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" || \
+             curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "/tmp/$m.zip") && \
             unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
           done
       - name: Build OpenDesk (${{ matrix.target }})
@@ -55,7 +56,8 @@ jobs:
         run: |
           for m in word grid deck pdf; do
             mkdir -p "native-win/ui/modules/$m"
-            curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" && \
+            (curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" || \
+             curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "/tmp/$m.zip") && \
             unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
           done
       - name: Build OpenDesk Android APK

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 rescap">
+
+  <Identity
+    Name="OpenDesk.OpenDesk"
+    Publisher="CN=014BF8B8-78C7-44E5-9228-BC764635E232"
+    Version="4.4.5.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>OpenDesk</DisplayName>
+    <PublisherDisplayName>OpenDesk</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application Id="OpenDesk" Executable="ArtOffice.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="OpenDesk"
+        Description="Free, open-source, local-first desktop office suite unifying Word, Excel, Presentation, and PDF with local OCR."
+        BackgroundColor="#185ABD"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          ShortName="OpenDesk"
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png">
+          <uap:ShowNameOnTiles>
+            <uap:ShowOn Tile="square150x150Logo" />
+            <uap:ShowOn Tile="wide310x150Logo" />
+            <uap:ShowOn Tile="square310x310Logo" />
+          </uap:ShowNameOnTiles>
+        </uap:DefaultTile>
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#185ABD" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="ArtOffice.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="opendesk.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="opendesk-word">
+            <uap:DisplayName>OpenDesk Word Document</uap:DisplayName>
+            <uap:Logo>Assets\FileWordLogo.png</uap:Logo>
+            <uap:InfoTip>Open in OpenDesk Word</uap:InfoTip>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.docx</uap:FileType>
+              <uap:FileType>.doc</uap:FileType>
+              <uap:FileType>.odt</uap:FileType>
+              <uap:FileType>.rtf</uap:FileType>
+              <uap:FileType>.txt</uap:FileType>
+              <uap:FileType>.md</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="opendesk-excel">
+            <uap:DisplayName>OpenDesk Excel Spreadsheet</uap:DisplayName>
+            <uap:Logo>Assets\FileExcelLogo.png</uap:Logo>
+            <uap:InfoTip>Open in OpenDesk Excel</uap:InfoTip>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.xlsx</uap:FileType>
+              <uap:FileType>.xls</uap:FileType>
+              <uap:FileType>.csv</uap:FileType>
+              <uap:FileType>.tsv</uap:FileType>
+              <uap:FileType>.ods</uap:FileType>
+              <uap:FileType>.gridcraft</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="opendesk-presentation">
+            <uap:DisplayName>OpenDesk Presentation</uap:DisplayName>
+            <uap:Logo>Assets\FilePresentationLogo.png</uap:Logo>
+            <uap:InfoTip>Open in OpenDesk Presentation</uap:InfoTip>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.pptx</uap:FileType>
+              <uap:FileType>.ppt</uap:FileType>
+              <uap:FileType>.odp</uap:FileType>
+              <uap:FileType>.potx</uap:FileType>
+              <uap:FileType>.ppsx</uap:FileType>
+              <uap:FileType>.deckcraft</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="opendesk-pdf">
+            <uap:DisplayName>OpenDesk PDF Document</uap:DisplayName>
+            <uap:Logo>Assets\FilePdfLogo.png</uap:Logo>
+            <uap:InfoTip>Open in OpenDesk PDF Studio</uap:InfoTip>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.pdf</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -1,5 +1,7 @@
 // ArtOffice Formats — DeckCraft Engine: PPTX (OOXML) R/W, Vector SVG Export (#3056), and PDF Export
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { posix } from 'node:path';
+import { relationships } from './ooxml.js';
 import { createZip, readZip } from './zip.js';
 
 const SLIDE_W = 960;
@@ -68,8 +70,8 @@ export function buildPptxBuffer(deck) {
 
     const spXmlParts = (slide.elements || []).map((el, eIdx) => {
       const id = eIdx + 2;
-      const x = Math.round((el.x || 40) * EMU_PER_PX);
-      const y = Math.round((el.y || 40) * EMU_PER_PX);
+      const x = Math.round((el.x ?? 40) * EMU_PER_PX);
+      const y = Math.round((el.y ?? 40) * EMU_PER_PX);
       const cx = Math.round((el.w || 300) * EMU_PER_PX);
       const cy = Math.round((el.h || 80) * EMU_PER_PX);
 
@@ -107,9 +109,12 @@ export function buildPptxBuffer(deck) {
       return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${escXml(el.type || 'shape')} ${id}"/><p:cNvSpPr${el.type === 'text' ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>${fillXml}${lnXml}</p:spPr><p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>${paras}</p:txBody></p:sp>`;
     }).join('');
 
+    const effect = slide.transition === 'fade' ? '<p:fade/>' :
+      slide.transition === 'slide' ? '<p:push dir="l"/>' : '';
     files[`ppt/slides/slide${num}.xml`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
   <p:cSld>${bgXml}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${spXmlParts}</p:spTree></p:cSld>
+  ${effect ? `<p:transition>${effect}</p:transition>` : ''}
 </p:sld>`;
 
     const slideRels = [];
@@ -118,7 +123,7 @@ export function buildPptxBuffer(deck) {
       overrides.push(`<Override PartName="/ppt/notesSlides/notesSlide${num}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`);
       files[`ppt/notesSlides/notesSlide${num}.xml`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Notes"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${escXml(slide.notes)}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
+  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Notes"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${escXml(slide.notes)}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
 </p:notes>`;
     }
     files[`ppt/slides/_rels/slide${num}.xml.rels`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -174,62 +179,70 @@ export function parsePptxBuffer(buffer, fallbackTitle = 'Imported Presentation')
     if (tM && tM[1].trim()) title = unescXml(tM[1].trim());
   }
 
-  // Determine ordered slide targets
-  const relMap = new Map();
-  const relsBuf = entries.get('ppt/_rels/presentation.xml.rels');
-  if (relsBuf) {
-    for (const rm of relsBuf.toString('utf8').matchAll(/Id="([^"]+)"[^>]*Target="([^"]+)"/g)) {
-      relMap.set(rm[1], rm[2].replace(/^\/?ppt\//, ''));
-    }
+  function textOf(xml) {
+    return [...xml.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g)].map(([, paragraph]) =>
+      [...paragraph.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>|<a:br\b[^>]*\/>/g)]
+        .map(([, text]) => text === undefined ? '\n' : unescXml(text)).join('')
+    ).join('\n');
   }
 
+  const relMap = relationships(entries.get('ppt/_rels/presentation.xml.rels')?.toString('utf8') || '');
   const slideTargets = [];
   for (const sm of presBuf.toString('utf8').matchAll(/<p:sldId[^>]*r:id="([^"]+)"/g)) {
     const t = relMap.get(sm[1]);
-    if (t) slideTargets.push(`ppt/${t}`);
+    if (!t) throw new Error('Invalid PPTX: slide relationship missing');
+    slideTargets.push(t.startsWith('/') ? t.slice(1) : 'ppt/' + t);
   }
   if (slideTargets.length === 0) {
-    for (const k of [...entries.keys()].sort()) {
+    for (const k of [...entries.keys()].sort((a,b) => a.localeCompare(b, 'en', {numeric:true}))) {
       if (/^ppt\/slides\/slide\d+\.xml$/.test(k)) slideTargets.push(k);
     }
   }
 
   const slides = slideTargets.map((slidePath, idx) => {
-    const sXml = entries.get(slidePath)?.toString('utf8') || '';
+    const sXml = entries.get(slidePath)?.toString('utf8');
+    if (!sXml) throw new Error('Invalid PPTX: slide missing');
     const bgM = sXml.match(/<p:bg>[\s\S]*?<a:srgbClr[^>]*val="([0-9A-Fa-f]{6})"/);
     const background = bgM ? `#${bgM[1]}` : '#ffffff';
 
     const elements = [];
     let elCounter = 1;
-    for (const sp of sXml.matchAll(/<p:sp>([\s\S]*?)<\/p:sp>/g)) {
-      const inner = sp[1];
+    for (const [, kind, inner] of sXml.matchAll(/<p:(sp|graphicFrame)\b[^>]*>([\s\S]*?)<\/p:\1>/g)) {
       const offM = inner.match(/<a:off\s+x="(-?\d+)"\s+y="(-?\d+)"/);
       const extM = inner.match(/<a:ext\s+cx="(\d+)"\s+cy="(\d+)"/);
       const x = offM ? Math.round(Number(offM[1]) / EMU_PER_PX) : 60;
       const y = offM ? Math.round(Number(offM[2]) / EMU_PER_PX) : 60 + elCounter * 60;
-      const w = extM ? Math.max(80, Math.round(Number(extM[1]) / EMU_PER_PX)) : 600;
-      const h = extM ? Math.max(36, Math.round(Number(extM[2]) / EMU_PER_PX)) : 70;
+      const w = extM ? Math.max(1, Math.round(Number(extM[1]) / EMU_PER_PX)) : 600;
+      const h = extM ? Math.max(1, Math.round(Number(extM[2]) / EMU_PER_PX)) : 70;
+      if (kind === 'graphicFrame') {
+        const rows = [...inner.matchAll(/<a:tr\b[^>]*>([\s\S]*?)<\/a:tr>/g)].map(([,row]) =>
+          [...row.matchAll(/<a:tc\b[^>]*>([\s\S]*?)<\/a:tc>/g)].map(([,cell]) => textOf(cell)));
+        if (rows.length) elements.push({ id: `e${idx + 1}_${elCounter++}`, type:'table', x, y, w, h, rows });
+        continue;
+      }
 
-      const paras = [...inner.matchAll(/<a:p[\s>][\s\S]*?<\/a:p>/g)].map(p =>
-        [...p[0].matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map(t => unescXml(t[1])).join('')
-      );
-      const text = paras.join('\n').trim();
-
+      const text = textOf(inner);
+      const alignKey = inner.match(/<a:pPr\b[^>]*\balgn="([^"]+)"/)?.[1];
+      const align = alignKey === 'ctr' ? 'center' : alignKey === 'r' ? 'right' : 'left';
       const prstM = inner.match(/<a:prstGeom[^>]*prst="([^"]+)"/);
-      const fillM = inner.match(/<p:spPr>[\s\S]*?<a:solidFill>\s*<a:srgbClr[^>]*val="([0-9A-Fa-f]{6})"/);
+      const props = inner.match(/<p:spPr\b[^>]*>([\s\S]*?)<\/p:spPr>/)?.[1] || '';
+      const [body, line = ''] = props.split(/<a:ln\b/);
+      const fillM = body.match(/<a:solidFill>\s*<a:srgbClr[^>]*val="([0-9A-Fa-f]{6})"/);
+      const stroke = line.match(/<a:srgbClr[^>]*val="([0-9A-Fa-f]{6})"/)?.[1];
       const szM = inner.match(/<a:rPr[^>]*sz="(\d+)"/);
       const bold = /<a:rPr[^>]*b="1"/.test(inner);
       const italic = /<a:rPr[^>]*i="1"/.test(inner);
       const colorM = inner.match(/<a:rPr[\s\S]*?<a:srgbClr[^>]*val="([0-9A-Fa-f]{6})"/);
 
-      if (fillM) {
+      if (fillM || stroke || (prstM && !/txBox="1"/.test(inner) && !text)) {
         elements.push({
           id: `e${idx + 1}_${elCounter++}`,
           type: 'shape',
           shape: prstM?.[1] === 'ellipse' ? 'ellipse' : (prstM?.[1] === 'triangle' ? 'triangle' : 'rect'),
           x, y, w, h,
-          fill: `#${fillM[1]}`,
-          stroke: '#cfd6e2',
+          fill: fillM ? `#${fillM[1]}` : '',
+          stroke: stroke ? `#${stroke}` : '',
+          align,
           text,
           fontSize: szM ? Math.round(Number(szM[1]) / 100) : 16,
           bold, italic,
@@ -244,23 +257,28 @@ export function parsePptxBuffer(buffer, fallbackTitle = 'Imported Presentation')
           fontSize: szM ? Math.round(Number(szM[1]) / 100) : 20,
           bold, italic,
           color: colorM ? `#${colorM[1]}` : '#141923',
-          align: 'left'
+          align
         });
       }
     }
 
-    // Read speaker notes if present
-    let notes = '';
-    const notesBuf = entries.get(`ppt/notesSlides/notesSlide${idx + 1}.xml`);
-    if (notesBuf) {
-      notes = [...notesBuf.toString('utf8').matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map(t => unescXml(t[1])).join('\n').trim();
-    }
+    // Slide order need not match either the slide or notes part numbers.
+    const dir = posix.dirname(slidePath);
+    const relsPath = posix.join(dir, '_rels', posix.basename(slidePath) + '.rels');
+    const targets = relationships(entries.get(relsPath)?.toString('utf8') || '');
+    const target = [...targets.values()].find(t => t.includes('notesSlides/'));
+    const notesPath = target && (target.startsWith('/') ? target.slice(1) : posix.join(dir, target));
+    const notesXml = entries.get(notesPath)?.toString('utf8') || '';
+    const noteBodies = [...notesXml.matchAll(/<p:sp\b[^>]*>([\s\S]*?)<\/p:sp>/g)]
+      .filter(([, item]) => !/<p:ph\b/.test(item) || /<p:ph\b[^>]*type="body"/.test(item));
+    const notes = noteBodies.map(([, item]) => textOf(item)).join('\n');
+    const transition = sXml.match(/<p:transition\b[^>]*>\s*<p:(fade|push)\b/)?.[1];
 
     return {
       id: `s${idx + 1}`,
       layout: 'content',
       background,
-      transition: 'none',
+      transition: transition === 'push' ? 'slide' : transition || 'none',
       notes,
       elements
     };

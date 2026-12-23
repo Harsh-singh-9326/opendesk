@@ -2,7 +2,7 @@
 // PivotTables (Drag-and-Drop Fields, Date Grouping, Existing/New Sheet Placement), Charts,
 // Sorting, Filtering, Conditional Formatting, Data Validation, Freeze Panes & Merge Cells.
 
-import { colIndexToLetters, evaluateWorkbook, formatCellRef, parseCellRef, buildPivotTable } from '../formats/formulas.js';
+import { parseCellInput, colIndexToLetters, evaluateWorkbook, formatCellRef, parseCellRef, buildPivotTable } from '../formats/formulas.js';
 
 export function mountGridEditor(container, { doc, api, onDirty, onStatus, notify, openModal }) {
   const wb = structuredClone(doc && doc.sheets ? doc : {
@@ -225,8 +225,7 @@ export function mountGridEditor(container, { doc, api, onDirty, onStatus, notify
     } else if (String(rawText).trim().startsWith('=')) {
       sheet.cells[ref] = { ...existing, f: String(rawText).trim(), v: undefined };
     } else {
-      const num = Number(rawText);
-      sheet.cells[ref] = { ...existing, f: undefined, v: (!Number.isNaN(num) && String(rawText).trim() !== '') ? num : rawText };
+      sheet.cells[ref] = { ...existing, f: undefined, v: parseCellInput(rawText) };
     }
     pushUndo();
     onDirty();
@@ -614,7 +613,7 @@ export function mountGridEditor(container, { doc, api, onDirty, onStatus, notify
   renderGrid();
 
   return {
-    getDocument() { return wb; },
+    getDocument() { return { ...wb, activeSheet: activeSheetIdx }; },
     handleShortcut() { return false; },
     destroy() {}
   };

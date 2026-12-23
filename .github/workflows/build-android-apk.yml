@@ -7,6 +7,8 @@ on:
     paths:
       - 'apps/desktop-tauri/**'
       - 'native-win/ui/**'
+      - 'scripts/patch-android-project.py'
+      - 'package-lock.json'
       - '.github/workflows/build-android-apk.yml'
 
 permissions:
@@ -17,6 +19,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install offline PDF reader dependencies
+        run: npm ci --ignore-scripts --omit=optional
 
       - uses: actions/setup-java@v4
         with:
@@ -46,7 +54,8 @@ jobs:
         run: |
           for m in word grid deck pdf; do
             mkdir -p "native-win/ui/modules/$m"
-            curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip"
+            (curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" || \
+             curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "/tmp/$m.zip")
             unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m"
           done
 
@@ -82,8 +91,7 @@ jobs:
           cp "$APK_PATH" ../../dist/OpenDesk-Android.apk
           ls -lh ../../dist/OpenDesk-Android.apk
 
-      - name: Attach OpenDesk-Android.apk to Latest Release (v4.4.4)
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: v4.4.4
-          files: dist/OpenDesk-Android.apk
+          name: opendesk-android-apk
+          path: dist/OpenDesk-Android.apk

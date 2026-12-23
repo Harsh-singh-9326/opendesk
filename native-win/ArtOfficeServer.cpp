@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.4.4";
+static const char*    APP_VERSION_A   = "4.4.5";
 static const wchar_t* SELF_UPDATE_URL = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/version.json";
 static const wchar_t* GH_RELEASE_LATEST_BASE   = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
@@ -394,9 +394,14 @@ static bool JsonHasTrue(const std::string& json, const std::string& key) {
 }
 
 static int CompareSemverStr(const std::string& a, const std::string& b) {
+    auto norm = [](const std::string& s) -> const char* {
+        size_t i = 0;
+        while (i < s.size() && (s[i] == 'v' || s[i] == 'V' || s[i] == ' ')) ++i;
+        return s.c_str() + i;
+    };
     int pa[3] = {0,0,0}, pb[3] = {0,0,0};
-    sscanf(a.c_str(), "%d.%d.%d", &pa[0], &pa[1], &pa[2]);
-    sscanf(b.c_str(), "%d.%d.%d", &pb[0], &pb[1], &pb[2]);
+    sscanf(norm(a), "%d.%d.%d", &pa[0], &pa[1], &pa[2]);
+    sscanf(norm(b), "%d.%d.%d", &pb[0], &pb[1], &pb[2]);
     for (int i = 0; i < 3; ++i) {
         if (pa[i] != pb[i]) return pa[i] > pb[i] ? 1 : -1;
     }
@@ -461,29 +466,20 @@ static std::string DirNameUtf8(const std::string& p) {
 }
 
 static std::string DetectAppKeyFromPath(const std::string& p) {
-    size_t d = p.find_last_of('.');
-    if (d == std::string::npos) return "word";
-    std::string ext = p.substr(d);
+    const auto dot = p.find_last_of('.');
+    if (dot == std::string::npos) return {};
+    std::string ext = p.substr(dot);
     for (auto& c : ext) c = (char)tolower((unsigned char)c);
+    if (ext == ".docx" || ext == ".doc" || ext == ".odt" || ext == ".rtf" ||
+        ext == ".txt" || ext == ".md" || ext == ".html" || ext == ".htm") return "word";
     if (ext == ".xlsx" || ext == ".xls" || ext == ".csv" || ext == ".tsv" || ext == ".ods" || ext == ".gridcraft") return "grid";
     if (ext == ".pptx" || ext == ".ppt" || ext == ".potx" || ext == ".ppsx" || ext == ".odp" || ext == ".deckcraft") return "deck";
     if (ext == ".pdf") return "pdf";
-    return "word";
+    return {};
 }
 
 static bool IsSupportedOfficeFile(const std::string& p) {
-    size_t d = p.find_last_of('.');
-    if (d == std::string::npos) return false;
-    std::string ext = p.substr(d);
-    for (auto& c : ext) c = (char)tolower((unsigned char)c);
-    static const char* exts[] = {
-        ".docx", ".doc", ".odt", ".rtf", ".txt", ".md", ".html", ".htm",
-        ".xlsx", ".xls", ".csv", ".tsv", ".ods", ".gridcraft",
-        ".pptx", ".ppt", ".potx", ".ppsx", ".odp", ".deckcraft",
-        ".pdf"
-    };
-    for (auto* e : exts) if (ext == e) return true;
-    return false;
+    return !DetectAppKeyFromPath(p).empty();
 }
 
 static std::string FormatFileTimeLocal(const FILETIME& ft) {
@@ -605,7 +601,21 @@ static bool IsDirWritableW(const std::wstring& dir) {
     return true;
 }
 
+static bool IsRunningInMsixContainer() {
+    typedef LONG (WINAPI *PFN_GetCurrentPackageFullName)(UINT32*, PWSTR);
+    static int cached = -1;
+    if (cached >= 0) return cached == 1;
+    HMODULE hk32 = GetModuleHandleW(L"kernel32.dll");
+    auto pfn = hk32 ? reinterpret_cast<PFN_GetCurrentPackageFullName>(GetProcAddress(hk32, "GetCurrentPackageFullName")) : nullptr;
+    if (!pfn) { cached = 0; return false; }
+    UINT32 len = 0;
+    LONG rc = pfn(&len, nullptr);
+    cached = (rc == 122 || rc == 0) ? 1 : 0;
+    return cached == 1;
+}
+
 static bool DetectAllUsersInstallW() {
+    if (IsRunningInMsixContainer()) return false;
     HKEY hk = nullptr;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenDesk", 0, KEY_READ, &hk) == ERROR_SUCCESS) {
         RegCloseKey(hk);
@@ -678,9 +688,9 @@ struct AssocGroup {
 };
 
 static const AssocGroup ASSOC_GROUPS[4] = {
-    { "word", "Word", L"OpenDesk.Word", L"OpenDesk Word Document", L"OpenDesk Word.exe", L"OpenDesk Word", { L".docx", L".doc", L".odt", L".rtf", L".txt", nullptr }, 5 },
-    { "grid", "Excel", L"OpenDesk.Excel", L"OpenDesk Excel Spreadsheet", L"OpenDesk Excel.exe", L"OpenDesk Excel", { L".xlsx", L".xls", L".csv", L".ods", nullptr, nullptr }, 4 },
-    { "deck", "Presentation", L"OpenDesk.Presentation", L"OpenDesk Presentation", L"OpenDesk Presentation.exe", L"OpenDesk Presentation", { L".pptx", L".ppt", L".odp", nullptr, nullptr, nullptr }, 3 },
+    { "word", "Word", L"OpenDesk.Word", L"OpenDesk Word Document", L"OpenDesk Word.exe", L"OpenDesk Word", { L".docx", L".doc", L".odt", L".rtf", L".txt", L".md" }, 6 },
+    { "grid", "Excel", L"OpenDesk.Excel", L"OpenDesk Excel Spreadsheet", L"OpenDesk Excel.exe", L"OpenDesk Excel", { L".xlsx", L".xls", L".csv", L".ods", L".tsv", L".gridcraft" }, 6 },
+    { "deck", "Presentation", L"OpenDesk.Presentation", L"OpenDesk Presentation", L"OpenDesk Presentation.exe", L"OpenDesk Presentation", { L".pptx", L".ppt", L".odp", L".potx", L".ppsx", L".deckcraft" }, 6 },
     { "pdf",  "PDF", L"OpenDesk.PDF", L"OpenDesk PDF Document", L"OpenDesk PDF.exe", L"OpenDesk PDF", { L".pdf", nullptr, nullptr, nullptr, nullptr, nullptr }, 1 }
 };
 
@@ -714,6 +724,11 @@ static void RegDelValHKCU(const std::wstring& subKey, const wchar_t* valueName) 
 }
 
 static void RegisterModuleAssociations(const std::string& targetKey, bool enable) {
+    if (IsRunningInMsixContainer()) {
+        // Store MSIX file type associations are natively declared & managed in AppxManifest.xml
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+        return;
+    }
     wchar_t exePath[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exePath, MAX_PATH);
     std::wstring exeW(exePath);
@@ -725,7 +740,9 @@ static void RegisterModuleAssociations(const std::string& targetKey, bool enable
     RegSetStrHKCU(L"Software\\OpenDesk\\Capabilities", L"ApplicationDescription", L"OpenDesk Enterprise Local-First Office Suite (Word, Excel, Presentation, PDF)");
     RegSetStrHKCU(L"Software\\RegisteredApplications", L"OpenDesk", L"Software\\OpenDesk\\Capabilities");
 
-    std::wstring instDir = GetModuleInstallRootDirW();
+    // Per-app redirector EXEs (OpenDesk Word/Excel/Presentation/PDF.exe) live beside ArtOffice.exe in g_exeDir,
+    // NOT in the downloaded modules directory.
+    const std::wstring& instDir = g_exeDir;
     for (int i = 0; i < 4; ++i) {
         const auto& g = ASSOC_GROUPS[i];
         if (targetKey != "all" && targetKey != g.key) continue;
@@ -1058,7 +1075,7 @@ static void SaveRecentUnlocked(const std::vector<RecentItem>& items) {
 
 static void TouchRecentDocument(const std::string& pathUtf8, const std::string& appKeyOverride = "") {
     std::string cleanPath = SanitizeTsvField(pathUtf8);
-    if (cleanPath.empty()) return;
+    if (!IsSupportedOfficeFile(cleanPath)) return;
     std::wstring pw = Utf8ToWide(cleanPath);
     if (!FileExistsW(pw)) return;
     ULONGLONG fsz = GetFileSizeWPath(pw);
@@ -1230,10 +1247,10 @@ static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
         pfd->SetTitle(L"Open File — OpenDesk");
         pfd->SetOkButtonLabel(L"Open");
         static const COMDLG_FILTERSPEC filters[] = {
-            { L"All Supported Office Files", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf" },
+            { L"All Supported Office Files", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.gridcraft;*.pptx;*.ppt;*.odp;*.potx;*.ppsx;*.deckcraft;*.pdf" },
             { L"Word Documents (*.docx;*.doc;*.odt;*.rtf;*.txt)", L"*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm" },
-            { L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)", L"*.xlsx;*.xls;*.csv;*.tsv;*.ods" },
-            { L"Presentations (*.pptx;*.ppt;*.odp)", L"*.pptx;*.ppt;*.odp" },
+            { L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.ods)", L"*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.gridcraft" },
+            { L"Presentations (*.pptx;*.ppt;*.odp;*.potx;*.ppsx;*.deckcraft)", L"*.pptx;*.ppt;*.odp;*.potx;*.ppsx;*.deckcraft" },
             { L"PDF Documents (*.pdf)", L"*.pdf" },
             { L"All Files (*.*)", L"*.*" }
         };
@@ -1270,10 +1287,10 @@ static bool ShowOpenFileDialogDirectW(HWND owner, std::wstring& outPath) {
         ofn.lStructSize = sizeof(ofn);
         ofn.hwndOwner = owner;
         ofn.lpstrFilter =
-            L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.pptx;*.ppt;*.odp;*.pdf\0"
+            L"All Supported Office Files\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm;*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.gridcraft;*.pptx;*.ppt;*.odp;*.potx;*.ppsx;*.deckcraft;*.pdf\0"
             L"Word Documents (*.docx;*.doc;*.odt;*.rtf;*.txt)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.html;*.htm\0"
-            L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.tsv;*.ods)\0*.xlsx;*.xls;*.csv;*.tsv;*.ods\0"
-            L"Presentations (*.pptx;*.ppt;*.odp)\0*.pptx;*.ppt;*.odp\0"
+            L"Excel Spreadsheets (*.xlsx;*.xls;*.csv;*.tsv;*.ods)\0*.xlsx;*.xls;*.csv;*.tsv;*.ods;*.gridcraft\0"
+            L"Presentations (*.pptx;*.ppt;*.odp;*.potx;*.ppsx;*.deckcraft)\0*.pptx;*.ppt;*.odp;*.potx;*.ppsx;*.deckcraft\0"
             L"PDF Documents (*.pdf)\0*.pdf\0"
             L"All Files (*.*)\0*.*\0";
         ofn.nFilterIndex = 1;
@@ -1315,19 +1332,19 @@ static bool ShowSaveFileDialogDirectW(HWND owner, const std::wstring& suggestedN
         pfd->GetOptions(&opts);
         pfd->SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
         pfd->SetTitle(L"Save / Export File — OpenDesk");
-        if (appKey == "grid") {
-            static const COMDLG_FILTERSPEC f[] = { { L"Excel Workbook (*.xlsx)", L"*.xlsx" }, { L"CSV File (*.csv)", L"*.csv" }, { L"PDF Document (*.pdf)", L"*.pdf" }, { L"All Files (*.*)", L"*.*" } };
-            pfd->SetFileTypes(4, f); pfd->SetDefaultExtension(L"xlsx");
-        } else if (appKey == "deck") {
-            static const COMDLG_FILTERSPEC f[] = { { L"PowerPoint Presentation (*.pptx)", L"*.pptx" }, { L"PDF Document (*.pdf)", L"*.pdf" }, { L"All Files (*.*)", L"*.*" } };
-            pfd->SetFileTypes(3, f); pfd->SetDefaultExtension(L"pptx");
-        } else if (appKey == "pdf") {
-            static const COMDLG_FILTERSPEC f[] = { { L"PDF Document (*.pdf)", L"*.pdf" }, { L"All Files (*.*)", L"*.*" } };
-            pfd->SetFileTypes(2, f); pfd->SetDefaultExtension(L"pdf");
-        } else {
-            static const COMDLG_FILTERSPEC f[] = { { L"Word Document (*.docx)", L"*.docx" }, { L"PDF Document (*.pdf)", L"*.pdf" }, { L"OpenDocument Text (*.odt)", L"*.odt" }, { L"Rich Text (*.rtf)", L"*.rtf" }, { L"All Files (*.*)", L"*.*" } };
-            pfd->SetFileTypes(5, f); pfd->SetDefaultExtension(L"docx");
+        // The engine has already serialized these bytes. Changing the dialog
+        // filter cannot convert them to another format.
+        const auto dot = suggestedName.find_last_of(L'.');
+        std::wstring ext = dot == std::wstring::npos ? L"" : suggestedName.substr(dot + 1);
+        if (ext.empty() || ext.size() > 16 ||
+            ext.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != std::wstring::npos) {
+            ext = appKey == "grid" ? L"xlsx" : appKey == "deck" ? L"pptx" : appKey == "pdf" ? L"pdf" : L"docx";
         }
+        const std::wstring pattern = L"*." + ext;
+        const std::wstring label = L"Current format (" + pattern + L")";
+        const COMDLG_FILTERSPEC filter{label.c_str(), pattern.c_str()};
+        pfd->SetFileTypes(1, &filter);
+        pfd->SetDefaultExtension(ext.c_str());
         if (!suggestedName.empty()) pfd->SetFileName(suggestedName.c_str());
         std::wstring initDir = Utf8ToWide(ReadSettingStr(L"Storage", L"DefaultSaveDir", g_defaultDocsDir.c_str()));
         SetDialogInitialFolder(pfd, DirExistsW(initDir) ? initDir : g_defaultDocsDir);
@@ -1590,6 +1607,32 @@ static bool WinHttpGetText(const std::wstring& url, std::string& out) {
     if (hC) WinHttpCloseHandle(hC);
     WinHttpCloseHandle(hS);
     return ok;
+}
+
+static bool FetchLatestVersionManifest(std::string& outJson) {
+    if (WinHttpGetText(SELF_UPDATE_URL, outJson) && !JsonGetStr(outJson, "version").empty()) {
+        return true;
+    }
+    // Fallback if /releases/latest points to a partial/APK-only release missing version.json:
+    // scan recent GitHub Releases for the newest asset ending in /version.json.
+    std::string apiJson;
+    if (!WinHttpGetText(L"https://api.github.com/repos/Harsh-singh-9326/opendesk/releases?per_page=10", apiJson)) {
+        return false;
+    }
+    size_t pos = 0;
+    while (pos < apiJson.size()) {
+        size_t hit = apiJson.find("/version.json\"", pos);
+        if (hit == std::string::npos) break;
+        size_t start = apiJson.rfind("https://", hit);
+        if (start != std::string::npos && hit - start < 260) {
+            std::string url = apiJson.substr(start, hit - start + 13);
+            if (WinHttpGetText(Utf8ToWide(url), outJson) && !JsonGetStr(outJson, "version").empty()) {
+                return true;
+            }
+        }
+        pos = hit + 14;
+    }
+    return false;
 }
 
 static int ReadSessionPort() {
@@ -2086,6 +2129,7 @@ static std::string BuildStatusJson() {
     ss << "{\"version\":\"" << APP_VERSION_A << "\","
        << "\"engine\":\"Native 64-bit C++ Win32 + WebView2 Host + Offline Rust Engines (Zero Node.js)\","
        << "\"nativeWindow\":" << (g_mainWnd != nullptr ? "true" : "false") << ","
+       << "\"storeManaged\":" << (IsRunningInMsixContainer() ? "true" : "false") << ","
        << "\"installDir\":\"" << JsonEsc(WideToUtf8(g_exeDir)) << "\","
        << "\"installScope\":\"" << (g_isAllUsersInstall ? "all-users" : "current-user") << "\","
        << "\"modulesDir\":\"" << JsonEsc(WideToUtf8(GetModuleInstallRootDirW())) << "\","
@@ -2316,6 +2360,8 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         if (ShowOpenFileDialogW(chosen)) {
             if (!FileExistsW(chosen)) {
                 SendHttp(s, 200, "OK", "application/json", "{\"cancelled\":false,\"error\":\"The selected path does not exist or is a folder. Please choose a valid document file.\"}");
+            } else if (!IsSupportedOfficeFile(WideToUtf8(chosen))) {
+                SendHttp(s, 200, "OK", "application/json", "{\"error\":\"Unsupported format. Select a document, spreadsheet, presentation or PDF from the supported file list.\"}");
             } else {
                 std::string p = WideToUtf8(chosen);
                 std::string appKey = DetectAppKeyFromPath(p);
@@ -2359,6 +2405,8 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         std::wstring pw = Utf8ToWide(p);
         if (p.empty() || !FileExistsW(pw)) {
             SendHttp(s, 404, "Not Found", "application/json", "{\"error\":\"File no longer exists at that path\"}");
+        } else if (!IsSupportedOfficeFile(p)) {
+            SendHttp(s, 415, "Unsupported Media Type", "application/json", "{\"error\":\"Unsupported document format\"}");
         } else {
             TouchRecentDocument(p);
             StreamLocalFile(s, pw, false, "application/octet-stream");
@@ -3181,11 +3229,14 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
             SendHttp(s, 404, "Not Found", "application/json", "{\"launched\":false,\"error\":\"OneDrive.exe was not found on this PC.\"}");
         }
     } else if (pathStr == "/api/self-update/check" && method == "POST") {
-        if (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1") {
+        if (IsRunningInMsixContainer()) {
+            SendHttp(s, 200, "OK", "application/json",
+                std::string("{\"reachable\":true,\"currentVersion\":\"") + APP_VERSION_A + "\",\"availableVersion\":\"" + APP_VERSION_A + "\",\"storeManaged\":true,\"updateAvailable\":false,\"message\":\"Updates are delivered automatically by Microsoft Store.\"}");
+        } else if (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1") {
             SendHttp(s, 200, "OK", "application/json", "{\"reachable\":false,\"updateAvailable\":false,\"message\":\"Strict Offline Mode is enabled — outbound update check disabled.\"}");
         } else {
         std::string json;
-        if (!WinHttpGetText(SELF_UPDATE_URL, json)) {
+        if (!FetchLatestVersionManifest(json)) {
             SendHttp(s, 200, "OK", "application/json", "{\"reachable\":false,\"updateAvailable\":false,\"message\":\"Offline mode — update server unreachable.\"}");
         } else {
             std::string latest = JsonGetStr(json, "version");
@@ -3206,11 +3257,13 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         }
         }
     } else if (pathStr == "/api/self-update/apply" && method == "POST") {
-        if (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1") {
+        if (IsRunningInMsixContainer()) {
+            SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Microsoft Store builds of OpenDesk update automatically via Microsoft Store.\"}");
+        } else if (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1") {
             SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Strict Offline Mode is enabled in Settings.\"}");
         } else {
         std::string json;
-        if (!WinHttpGetText(SELF_UPDATE_URL, json)) {
+        if (!FetchLatestVersionManifest(json)) {
             SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"Update server unreachable.\"}");
         } else {
             std::string latest = JsonGetStr(json, "version");
@@ -3676,6 +3729,10 @@ static bool EnsureWebView2RuntimeInstalled() {
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k1, 0, KEY_READ, &hk) == ERROR_SUCCESS) { RegCloseKey(hk); return true; }
     if (RegOpenKeyExW(HKEY_CURRENT_USER,  k2, 0, KEY_READ, &hk) == ERROR_SUCCESS) { RegCloseKey(hk); return true; }
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k2, 0, KEY_READ, &hk) == ERROR_SUCCESS) { RegCloseKey(hk); return true; }
+    if (IsRunningInMsixContainer()) {
+        LogLine("WebView2 Runtime not detected inside MSIX — skipping external setup download (Store Policy 10.2.3)");
+        return false;
+    }
 
     LogLine("WebView2 Runtime not detected — downloading official Microsoft Edge WebView2 Bootstrapper...");
     wchar_t tmpDir[MAX_PATH] = {};
@@ -3705,7 +3762,7 @@ static bool EnsureWebView2RuntimeInstalled() {
 static bool RunNativeWebView2Window(HINSTANCE hInst, const std::wstring& url) {
     EnsureWebView2RuntimeInstalled();
     std::wstring dllPath = g_exeDir + L"\\WebView2Loader.dll";
-    if (!FileExistsW(dllPath)) {
+    if (!FileExistsW(dllPath) && !IsRunningInMsixContainer()) {
         std::string err;
         WinHttpDownload(-1, std::wstring(GH_RELEASE_LATEST_BASE) + L"/WebView2Loader.dll", dllPath, err);
     }
@@ -3856,17 +3913,17 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     std::wstring ep(exePath);
     g_exeDir = ep.substr(0, ep.find_last_of(L"\\/"));
     g_uiDir  = g_exeDir + L"\\ui";
-    if (!FileExistsW(g_uiDir + L"\\index.html")) {
+    if (!FileExistsW(g_uiDir + L"\\index.html") && !IsRunningInMsixContainer()) {
         EnsureDirRecursive(g_uiDir);
         std::string uiErr;
         WinHttpDownload(-1, std::wstring(GH_RELEASE_LATEST_BASE) + L"/index.html", g_uiDir + L"\\index.html", uiErr);
     }
-    if (!FileExistsW(g_uiDir + L"\\opendesk-logo.png")) {
+    if (!FileExistsW(g_uiDir + L"\\opendesk-logo.png") && !IsRunningInMsixContainer()) {
         EnsureDirRecursive(g_uiDir);
         std::string uiErr;
         WinHttpDownload(-1, std::wstring(GH_RELEASE_LATEST_BASE) + L"/opendesk-logo.png", g_uiDir + L"\\opendesk-logo.png", uiErr);
     }
-    if (!FileExistsW(g_uiDir + L"\\favicon.ico")) {
+    if (!FileExistsW(g_uiDir + L"\\favicon.ico") && !IsRunningInMsixContainer()) {
         EnsureDirRecursive(g_uiDir);
         std::string uiErr;
         WinHttpDownload(-1, std::wstring(GH_RELEASE_LATEST_BASE) + L"/favicon.ico", g_uiDir + L"\\favicon.ico", uiErr);

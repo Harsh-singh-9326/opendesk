@@ -4,6 +4,7 @@
 // and local backup snapshots so the full OpenDesk Suite UI works natively on Android.
 (function () {
   window.__OD_ANDROID__ = true;
+  document.documentElement.classList.add('app-storage');
   const LS_SETTINGS = 'od_android_settings_v1';
   const LS_RECENT   = 'od_android_recent_v1';
   const LS_BACKUPS  = 'od_android_backups_v1';
@@ -55,13 +56,23 @@
       req.onerror = () => reject(req.error);
     });
   }
+  function newId() {
+    return Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+  }
+
   async function idbPut(key, uint8) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(FILE_STORE, 'readwrite');
-      tx.objectStore(FILE_STORE).put(uint8, key);
+      const store = tx.objectStore(FILE_STORE);
+      store.put(uint8, key);
+      if (key.startsWith('android://')) {
+        store.put({ size: uint8.length, modified: new Date().toISOString().slice(0, 16).replace('T', ' ') }, 'info://' + key);
+      }
       tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
       tx.onerror = () => reject(tx.error);
+      db.close();
     });
   }
   async function idbGet(key) {
@@ -71,15 +82,82 @@
       const r = tx.objectStore(FILE_STORE).get(key);
       r.onsuccess = () => resolve(r.result || null);
       r.onerror = () => reject(r.error);
+      db.close();
     });
   }
 
+  // Recent is a capped history. Browse must also find older and unpinned
+  // documents, without loading every document body into WebView memory.
+  async function listDocuments(showAll) {
+    const db = await openDb();
+    const recent = new Map(readJson(LS_RECENT, []).map(item => [item.path, item]));
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(FILE_STORE, 'readonly');
+      const store = tx.objectStore(FILE_STORE);
+      const request = store.getAllKeys();
+      const entries = [];
+      request.onsuccess = () => {
+        for (const path of request.result) {
+          if (typeof path !== 'string' || !path.startsWith('android://')) continue;
+          const name = path.split('/').pop();
+          const appKey = detectAppKey(name);
+          if (!showAll && !appKey) continue;
+          const info = store.get('info://' + path);
+          info.onsuccess = () => {
+            const meta = info.result || recent.get(path);
+            entries.push({ isDir: false, name, path, size: meta?.size || 0, modified: meta?.modified || '',
+              appKey: appKey || '', isCloudOnly: false });
+          };
+        }
+      };
+      tx.oncomplete = () => resolve(entries.sort((a,b) => a.name.localeCompare(b.name)));
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    });
+  }
+
+  function recordRecent(path, name, size) {
+    const items = readJson(LS_RECENT, []);
+    const pinned = items.find(r => r.path === path)?.pinned || false;
+    const item = { pinned, appKey: detectAppKey(name) || '', name, dir: 'OpenDesk Storage', path, size,
+      modified: new Date().toISOString().slice(0, 16).replace('T', ' '), exists: true };
+    const updated = [item, ...items.filter(r => r.path !== path)];
+    writeJson(LS_RECENT, updated.filter((r,i) => r.pinned || i < 50));
+  }
+
+  async function deleteSnapshots(snapshots) {
+    const keys = snapshots.map(s => s.backupPath).filter(key => key?.startsWith('backup://'));
+    if (!keys.length) return;
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(FILE_STORE, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      for (const key of keys) tx.objectStore(FILE_STORE).delete(key);
+      db.close();
+    });
+  }
+
+  async function snapshot(origPath, name, raw) {
+    const retention = getSettings().backupRetention;
+    const limit = [25, 50, 100, 150].includes(retention) ? retention : 100;
+    const id = 'bk_' + newId();
+    const backupPath = 'backup://' + id;
+    await idbPut(backupPath, raw);
+    const snapshots = readJson(LS_BACKUPS, []);
+    snapshots.unshift({ id, timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      appKey: detectAppKey(name), name, size: raw.length, sha256: 'android-local', origPath, backupPath });
+    try {
+      localStorage.setItem(LS_BACKUPS, JSON.stringify(snapshots.slice(0, limit)));
+    } catch (error) {
+      await deleteSnapshots([{ backupPath }]);
+      throw error;
+    }
+    await deleteSnapshots(snapshots.slice(limit));
+  }
+
   function detectAppKey(name) {
-    const ext = String(name || '').toLowerCase().split('.').pop();
-    if (['xlsx','xls','csv','tsv','ods'].includes(ext)) return 'grid';
-    if (['pptx','ppt','potx','ppsx','odp'].includes(ext)) return 'deck';
-    if (ext === 'pdf') return 'pdf';
-    return 'word';
+    return window.detectAppFromPath(name);
   }
 
   async function checkModuleBundled(key) {
@@ -101,7 +179,7 @@
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.4.4', installedVersion: bundled ? '4.4.4' : '',
+        key, name, version: '4.4.5', installedVersion: bundled ? '4.4.5' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
@@ -110,7 +188,7 @@
     }));
 
     return {
-      version: '4.4.4',
+      version: '4.4.5',
       engine: 'OpenDesk Android Shell (Tauri v2 + Full Offline Rust Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
@@ -136,6 +214,56 @@
     });
   }
 
+  // The system picker owns the destination. Send one bounded block per native
+  // acknowledgement so a large export never becomes one giant WebView message.
+  let devicePort = null;
+  let pendingCopy = null;
+  window.addEventListener('message', event => {
+    if (event.data !== 'opendesk:device-copy' || event.source || !event.ports?.[0]) return;
+    devicePort?.close();
+    devicePort = event.ports[0];
+    devicePort.onmessage = ({ data }) => {
+      if (!pendingCopy) return;
+      if (data === 'next') {
+        const { bytes, offset } = pendingCopy;
+        const chunk = bytes.subarray(offset, offset + 24576);
+        pendingCopy.offset += chunk.length;
+        devicePort.postMessage(chunk.length ? btoa(String.fromCharCode(...chunk)) : 'end');
+        return;
+      }
+      pendingCopy = null;
+      window.toast(data === 'done' ? 'Copy saved to the selected location.'
+        : data === 'cancel' ? 'Copy cancelled. Your local file is unchanged.'
+        : 'Could not finish writing the copy. Your local file is unchanged.');
+    };
+  });
+
+  window.saveDeviceCopy = async path => {
+    if (pendingCopy) return window.toast('Finish the current copy first.');
+    pendingCopy = { offset: 0 };
+    try {
+      const bytes = await idbGet(path);
+      if (!bytes?.length) throw new Error('No saved content available.');
+      const name = path.split('/').pop();
+      if (devicePort) {
+        pendingCopy.bytes = bytes;
+        devicePort.postMessage(JSON.stringify({ name, size: bytes.length }));
+        return;
+      }
+      if (/Android/i.test(navigator.userAgent)) throw new Error('Device picker is unavailable. Reopen OpenDesk and try again.');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      window.toast('Download requested. Check your downloads for the copy.');
+    } catch (error) {
+      window.toast(error.message);
+    }
+    pendingCopy = null;
+  };
+  window.__odCopyReady = true;
+
   const origFetch = window.fetch.bind(window);
   window.fetch = async function (input, init = {}) {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
@@ -151,7 +279,7 @@
     }
 
     if (p === '/health' || p === '/api/heartbeat') {
-      return jsonResp({ ok: true, version: '4.4.4', hasPending: false });
+      return jsonResp({ ok: true, version: '4.4.5', hasPending: false });
     }
     if (p === '/api/status') {
       return jsonResp(await buildStatus());
@@ -204,31 +332,36 @@
       return jsonResp(await buildStatus());
     }
     if (p === '/api/dialog/open') {
-      // Trigger native Android file picker via hidden input element
-      return new Promise((resolve) => {
-        const inp = document.getElementById('od-fallback-file-input');
-        if (!inp) { resolve(jsonResp({ cancelled: true })); return; }
-        const onChange = async () => {
-          inp.removeEventListener('change', onChange);
-          const f = inp.files && inp.files[0];
-          if (!f) { resolve(jsonResp({ cancelled: true })); return; }
-          const buf = new Uint8Array(await f.arrayBuffer());
-          const vPath = 'android://documents/' + f.name;
-          await idbPut(vPath, buf);
-          const appKey = detectAppKey(f.name);
-          const rec = readJson(LS_RECENT, []).filter(r => r.path !== vPath);
-          rec.unshift({ pinned: false, appKey, name: f.name, dir: 'Android Storage', path: vPath, size: buf.length, modified: new Date().toISOString().slice(0, 16).replace('T', ' '), exists: true });
-          writeJson(LS_RECENT, rec.slice(0, 50));
-          resolve(jsonResp({ cancelled: false, path: vPath, name: f.name, appKey, size: buf.length }));
-        };
-        inp.addEventListener('change', onChange, { once: true });
-        inp.value = '';
-        inp.click();
-      });
+      // A dedicated input avoids firing the shell's in-memory fallback too.
+      const source = document.getElementById('od-fallback-file-input');
+      if (!source) return jsonResp({ cancelled: true });
+      const inp = source.cloneNode(false);
+      inp.removeAttribute('id');
+      document.body.appendChild(inp);
+      try {
+        const f = await new Promise(resolve => {
+          inp.oncancel = () => resolve(null);
+          inp.onchange = () => resolve(inp.files?.[0]);
+          inp.click();
+        });
+        if (!f) return jsonResp({ cancelled: true });
+        const appKey = detectAppKey(f.name);
+        if (!appKey) return jsonResp({ error: 'Unsupported document format: ' + f.name });
+        const buf = new Uint8Array(await f.arrayBuffer());
+        // Android providers can return distinct files with the same basename.
+        const vPath = 'android://documents/' + newId() + '/' + f.name;
+        await idbPut(vPath, buf);
+        recordRecent(vPath, f.name, buf.length);
+        return jsonResp({ cancelled: false, path: vPath, name: f.name, appKey, size: buf.length });
+      } catch (error) {
+        return jsonResp({ error: 'Could not import document: ' + error.message });
+      } finally {
+        inp.remove();
+      }
     }
     if (p === '/api/dialog/save') {
       const name = body.suggestedName || 'Document.docx';
-      return jsonResp({ cancelled: false, path: 'android://documents/' + name, name });
+      return jsonResp({ cancelled: false, path: 'android://documents/' + newId() + '/' + name, name });
     }
     if (p === '/api/file/read') {
       const data = await idbGet(body.path);
@@ -240,28 +373,30 @@
       const name = targetPath.split('/').pop();
       const raw = init.body instanceof ArrayBuffer ? new Uint8Array(init.body) : new Uint8Array(await new Response(init.body).arrayBuffer());
       await idbPut(targetPath, raw);
-      const appKey = detectAppKey(name);
-      const rec = readJson(LS_RECENT, []).filter(r => r.path !== targetPath);
-      rec.unshift({ pinned: false, appKey, name, dir: 'Android Storage', path: targetPath, size: raw.length, modified: new Date().toISOString().slice(0, 16).replace('T', ' '), exists: true });
-      writeJson(LS_RECENT, rec.slice(0, 50));
-
-      // Also trigger browser/Android download so user gets a copy in Downloads folder
-      try {
-        const blob = new Blob([raw], { type: 'application/octet-stream' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      } catch {}
-
-      // Local backup snapshot
-      const bks = readJson(LS_BACKUPS, []);
-      const snapId = 'bk_' + Date.now();
-      await idbPut('backup://' + snapId, raw);
-      bks.unshift({ id: snapId, timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '), appKey, name, size: raw.length, sha256: 'android-local', origPath: targetPath, backupPath: 'backup://' + snapId });
-      writeJson(LS_BACKUPS, bks.slice(0, 50));
-      return jsonResp({ saved: true, path: targetPath, name, size: raw.length, backedUp: true });
+      recordRecent(targetPath, name, raw.length);
+      const result = { saved: true, path: targetPath, name, size: raw.length, backedUp: false };
+      if (getSettings().autoBackupOnSave) {
+        try {
+          await snapshot(targetPath, name, raw);
+          result.backedUp = true;
+        } catch (error) {
+          // A backup failure must not invalidate a committed document.
+          result.backupError = error.message;
+        }
+      }
+      return jsonResp(result);
+    }
+    if (p === '/api/backups/run') {
+      const paths = body.path ? [body.path] : readJson(LS_RECENT, []).map(item => item.path);
+      let backedUp = 0;
+      for (const path of new Set(paths)) {
+        if (!path.startsWith('android://')) continue;
+        const bytes = await idbGet(path);
+        if (!bytes) continue;
+        await snapshot(path, path.split('/').pop(), bytes);
+        backedUp++;
+      }
+      return jsonResp({ backedUp });
     }
     if (p === '/api/backups') {
       const snaps = readJson(LS_BACKUPS, []);
@@ -274,10 +409,14 @@
       if (!found) return jsonResp({ error: 'Snapshot not found' }, 404);
       const data = await idbGet(found.backupPath);
       if (!data) return jsonResp({ error: 'Snapshot data missing' }, 404);
-      await idbPut(found.origPath, data);
-      return jsonResp({ restored: true, path: found.origPath, name: found.name });
+      const name = body.chooseDestination ? 'Restored - ' + found.name : found.name;
+      const path = body.chooseDestination ? 'android://documents/' + newId() + '/' + name : found.origPath;
+      await idbPut(path, data);
+      recordRecent(path, name, data.length);
+      return jsonResp({ restored: true, path, name });
     }
     if (p === '/api/backups/delete') {
+      await deleteSnapshots(readJson(LS_BACKUPS, []).filter(s => s.id === body.id));
       const snaps = readJson(LS_BACKUPS, []).filter(s => s.id !== body.id);
       writeJson(LS_BACKUPS, snaps);
       return jsonResp({ backupDir: 'Android App Storage / Backups', autoBackupOnSave: getSettings().autoBackupOnSave, lastBackupAt: snaps[0]?.timestamp || '', totalBytes: snaps.reduce((a, b) => a + (b.size || 0), 0), snapshots: snaps });
@@ -319,38 +458,34 @@
       return jsonResp({ places: [{ id: 'android-docs', label: 'Android Documents', path: 'android://documents' }] });
     }
     if (p === '/api/fs/list') {
-      const rec = readJson(LS_RECENT, []);
-      return jsonResp({
-        path: 'android://documents', parent: '',
-        entries: rec.map(r => ({ isDir: false, name: r.name, path: r.path, size: r.size || 0, modified: r.modified || '', appKey: r.appKey || 'word', isCloudOnly: false }))
-      });
+      return jsonResp({ path: 'android://documents', parent: '', entries: await listDocuments(body.showAll) });
     }
     if (p === '/api/self-update/check') {
-      return jsonResp({ reachable: true, currentVersion: '4.4.4', availableVersion: '4.4.4', updateAvailable: false });
+      return jsonResp({ reachable: true, currentVersion: '4.4.5', availableVersion: '4.4.5', updateAvailable: false });
     }
-    return jsonResp({ ok: true });
+    if (p === '/api/app/dirty') return jsonResp({ ok: true });
+    return jsonResp({ ok: false, error: 'This action is unavailable on this device.' }, 501);
   };
 
   // Android OS "Open with -> OpenDesk" intent receiver called by MainActivity.kt
   window.__opendeskOpenAndroidIntent = function (fileName, base64Data) {
     try {
       if (typeof window.openAppTab !== 'function') return 'pending';
-      const name = String(fileName || 'Document.pdf');
+      const name = String(fileName || '');
+      const appKey = detectAppKey(name);
+      if (!appKey) {
+        window.toast('Unsupported document format: ' + name);
+        return 'unsupported';
+      }
       const binStr = atob(String(base64Data || ''));
       const raw = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) raw[i] = binStr.charCodeAt(i);
-      const memPath = 'android://' + Date.now() + '/' + name;
-      const appKey = detectAppKey(name);
+      const memPath = 'android://' + newId() + '/' + name;
 
-      idbPut(memPath, raw).catch(() => {});
-      const rec = readJson(LS_RECENT, []).filter(r => r.name !== name);
-      rec.unshift({
-        pinned: false, appKey, name, dir: 'Android Open With', path: memPath,
-        size: raw.length, modified: new Date().toISOString().slice(0, 16).replace('T', ' '), exists: true
-      });
-      writeJson(LS_RECENT, rec.slice(0, 50));
-
-      window.openAppTab(appKey, { memoryBytes: raw.buffer, memoryName: name, forceNew: true });
+      idbPut(memPath, raw).then(() => {
+        recordRecent(memPath, name, raw.length);
+        window.openAppTab(appKey, { filePath: memPath, forceNew: true });
+      }).catch(error => window.toast('Could not import document: ' + error.message));
       return 'ok';
     } catch {
       return 'error';

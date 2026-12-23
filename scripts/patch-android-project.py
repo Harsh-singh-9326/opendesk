@@ -5,12 +5,21 @@ so OpenDesk appears in Android's system "Open with" sheet for PDF, Word, Excel,
 and Presentation files, and forwards `content://` / `file://` URIs into the UI.
 """
 import glob
+import json
+from pathlib import Path
 import os
 import re
+import shutil
 import sys
 
 
-INTENT_FILTERS = """
+CONFIG = Path(__file__).resolve().parents[1] / "apps/desktop-tauri/src-tauri/tauri.conf.json"
+ASSOCIATIONS = json.loads(CONFIG.read_text(encoding="utf-8"))["bundle"]["fileAssociations"]
+SUFFIXES = [suffix for group in ASSOCIATIONS for suffix in group["ext"]]
+if not all(re.fullmatch(r"[a-z0-9]+", suffix) for suffix in SUFFIXES):
+    raise ValueError("Unexpected document extension")
+
+INTENT_FILTERS = r"""
             <!-- OpenDesk Android 'Open with' document handlers -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -28,6 +37,9 @@ INTENT_FILTERS = """
                 <data android:mimeType="text/markdown" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
                 <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="text/tab-separated-values" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.template" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.slideshow" />
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="text/comma-separated-values" />
                 <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
@@ -42,20 +54,11 @@ INTENT_FILTERS = """
                 <data android:scheme="file" />
                 <data android:host="*" />
                 <data android:mimeType="*/*" />
-                <data android:pathPattern=".*\\.pdf" />
-                <data android:pathPattern=".*\\.PDF" />
-                <data android:pathPattern=".*\\.docx" />
-                <data android:pathPattern=".*\\.doc" />
-                <data android:pathPattern=".*\\.odt" />
-                <data android:pathPattern=".*\\.rtf" />
-                <data android:pathPattern=".*\\.txt" />
-                <data android:pathPattern=".*\\.xlsx" />
-                <data android:pathPattern=".*\\.xls" />
-                <data android:pathPattern=".*\\.csv" />
-                <data android:pathPattern=".*\\.ods" />
-                <data android:pathPattern=".*\\.pptx" />
-                <data android:pathPattern=".*\\.ppt" />
-                <data android:pathPattern=".*\\.odp" />
+""" + "".join(
+    f'                <data android:pathPattern=".*\\\\.{ext}" />\n'
+    for suffix in SUFFIXES
+    for ext in (suffix, suffix.upper())
+) + """
             </intent-filter>
 """
 
@@ -70,31 +73,149 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.util.Base64OutputStream
+import android.widget.Toast
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.webkit.WebMessage
+import android.webkit.WebMessagePort
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
-    private var pendingUri: Uri? = null
+    private val fileIo = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var deliveryAttempt = 0
+
+
+    private var copyPort: WebMessagePort? = null
+    private var expectedBytes = 0L
+    private var remaining = 0L
+    private var output: java.io.OutputStream? = null
+
+    private val createDocument = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (expectedBytes == 0L || copyPort == null) {
+            showOpenError("Copy interrupted. Please save a copy again.")
+        } else if (result.resultCode != RESULT_OK || uri == null) {
+            finishCopy("cancel")
+        } else {
+            fileIo.execute {
+                try {
+                    output = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException()
+                    requestBlock()
+                } catch (_: Exception) {
+                    finishCopy("error")
+                }
+            }
+        }
+    }
+
+    private fun finishCopy(status: String) {
+        mainHandler.post {
+            expectedBytes = 0L
+            copyPort?.postMessage(WebMessage(status))
+        }
+    }
+
+    private fun requestBlock() {
+        mainHandler.post { copyPort?.postMessage(WebMessage("next")) }
+    }
+
+    private fun handleCopyMessage(data: String) {
+        if (expectedBytes == 0L) {
+            try {
+                val request = JSONObject(data)
+                val name = request.getString("name").substringAfterLast('/').take(255)
+                val size = request.getLong("size")
+                require(name.isNotBlank() && size > 0)
+                expectedBytes = size
+                remaining = size
+                val mime = android.webkit.MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(name.substringAfterLast('.').lowercase())
+                createDocument.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mime ?: "application/octet-stream"
+                    putExtra(Intent.EXTRA_TITLE, name)
+                })
+            } catch (_: Exception) {
+                finishCopy("error")
+            }
+            return
+        }
+        fileIo.execute {
+            val sink = output ?: return@execute
+            try {
+                if (data == "end") {
+                    sink.close()
+                    output = null
+                    finishCopy(if (remaining == 0L) "done" else "error")
+                } else {
+                    require(data.length <= 32768)
+                    val bytes = Base64.decode(data, Base64.NO_WRAP)
+                    require(bytes.isNotEmpty() && bytes.size.toLong() <= remaining)
+                    sink.write(bytes)
+                    remaining -= bytes.size.toLong()
+                    requestBlock()
+                }
+            } catch (_: Exception) {
+                runCatching { sink.close() }
+                output = null
+                finishCopy("error")
+            }
+        }
+    }
+
+    // Only the packaged top-level app receives the channel. The app cannot
+    // supply a filesystem path or URI. Android prompts for every destination.
+    private fun connectCopyPort(attempt: Int = 0) {
+        if (Build.VERSION.SDK_INT < 23 || isDestroyed || isFinishing || attempt >= 60) return
+        fun retry() { mainHandler.postDelayed({ connectCopyPort(attempt + 1) }, 500L) }
+        val view = findWebView(window.decorView) ?: return retry()
+        val page = Uri.parse(view.url ?: return retry())
+        if (page.host != "tauri.localhost" || page.scheme !in listOf("http", "https")) return retry()
+        view.evaluateJavascript("window.__odCopyReady === true") { ready ->
+            if (isDestroyed || isFinishing) return@evaluateJavascript
+            if (ready != "true") return@evaluateJavascript retry()
+            val ports = view.createWebMessageChannel()
+            copyPort = ports[0]
+            ports[0].setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+                override fun onMessage(port: WebMessagePort, message: WebMessage) {
+                    if (!isDestroyed && !isFinishing) message.data?.let { handleCopyMessage(it) }
+                }
+            })
+            view.postWebMessage(WebMessage("opendesk:device-copy", arrayOf(ports[1])),
+                Uri.parse(page.scheme + "://" + page.authority))
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        extractUri(intent)?.let { uri ->
-            pendingUri = uri
-            scheduleDelivery(reset = true)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        // Size the whole WebView inside the usable screen, including in landscape.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val content = findViewById<View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val area = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
+                WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            view.setPadding(area.left, area.top, area.right, area.bottom)
+            WindowInsetsCompat.CONSUMED
         }
+        ViewCompat.requestApplyInsets(content)
+        connectCopyPort()
+        if (savedInstanceState != null) return
+        extractUri(intent)?.let { deliverWhenReady(it) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extractUri(intent)?.let { uri ->
-            pendingUri = uri
-            scheduleDelivery(reset = true)
-        }
+        extractUri(intent)?.let { deliverWhenReady(it) }
     }
 
     private fun extractUri(intent: Intent?): Uri? {
@@ -114,9 +235,13 @@ class MainActivity : TauriActivity() {
         return null
     }
 
-    private fun scheduleDelivery(reset: Boolean) {
-        if (reset) deliveryAttempt = 0
-        mainHandler.postDelayed({ tryDeliverPendingUri() }, if (reset) 350L else 450L)
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 23) copyPort?.close()
+        copyPort = null
+        fileIo.execute { runCatching { output?.close() } }
+        fileIo.shutdown()
+        mainHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     private fun findWebView(view: View?): WebView? {
@@ -129,7 +254,7 @@ class MainActivity : TauriActivity() {
         return null
     }
 
-    private fun resolveDisplayName(uri: Uri): String {
+    private fun providerName(uri: Uri): String {
         try {
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
@@ -141,39 +266,81 @@ class MainActivity : TauriActivity() {
                 }
             }
         } catch (_: Exception) {}
-        return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "Document.pdf"
+        return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "Document"
     }
 
-    private fun tryDeliverPendingUri() {
-        val uri = pendingUri ?: return
-        val webView = findWebView(window?.decorView)
-        if (webView == null) {
-            if (deliveryAttempt++ < 35) scheduleDelivery(reset = false)
+    private fun resolveDisplayName(uri: Uri): String {
+        val name = providerName(uri).substringAfterLast('/').ifBlank { "Document" }
+        if (name.contains('.')) return name
+        val mime = contentResolver.getType(uri) ?: return name
+        val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+        return if (ext.isNullOrBlank()) name else "$name.$ext"
+    }
+
+    private fun showOpenError(message: String) {
+        if (!isDestroyed && !isFinishing) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    // Probe readiness without repeatedly reading a provider or sending a large payload.
+    private fun deliverWhenReady(uri: Uri, attempt: Int = 0) {
+        if (isDestroyed || isFinishing) return
+        if (attempt >= 36) {
+            showOpenError("OpenDesk is still loading. Please open the file again.")
             return
         }
-
-        val name = resolveDisplayName(uri)
-        val b64 = try {
-            contentResolver.openInputStream(uri)?.use { stream ->
-                val bytes = stream.readBytes()
-                if (bytes.isEmpty() || bytes.size > 64 * 1024 * 1024) "" else Base64.encodeToString(bytes, Base64.NO_WRAP)
-            } ?: ""
-        } catch (_: Exception) {
-            ""
+        fun retry() {
+            mainHandler.postDelayed({ deliverWhenReady(uri, attempt + 1) }, 450L)
         }
-        if (b64.isEmpty()) {
-            pendingUri = null
-            return
-        }
-
-        val js = "window.__opendeskOpenAndroidIntent ? window.__opendeskOpenAndroidIntent(" +
-            JSONObject.quote(name) + ", " + JSONObject.quote(b64) + ") : 'pending'"
-        webView.evaluateJavascript(js) { result ->
-            if (result != null && result.contains("ok")) {
-                pendingUri = null
-            } else if (deliveryAttempt++ < 35) {
-                scheduleDelivery(reset = false)
+        val webView = findWebView(window.decorView) ?: return retry()
+        val probe = "typeof window.__opendeskOpenAndroidIntent === 'function' && typeof window.openAppTab === 'function' && typeof state !== 'undefined' && !!state.status?.modules"
+        webView.evaluateJavascript(probe) { ready ->
+            if (isDestroyed || isFinishing) return@evaluateJavascript
+            if (ready != "true") {
+                retry()
+            } else {
+                fileIo.execute { readDocument(uri, webView) }
             }
+        }
+    }
+
+    private fun readDocument(uri: Uri, webView: WebView) {
+        try {
+            val name = resolveDisplayName(uri)
+            val output = ByteArrayOutputStream()
+            if (name.substringAfterLast('.', "").lowercase() !in setOf(__SUFFIXES__, "html", "htm")) {
+                mainHandler.post { showOpenError("Unsupported document format: $name") }
+                return
+            }
+            val input = contentResolver.openInputStream(uri) ?: throw java.io.IOException()
+            input.use { stream ->
+                Base64OutputStream(output, Base64.NO_WRAP).use { encoder ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0
+                    while (true) {
+                        if (fileIo.isShutdown) return
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 64 * 1024 * 1024) {
+                            mainHandler.post { showOpenError("Open with supports files up to 64 MiB.") }
+                            return
+                        }
+                        encoder.write(buffer, 0, count)
+                    }
+                    if (total == 0) throw java.io.IOException()
+                }
+            }
+            val js = "window.__opendeskOpenAndroidIntent(" + JSONObject.quote(name) +
+                ", '" + output.toString("US-ASCII") + "')"
+            mainHandler.post {
+                if (!isDestroyed && !isFinishing && Uri.parse(webView.url ?: "").host == "tauri.localhost") {
+                    webView.evaluateJavascript(js) { result ->
+                        if (result?.contains("ok") != true) showOpenError("Could not open the document.")
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            mainHandler.post { showOpenError("Could not read the document. Check file access and try again.") }
         }
     }
 }
@@ -197,21 +364,21 @@ def patch_manifest(manifest_path: str) -> None:
     with open(manifest_path, "r", encoding="utf-8") as f:
         text = f.read()
 
-    if "OpenDesk Android 'Open with' document handlers" not in text:
+    # Refresh only the two filters previously emitted by this generator.
+    marker = "<!-- OpenDesk Android 'Open with' document handlers -->"
+    if marker in text:
+        start = text.index(marker)
+        end = start
+        for _ in range(2):
+            end = text.index("</intent-filter>", end) + len("</intent-filter>")
+        text = text[:start] + INTENT_FILTERS.strip() + text[end:]
+    else:
         if 'android:launchMode=' not in text:
-            text = text.replace(
-                "<activity",
-                '<activity\n            android:launchMode="singleTask"',
-                1,
-            )
+            text = text.replace("<activity", '<activity\n            android:launchMode="singleTask"', 1)
         if "</activity>" not in text:
             raise SystemExit(f"Missing </activity> in {manifest_path}")
         text = text.replace("</activity>", f"{INTENT_FILTERS}\n        </activity>", 1)
-        with open(manifest_path, "w", encoding="utf-8") as f:
-            f.write(text)
-        print(f"Patched AndroidManifest.xml: {manifest_path}")
-    else:
-        print(f"AndroidManifest.xml already patched: {manifest_path}")
+    Path(manifest_path).write_text(text, encoding="utf-8")
 
 
 def patch_main_activity(main_dir: str) -> None:
@@ -224,9 +391,26 @@ def patch_main_activity(main_dir: str) -> None:
         pkg_match = re.search(r"^\s*package\s+([A-Za-z0-9_.]+)", orig, re.MULTILINE)
         pkg = pkg_match.group(1) if pkg_match else "org.opendesk.suite"
         content = MAIN_ACTIVITY_TEMPLATE.replace("__PACKAGE__", pkg)
+        content = content.replace("__SUFFIXES__", ", ".join(map(json.dumps, SUFFIXES)))
         with open(kt_path, "w", encoding="utf-8") as f:
             f.write(content)
         print(f"Patched MainActivity.kt ({pkg}): {kt_path}")
+
+
+def stage_pdf_reader() -> None:
+    """Include the locked PDF.js dependency in Tauri's offline frontend."""
+    root = Path(__file__).resolve().parents[1]
+    package = root / "node_modules/pdfjs-dist"
+    target = root / "native-win/ui/vendor/pdfjs"
+    if not (package / "legacy/build/pdf.min.mjs").is_file():
+        raise SystemExit("Run npm ci in the OpenDesk repository before packaging Android.")
+    target.mkdir(parents=True, exist_ok=True)
+    for module in ("pdf.min", "pdf.worker.min"):
+        # Tauri serves .js with a JavaScript MIME type on all supported WebViews.
+        shutil.copyfile(package / f"legacy/build/{module}.mjs", target / f"{module}.js")
+    for directory in ("cmaps", "standard_fonts"):
+        shutil.copytree(package / directory, target / directory, dirs_exist_ok=True)
+    shutil.copyfile(package / "LICENSE", target / "LICENSE")
 
 
 def main() -> None:
@@ -234,6 +418,7 @@ def main() -> None:
     manifest_path = os.path.join(main_dir, "AndroidManifest.xml")
     if not os.path.isfile(manifest_path):
         raise SystemExit(f"Missing {manifest_path}")
+    stage_pdf_reader()
     patch_manifest(manifest_path)
     patch_main_activity(main_dir)
 

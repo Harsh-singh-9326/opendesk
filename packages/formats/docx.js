@@ -1,6 +1,7 @@
 // ArtOffice Formats — WordCraft Engine: DOCX (OOXML), TXT, Markdown, HTML, and Vector PDF Export
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { createZip, readZip } from './zip.js';
+import { relationships } from './ooxml.js';
 import { sanitizeHtml } from '../core/file-safety.js';
 
 export const PAGE_SIZES_PT = {
@@ -37,10 +38,7 @@ function stripTags(html) {
     .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
+    .replace(/&(amp|lt|gt|apos|quot);/g, entity => unescXml(entity))
     .trim();
 }
 
@@ -115,18 +113,13 @@ export function htmlToBlocks(rawHtml) {
 
 function parseInlineRuns(html) {
   const runs = [];
-  const tokenRe = /(<\/?(?:strong|b|em|i|u|s|strike|del|a|span|mark|img|br)(?:\s+[^>]*)?>)|([^<]+)/gi;
+  const tokenRe = /(<\/?(?:strong|b|em|i|u|s|strike|del|a|span|mark|img|br)(?:\s+[^>]*)?\/?>)|([^<]+)/gi;
   const stack = [];
   let m;
 
   while ((m = tokenRe.exec(html)) !== null) {
     if (m[2]) {
-      const text = m[2]
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"');
+      const text = unescXml(m[2].replace(/&nbsp;/g, ' '));
       if (!text) continue;
       const style = {};
       for (const s of stack) Object.assign(style, s.style);
@@ -151,7 +144,7 @@ function parseInlineRuns(html) {
         if (name === 'mark') style.highlight = 'yellow';
         if (name === 'a') {
           const href = (tagStr.match(/href=["']([^"']*)["']/i) || [])[1];
-          if (href) style.link = href;
+          if (href) style.link = unescXml(href);
         }
         const colorM = tagStr.match(/color:\s*(#[0-9a-f]{3,6})/i);
         if (colorM) style.color = colorM[1];
@@ -188,8 +181,11 @@ function buildRunXml(run, extraBold = false, defaultSizePt = 11) {
   const sz = Math.round((run.fontSize || defaultSizePt) * 2);
   rPr.push(`<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`);
 
-  const lines = String(run.text || '').split('\n');
-  const content = lines.map((l, idx) => `${idx > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${escXml(l)}</w:t>`).join('');
+  const content = String(run.text || '').split(/([\n\t])/).map(part => {
+    if (part === '\t') return '<w:tab/>';
+    if (part === '\n') return '<w:br/>';
+    return part ? `<w:t xml:space="preserve">${escXml(part)}</w:t>` : '';
+  }).join('');
   return `<w:r>${rPr.length ? `<w:rPr>${rPr.join('')}</w:rPr>` : ''}${content}</w:r>`;
 }
 
@@ -230,6 +226,8 @@ export function buildDocxBuffer(doc) {
         bodyParts.push(`<w:p>${pPr}${prefixRun}${rXml}</w:p>`);
       });
     } else if (b.type === 'table') {
+      const columns = b.rows.reduce((n, row) => Math.max(n, row.length), 1);
+      const grid = `<w:gridCol w:w="${Math.floor(9360 / columns)}"/>`.repeat(columns);
       const trs = b.rows.map(row => {
         const tcs = row.map(cell => {
           const shd = cell.header ? '<w:shd w:val="clear" w:fill="EEF1F6"/>' : '';
@@ -237,7 +235,7 @@ export function buildDocxBuffer(doc) {
         }).join('');
         return `<w:tr>${tcs}</w:tr>`;
       }).join('');
-      bodyParts.push(`<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/></w:tblPr>${trs}</w:tbl>`);
+      bodyParts.push(`<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${trs}</w:tbl>`);
     } else {
       const jc = b.align && b.align !== 'left' ? `<w:jc w:val="${b.align === 'justify' ? 'both' : b.align}"/>` : '';
       const pPr = `<w:pPr>${jc}<w:spacing w:after="120"/></w:pPr>`;
@@ -329,16 +327,12 @@ export function parseDocxBuffer(buffer, fallbackTitle = 'Imported Document') {
   if (!docBuf) throw new Error('Invalid DOCX: missing word/document.xml');
   const xml = docBuf.toString('utf8');
 
-  // Parse hyperlinks from document.xml.rels
-  const relMap = new Map();
-  const relsBuf = entries.get('word/_rels/document.xml.rels');
-  if (relsBuf) {
-    const rXml = relsBuf.toString('utf8');
-    const rRe = /Id="([^"]+)"[^>]*Target="([^"]+)"/g;
-    let rm;
-    while ((rm = rRe.exec(rXml)) !== null) {
-      relMap.set(rm[1], unescXml(rm[2]));
-    }
+  const relMap = relationships(entries.get('word/_rels/document.xml.rels')?.toString('utf8') || '');
+  function sectionPart(kind) {
+    const refs = [...xml.matchAll(/<w:(header|footer)Reference\b[^>]*>/g)].filter(m => m[1] === kind);
+    const ref = refs.find(m => m[0].includes('w:type="default"')) || refs[0];
+    const target = relMap.get(ref?.[0].match(/r:id="([^"]+)"/)?.[1]) || `${kind}1.xml`;
+    return entries.get('word/' + target.replace(/^\/?word\//, ''));
   }
 
   let title = fallbackTitle;
@@ -349,17 +343,18 @@ export function parseDocxBuffer(buffer, fallbackTitle = 'Imported Document') {
   }
 
   let headerText = '';
-  const hdrBuf = entries.get('word/header1.xml');
+  const hdrBuf = sectionPart('header');
   if (hdrBuf) {
     headerText = [...hdrBuf.toString('utf8').matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m => unescXml(m[1])).join('');
   }
   let footerText = '';
   let showPageNumbers = false;
-  const ftrBuf = entries.get('word/footer1.xml');
+  const ftrBuf = sectionPart('footer');
   if (ftrBuf) {
     const fXml = ftrBuf.toString('utf8');
-    footerText = [...fXml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m => unescXml(m[1])).join('').replace(/\s*Page\s*$/, '');
-    showPageNumbers = /PAGE/.test(fXml);
+    footerText = [...fXml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(m => unescXml(m[1])).join('');
+    showPageNumbers = /(?:w:instr="|<w:instrText\b[^>]*>)\s*PAGE\b/i.test(fXml);
+    if (showPageNumbers) footerText = footerText.replace(/\s*Page\s*$/, '');
   }
 
   // Page setup
@@ -369,14 +364,21 @@ export function parseDocxBuffer(buffer, fallbackTitle = 'Imported Document') {
   if (pgSzM) {
     if (/w:orient="landscape"/i.test(pgSzM[1])) orientation = 'landscape';
     const wTw = Number((pgSzM[1].match(/w:w="(\d+)"/) || [])[1] || 12240);
-    if (Math.abs(wTw - 11906) < 60) pageSize = 'A4';
+    const hTw = Number(pgSzM[1].match(/w:h="(\d+)"/)?.[1] || 15840);
+    for (const [size, dims] of Object.entries(PAGE_SIZES_PT)) {
+      if (Math.abs(Math.min(wTw, hTw) - dims.width * 20) < 60 &&
+          Math.abs(Math.max(wTw, hTw) - dims.height * 20) < 60) {
+        pageSize = size;
+        break;
+      }
+    }
   }
   const margins = { top: 72, right: 72, bottom: 72, left: 72 };
   const pgMarM = xml.match(/<w:pgMar([^>]*)\/>/);
   if (pgMarM) {
     for (const side of ['top', 'right', 'bottom', 'left']) {
       const val = (pgMarM[1].match(new RegExp(`w:${side}="(\\d+)"`)) || [])[1];
-      if (val) margins[side] = Math.round(Number(val) / 20);
+      if (val) margins[side] = Number(val) / 20;
     }
   }
 
@@ -402,11 +404,6 @@ export function parseDocxBuffer(buffer, fallbackTitle = 'Imported Document') {
       continue;
     }
 
-    if (/<w:br[^>]*w:type="page"/i.test(chunk)) {
-      htmlParts.push('<hr data-page-break="true"/>');
-      continue;
-    }
-
     const styleM = chunk.match(/<w:pStyle[^>]*w:val="Heading(\d)"/i);
     const jcM = chunk.match(/<w:jc[^>]*w:val="(left|center|right|both)"/i);
     const alignAttr = jcM && jcM[1] !== 'left' ? ` style="text-align:${jcM[1] === 'both' ? 'justify' : jcM[1]}"` : '';
@@ -416,15 +413,18 @@ export function parseDocxBuffer(buffer, fallbackTitle = 'Imported Document') {
     let rm;
     while ((rm = runOrLinkRe.exec(chunk)) !== null) {
       if (rm[1]) {
-        const href = relMap.get(rm[1]) || '#';
+        const href = unescXml(relMap.get(rm[1]) || '#');
         const txt = [...rm[2].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(t => unescXml(t[1])).join('');
         runHtml.push(`<a href="${escXml(href)}">${escXml(txt)}</a>`);
       } else {
         const rXml = rm[0];
-        const txt = [...rXml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map(t => unescXml(t[1])).join('');
-        if (!txt && !/<w:br/.test(rXml)) continue;
-        let out = escXml(txt);
-        if (/<w:br/.test(rXml)) out += '<br/>';
+        // Breaks and tabs can occur between text nodes in a single run.
+        const pieces = [''];
+        for (const [token, text] of rXml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(?:br|cr|tab)\b[^>]*\/>/g)) {
+          if (text !== undefined) pieces[pieces.length - 1] += escXml(unescXml(text));
+          else if (/w:type="page"/.test(token)) pieces.push('');
+          else pieces[pieces.length - 1] += token.startsWith('<w:tab') ? '\t' : '<br/>';
+        }
         const rPr = (rXml.match(/<w:rPr>([\s\S]*?)<\/w:rPr>/) || [])[1] || '';
         const styles = [];
         const colorM = rPr.match(/<w:color[^>]*w:val="([0-9a-fA-F]{6})"/);
@@ -437,21 +437,27 @@ export function parseDocxBuffer(buffer, fallbackTitle = 'Imported Document') {
           if (safeFont) styles.push(`font-family:${safeFont}`);
         }
         if (/<w:highlight/.test(rPr)) styles.push('background-color:#fff59d');
-        if (styles.length) out = `<span style="${styles.join(';')}">${out}</span>`;
-        if (/<w:strike(?:\s|\/|>)/.test(rPr)) out = `<s>${out}</s>`;
-        if (/<w:u\s+w:val="(?!none)/.test(rPr)) out = `<u>${out}</u>`;
-        if (/<w:i(?:\s|\/|>)/.test(rPr)) out = `<em>${out}</em>`;
-        if (/<w:b(?:\s|\/|>)/.test(rPr)) out = `<strong>${out}</strong>`;
-        runHtml.push(out);
+        const enabled = tag => new RegExp(`<w:${tag}\\b(?![^>]*w:val="(?:false|off|0|none)")`).test(rPr);
+        pieces.forEach((piece, i) => {
+          if (i) runHtml.push('\f');
+          if (!piece) return;
+          let out = piece;
+          if (styles.length) out = `<span style="${styles.join(';')}">${out}</span>`;
+          if (enabled('strike')) out = `<s>${out}</s>`;
+          if (enabled('u')) out = `<u>${out}</u>`;
+          if (enabled('i')) out = `<em>${out}</em>`;
+          if (enabled('b')) out = `<strong>${out}</strong>`;
+          runHtml.push(out);
+        });
       }
     }
 
-    if (styleM) {
-      const lvl = Math.min(6, Math.max(1, Number(styleM[1])));
-      htmlParts.push(`<h${lvl}${alignAttr}>${runHtml.join('')}</h${lvl}>`);
-    } else {
-      htmlParts.push(`<p${alignAttr}>${runHtml.join('')}</p>`);
-    }
+    const tag = styleM ? 'h' + Math.min(6, Math.max(1, Number(styleM[1]))) : 'p';
+    const pages = runHtml.join('').split('\f');
+    pages.forEach((content, i) => {
+      if (i) htmlParts.push('<hr data-page-break="true"/>');
+      if (content || pages.length === 1) htmlParts.push(`<${tag}${alignAttr}>${content}</${tag}>`);
+    });
   }
 
   return {

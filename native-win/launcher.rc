@@ -1,26 +1,30 @@
-1 ICON "../installer/windows/artoffice.ico"
 1 24 "app.manifest"
 
 #if defined(APP_WORD)
+  1 ICON "../assets/file-icons/word.ico"
   #define MOD_DESC "OpenDesk Word"
   #define MOD_ORIG "OpenDesk Word.exe"
 #elif defined(APP_GRID)
+  1 ICON "../assets/file-icons/grid.ico"
   #define MOD_DESC "OpenDesk Excel"
   #define MOD_ORIG "OpenDesk Excel.exe"
 #elif defined(APP_DECK)
+  1 ICON "../assets/file-icons/deck.ico"
   #define MOD_DESC "OpenDesk Presentation"
   #define MOD_ORIG "OpenDesk Presentation.exe"
 #elif defined(APP_PDF)
+  1 ICON "../assets/file-icons/pdf.ico"
   #define MOD_DESC "OpenDesk PDF"
   #define MOD_ORIG "OpenDesk PDF.exe"
 #else
+  1 ICON "../installer/windows/artoffice.ico"
   #define MOD_DESC "OpenDesk Suite"
   #define MOD_ORIG "OpenDesk.exe"
 #endif
 
 1 VERSIONINFO
-FILEVERSION     4,4,4,0
-PRODUCTVERSION  4,4,4,0
+FILEVERSION     4,4,5,0
+PRODUCTVERSION  4,4,5,0
 FILEOS          0x40004
 FILETYPE        0x1
 BEGIN
@@ -30,12 +34,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName",      "OpenDesk Contributors"
       VALUE "FileDescription",  MOD_DESC
-      VALUE "FileVersion",      "4.4.4.0"
+      VALUE "FileVersion",      "4.4.5.0"
       VALUE "InternalName",     "OpenDesk"
       VALUE "LegalCopyright",   "Apache-2.0 — OpenDesk Contributors (Proudly Made in India)"
       VALUE "OriginalFilename", MOD_ORIG
       VALUE "ProductName",      "OpenDesk Suite"
-      VALUE "ProductVersion",   "4.4.4"
+      VALUE "ProductVersion",   "4.4.5"
     END
   END
   BLOCK "VarFileInfo"

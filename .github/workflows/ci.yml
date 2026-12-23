@@ -20,6 +20,10 @@ jobs:
         run: npm test
       - name: Run Phase 1A, Enterprise, Security & v4.0 Desktop UX tests
         run: node --test tests/phase1a.test.js tests/enterprise-phases.test.js tests/security-and-shortcuts.test.js tests/v4-desktop-ux.test.js
+      - name: Verify generated Android document handlers
+        run: python3 tests/android_manifest.py
+      - name: Verify Store manifest staging and required package files
+        run: pwsh -NoProfile -File tests/store-staging.ps1
       - name: Verify license & trademark policy
         run: npm run verify:licenses
 

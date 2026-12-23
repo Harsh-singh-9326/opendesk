@@ -78,6 +78,32 @@ export function detectModuleForExt(filePath) {
   return null;
 }
 
+// Select the serializer before opening the destination. An unknown suffix
+// must never turn a user's text file into an OOXML archive.
+export async function serializeDocument(moduleType, filePath, doc) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (moduleType === 'word') {
+    if (ext === '.docx') return buildDocxBuffer(doc);
+    if (ext === '.txt') return Buffer.from(exportDocToPlainText(doc));
+    if (ext === '.pdf') return exportDocToPdfBuffer(doc);
+    if (ext === '.html' || ext === '.htm') return Buffer.from(doc.html || '');
+  } else if (moduleType === 'grid') {
+    if (ext === '.xlsx') return buildXlsxBuffer(doc);
+    if (ext === '.csv' || ext === '.tsv') {
+      if (doc.sheets.length !== 1 || Object.values(doc.sheets[0].cells || {}).some(cell => cell.f)) {
+        throw new Error('Save As XLSX to preserve formulas and multiple sheets, or export the active sheet as CSV.');
+      }
+      return Buffer.from(exportSheetToCsv(doc, 0, ext === '.tsv' ? '\t' : ','));
+    }
+  } else if (moduleType === 'deck') {
+    if (ext === '.pdf') return exportDeckToPdfBuffer(doc);
+    if (ext === '.pptx') return buildPptxBuffer(doc);
+  } else if (moduleType === 'pdf' && ext === '.pdf' && doc.base64) {
+    return Buffer.from(doc.base64, 'base64');
+  }
+  throw new Error(`Cannot save ${moduleType} as ${ext || 'a file without an extension'}. Use Save As with a supported format.`);
+}
+
 async function readJsonBody(req, maxBytes = 64 * 1024 * 1024) {
   const chunks = [];
   let total = 0;
@@ -182,25 +208,7 @@ export async function createDesktopServer({
       }
     }
 
-    const ext = path.extname(scopedPath).toLowerCase();
-    let outBuf;
-    if (moduleType === 'word') {
-      if (ext === '.txt') outBuf = Buffer.from(exportDocToPlainText(doc), 'utf8');
-      else if (ext === '.pdf') outBuf = await exportDocToPdfBuffer(doc);
-      else if (ext === '.html') outBuf = Buffer.from(doc.html || '', 'utf8');
-      else outBuf = buildDocxBuffer(doc);
-    } else if (moduleType === 'grid') {
-      if (ext === '.csv') outBuf = Buffer.from(exportSheetToCsv(doc, doc.activeSheet || 0), 'utf8');
-      else outBuf = buildXlsxBuffer(doc);
-    } else if (moduleType === 'deck') {
-      if (ext === '.pdf') outBuf = await exportDeckToPdfBuffer(doc);
-      else outBuf = buildPptxBuffer(doc);
-    } else if (moduleType === 'pdf') {
-      outBuf = Buffer.from(doc.base64 || '', 'base64');
-    } else {
-      throw new Error(`Unknown module type: ${moduleType}`);
-    }
-
+    const outBuf = await serializeDocument(moduleType, scopedPath, doc);
     const res = await atomicWriteFile(scopedPath, outBuf);
     await versions.recordVersion(res.path, { title: path.basename(res.path), moduleType, content: outBuf });
     await store.recordRecentFile({ filePath: res.path, title: path.basename(res.path), moduleType, bytes: res.bytes });
@@ -480,7 +488,7 @@ export async function createDesktopServer({
         let doc;
         if (mod === 'word') {
           if (ext === '.docx') doc = parseDocxBuffer(buf, fileName);
-          else if (ext === '.html' || ext === '.htm') doc = { title: fileName, pageSize: 'Letter', orientation: 'portrait', margins: { top: 72, right: 72, bottom: 72, left: 72 }, headerText: '', footerText: '', showPageNumbers: false, html: buf.toString('utf8') };
+          else if (ext === '.html' || ext === '.htm') doc = { title: fileName, pageSize: 'Letter', orientation: 'portrait', margins: { top: 72, right: 72, bottom: 72, left: 72 }, headerText: '', footerText: '', showPageNumbers: false, html: sanitizeHtml(buf.toString('utf8')) };
           else doc = parseTextOrMarkdown(buf.toString('utf8'), fileName, ext === '.md');
         } else if (mod === 'grid') {
           doc = ext === '.xlsx' ? parseXlsxBuffer(buf, fileName) : parseCsvToWorkbook(buf.toString('utf8'), fileName);

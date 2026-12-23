@@ -13,7 +13,7 @@ let localServer = null;
 
 function extractFileArg(argv) {
   return argv.slice(1).find(arg =>
-    !arg.startsWith('-') && /\.(docx|txt|md|html|xlsx|csv|pptx|pdf)$/i.test(arg)
+    !arg.startsWith('-') && /\.(docx|txt|md|html|xlsx|csv|tsv|pptx|pdf)$/i.test(arg)
   ) || null;
 }
 
@@ -69,9 +69,9 @@ if (!gotLock) {
     const result = await dialog.showOpenDialog(mainWindow, {
       properties: ['openFile'],
       filters: [
-        { name: 'All Office Documents', extensions: ['docx', 'xlsx', 'csv', 'pptx', 'pdf', 'txt', 'md', 'html'] },
+        { name: 'All Office Documents', extensions: ['docx', 'xlsx', 'csv', 'tsv', 'pptx', 'pdf', 'txt', 'md', 'html'] },
         { name: 'WordCraft Documents', extensions: ['docx', 'txt', 'md', 'html'] },
-        { name: 'GridCraft Spreadsheets', extensions: ['xlsx', 'csv'] },
+        { name: 'GridCraft Spreadsheets', extensions: ['xlsx', 'csv', 'tsv'] },
         { name: 'DeckCraft Presentations', extensions: ['pptx'] },
         { name: 'PDFCraft Documents', extensions: ['pdf'] }
       ]

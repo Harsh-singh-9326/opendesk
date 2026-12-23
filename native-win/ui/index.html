@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>OpenDesk Suite</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/opendesk-logo.png">
@@ -472,6 +472,30 @@ svg { display: inline-block; flex-shrink: 0; }
 .doc-frame-wrap.pan-mode { overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
 .doc-frame-stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .doc-frame-wrap iframe { width: 100%; height: 100%; border: none; display: block; transform-origin: 0 0; }
+.pdf-scroll {
+  flex: 1; min-height: 0; overflow: auto; position: relative; background: var(--bg);
+  touch-action: pan-x pan-y; overscroll-behavior: contain; overflow-anchor: none;
+}
+.pdf-pages { display: grid; gap: 8px; padding: 8px; grid-template-columns: minmax(0, 1fr); }
+.pdf-sheet {
+  width: 100%; aspect-ratio: 1 / 1.414; background: white; color: #333;
+  box-shadow: 0 1px 4px #0003; overflow: hidden;
+}
+.pdf-sheet canvas { display: block; width: 100%; height: 100%; }
+.pdf-controls {
+  display: flex; flex: none; align-items: center; justify-content: center;
+  gap: clamp(0px, 1vw, 10px); padding: 2px 4px; border-top: 1px solid var(--border);
+  background: var(--surface); font-variant-numeric: tabular-nums;
+}
+.pdf-controls button {
+  color: var(--text); background: transparent; border: none; font-size: 23px;
+  height: 44px; min-width: 0; flex: 0 1 46px; border-radius: 8px; padding: 0;
+}
+.pdf-controls button:disabled { opacity: .35; }
+.pdf-controls button:active { background: var(--brand-s); }
+.pdf-controls [data-fit] { font-size: 13px; color: var(--brand); font-weight: 600; }
+.pdf-controls output { flex: 0 1 72px; text-align: center; font-size: 13px; }
+#btn-mob-home-menu { display: none; }
 
 /* === Slim 46px Mobile Document Header + Left & Right Slide-Over Drawers === */
 .mob-doc-header {
@@ -502,6 +526,7 @@ svg { display: inline-block; flex-shrink: 0; }
   font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
   background: rgba(255,255,255,.16); color: rgba(255,255,255,.94); flex-shrink: 0;
 }
+.mob-hdr-mode:empty { display: none; }
 
 .mob-drawer-backdrop {
   position: fixed; inset: 0; z-index: 2800; background: rgba(0,0,0,.48);
@@ -513,11 +538,12 @@ svg { display: inline-block; flex-shrink: 0; }
   background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
   display: flex; flex-direction: column; overflow: hidden;
   padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
-  transition: transform 200ms cubic-bezier(.22,1,.36,1);
+  visibility: hidden; pointer-events: none;
+  transition: transform 200ms cubic-bezier(.22,1,.36,1), visibility 0s 200ms;
 }
 .mob-drawer.left { left: 0; border-right: 1px solid var(--border); transform: translateX(-105%); }
 .mob-drawer.right { right: 0; border-left: 1px solid var(--border); transform: translateX(105%); }
-.mob-drawer.open { transform: translateX(0); }
+.mob-drawer.open { transform: translateX(0); visibility: visible; pointer-events: auto; transition-delay: 0s; }
 .mob-drawer-hd {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--sidebar); flex-shrink: 0;
@@ -530,7 +556,7 @@ svg { display: inline-block; flex-shrink: 0; }
 }
 .mob-drawer-list { display: flex; flex-direction: column; gap: 4px; }
 .mob-drawer-item {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; align-items: center; gap: 10px; min-height: 44px;
   padding: 9px 10px; border: 1px solid transparent; border-radius: var(--radius);
   background: transparent; color: var(--text); font-size: 13px; font-weight: 500;
   cursor: pointer; text-align: left; width: 100%;
@@ -724,8 +750,25 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
 .dev-studio-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .help-cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 14px; }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   html, body { font-size: 14px; }
+  .shell {
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+    width: 100%;
+  }
+  body.od-editing-mobile .main { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .mob-drawer.left { padding-left: env(safe-area-inset-left, 0px); }
+  .mob-drawer.right { padding-right: env(safe-area-inset-right, 0px); }
+  .mob-hdr-btn { min-width: 44px; height: 44px; touch-action: manipulation; }
+  #btn-mob-home-menu { display: inline-flex; font-size: 18px; }
+  #btn-mob-left-drawer, #btn-mob-right-drawer { font-size: 18px; }
+  .mob-doc-header { height: calc(52px + env(safe-area-inset-top, 0px)); }
+  .mob-drawer .btn, .mob-tool-btn { min-height: 44px; }
+  .mob-drawer button { touch-action: manipulation; }
+  .mob-drawer-body { overscroll-behavior: contain; }
+  .mob-hdr-center { min-height: 44px; }
+  .mob-drawer-body { min-height: 0; }
+  .mob-drawer-body > * { flex-shrink: 0; }
   .sidebar { display: none !important; }
   .menubar { display: none !important; }
   .statusbar { display: none !important; }
@@ -773,7 +816,10 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
     flex-direction: column; align-items: stretch; gap: 8px; padding-top: 10px;
   }
   .office-tools-strip > div:first-child { flex-direction: column; align-items: flex-start !important; gap: 2px !important; }
-  .office-tools-strip > div:last-child { flex-wrap: nowrap !important; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .office-tools-strip > div:last-child { flex-wrap: wrap; min-width: 0; }
+  .office-tools-strip .btn { flex: 1 1 auto; min-height: 40px; }
+  .doc-thumb, .office-shelf-head > div, .office-tabs-bar > div { min-width: 0; max-width: 100%; }
+  .doc-thumb-lbl { width: 100%; }
 
   .office-tabs-bar {
     flex-direction: column; align-items: stretch; gap: 4px; padding: 0 12px 8px;
@@ -949,7 +995,7 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .settings-shell { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .settings-nav {
     flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; padding: 6px;
@@ -960,6 +1006,14 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
   .lang-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .terms-card { width: calc(100vw - 20px); max-height: 88dvh; }
 }
+@media (max-width: 380px) {
+  #lbl-brand-home, .mob-hdr-mode { display: none; }
+  .mob-doc-header { gap: 3px; padding-inline: 4px; }
+  .mob-hdr-center { padding-inline: 2px; gap: 4px; }
+}
+.file-type { display:inline-grid; place-items:center; flex:none; min-width:46px; height:30px; padding:0 5px; border-radius:6px; color:white; font-size:10px; font-weight:750; }
+.file-type:not([class*="bg-"]) { background:#586174; }
+.app-storage :is([data-act-ren],[data-act-dup],[data-act-rev],[data-act-del],[data-rev-tab],[data-menu="edit"],.windows-only) { display:none !important; }
 </style>
 </head>
 <body>
@@ -967,6 +1021,7 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
 <div class="shell">
   <!-- OpenDesk Unified Desktop Tab Strip (WCAG 2.2 AA Landmarks) -->
   <header class="topbar" role="banner">
+    <button class="mob-hdr-btn" id="btn-mob-home-menu" aria-controls="mob-drawer-left" aria-expanded="false" aria-label="Open navigation menu">☰</button>
     <button class="home-tab active" id="btn-home" title="OpenDesk Home" aria-label="OpenDesk Home">
       <img src="/opendesk-logo.png" alt="" width="20" height="20" style="display:block;flex-shrink:0;" aria-hidden="true">
       <span id="lbl-brand-home">OpenDesk</span>
@@ -1000,17 +1055,17 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
     </div>
   </nav>
 
-  <!-- Slim 46px Mobile Document Header (shown ONLY when viewing/editing a document on <=768px phones) -->
+  <!-- Slim 46px Mobile Document Header (shown in compact editing layouts) -->
   <header class="mob-doc-header" id="mob-doc-header" aria-label="Document controls">
-    <button class="mob-hdr-btn" id="btn-mob-left-drawer" title="Open navigation &amp; file menu" aria-label="Open file menu">☰</button>
-    <div class="mob-hdr-center" id="mob-hdr-title-tap" title="Switch open tabs">
+    <button class="mob-hdr-btn" id="btn-mob-left-drawer" aria-controls="mob-drawer-left" aria-expanded="false" title="Open navigation &amp; file menu" aria-label="Open file menu">☰</button>
+    <div class="mob-hdr-center" id="mob-hdr-title-tap" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" title="Switch open tabs">
       <span id="mob-hdr-badge"></span>
       <span class="mob-hdr-title" id="mob-hdr-title">Document</span>
       <span class="dirty-dot" id="mob-hdr-dirty" style="display:none;"></span>
       <span class="mob-hdr-mode" id="mob-hdr-mode">90%</span>
     </div>
     <button class="mob-hdr-btn save" id="btn-mob-save" title="Save document">Save</button>
-    <button class="mob-hdr-btn" id="btn-mob-right-drawer" title="Open view &amp; editing tools" aria-label="Open tools drawer">🛠</button>
+    <button class="mob-hdr-btn" id="btn-mob-right-drawer" aria-controls="mob-drawer-right" aria-expanded="false" title="Open view &amp; editing tools" aria-label="Open tools drawer">🛠</button>
   </header>
 
   <main class="main" id="main" role="main">
@@ -1085,7 +1140,7 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
     <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">Supports DOCX, ODT, RTF, TXT, XLSX, CSV, PPTX, ODP &amp; PDF</div>
   </div>
 </div>
-<input type="file" id="od-fallback-file-input" style="display:none;" accept=".docx,.doc,.odt,.rtf,.txt,.md,.html,.xlsx,.xls,.csv,.tsv,.ods,.pptx,.ppt,.odp,.pdf">
+<input type="file" id="od-fallback-file-input" style="display:none;" accept=".docx,.doc,.odt,.rtf,.txt,.md,.html,.htm,.xlsx,.xls,.csv,.tsv,.ods,.gridcraft,.pptx,.ppt,.odp,.potx,.ppsx,.deckcraft,.pdf">
 
 <script>
 // === Crisp Enterprise Vector Icon Library (Zero Emojis) ===
@@ -1409,6 +1464,13 @@ const APP_META = {
   pdf:  { name: 'PDF',          short: 'PDF',          code: 'PDF', prefix: 'pdfcraft',  color: 'var(--pdf)',  bg: 'bg-pdf',  label: 'PDF' }
 };
 
+function fileBadge(name) {
+  const key = detectAppFromPath(name);
+  const ext = String(name).split('.').pop().toUpperCase();
+  const label = /^[A-Z0-9]{1,10}$/.test(ext) ? ext : '?';
+  return `<span class="file-type ${key ? APP_META[key].bg : ''}">${label}</span>`;
+}
+
 function appBadge(key, size = '') {
   const px = size === 'app-badge-xs' ? 17 : (size === 'app-badge-sm' ? 24 : 34);
   if (key === 'word') {
@@ -1695,7 +1757,8 @@ function detectAppFromPath(p) {
   if (['xlsx','xls','csv','tsv','ods','gridcraft'].includes(ext)) return 'grid';
   if (['pptx','ppt','potx','ppsx','odp','deckcraft'].includes(ext)) return 'deck';
   if (ext === 'pdf') return 'pdf';
-  return 'word';
+  if (['docx','doc','odt','rtf','txt','md','html','htm'].includes(ext)) return 'word';
+  return null;
 }
 
 function baseName(p) {
@@ -1718,17 +1781,20 @@ async function pushPayloadToTab(tab) {
   }
   if (tab.filePath && tab.needsLoadFile) {
     tab.needsLoadFile = false;
+    const sourcePath = tab.filePath;
+    tab.readPending = true;
+    let delivered = false;
     try {
       const res = await (tab.prefetchPromise || fetch('/api/file/read', {
         method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ path: tab.filePath })
+        body: JSON.stringify({ path: sourcePath })
       }));
       tab.prefetchPromise = null;
       if (!res.ok) {
         let errObj = null;
         try { errObj = await res.json(); } catch {}
         if (errObj && errObj.cloudError) {
-          const fname = baseName(tab.filePath);
+          const fname = baseName(sourcePath);
           const msg = errObj.error || 'OneDrive cloud-only file could not be downloaded.';
           showModal('OneDrive Cloud File Unavailable', `
             <div style="font-size:13px;line-height:1.55;color:var(--text);">
@@ -1738,7 +1804,7 @@ async function pushPayloadToTab(tab) {
             </div>
           `, [
             { label: 'Start OneDrive', primary: true, onClick: async () => { await api('/api/onedrive/launch', {}).catch(() => {}); toast('Launching OneDrive — sign in or resume sync, then reopen the file.'); } },
-            { label: 'Open Folder', onClick: () => api('/api/file/reveal', { path: tab.filePath }).catch(() => {}) },
+            { label: 'Open Folder', onClick: () => api('/api/file/reveal', { path: sourcePath }).catch(() => {}) },
             { label: 'Close' }
           ], true);
           return;
@@ -1746,13 +1812,23 @@ async function pushPayloadToTab(tab) {
         throw new Error((errObj && errObj.error) || 'File could not be read from disk');
       }
       const bytes = await res.arrayBuffer();
-      tab.iframe.contentWindow.postMessage({ type: `${prefix}:open`, name: baseName(tab.filePath), bytes }, location.origin, [bytes]);
+      tab.iframe.contentWindow.postMessage({ type: `${prefix}:open`, name: baseName(sourcePath), bytes }, location.origin, [bytes]);
+      delivered = true;
       tab.title = baseName(tab.filePath);
       tab.dirty = false;
       updateTabCtxBar(tab);
       renderTabs();
     } catch (err) {
       toast('Could not open file: ' + err.message);
+    } finally {
+      tab.readPending = false;
+      if (!delivered) {
+        // Never let a blank editor silently save over the unread source.
+        tab.filePath = null;
+        tab.title = 'New draft';
+        updateTabCtxBar(tab);
+        renderTabs();
+      }
     }
   } else if (tab.templateData) {
     const tpl = tab.templateData;
@@ -1821,7 +1897,10 @@ window.addEventListener('message', async (e) => {
     updateTabCtxBar(tab);
     await pushPayloadToTab(tab);
   } else if (e.data.type === `${prefix}:dirty`) {
-    tab.dirty = !!e.data.dirty;
+    if (e.data.dirty) tab.editVersion = (tab.editVersion || 0) + 1;
+    // An engine receipt only confirms dispatch to this window. The host
+    // may still be waiting for a picker or recovering from a failed write.
+    tab.dirty = !!(e.data.dirty || tab.pendingSaves || tab.saveFailed);
     syncHostDirtyFlag();
     renderTabs();
     updateTabCtxBar(tab);
@@ -1838,49 +1917,92 @@ window.addEventListener('message', async (e) => {
     tab.failedError = e.data.error || 'Graphics backend error';
     updateTabCtxBar(tab);
   } else if (e.data.type === `${prefix}:save`) {
+    if (tab.readPending || tab.needsLoadFile) return toast('Wait for the document to open before saving.');
     const suggestedName = e.data.name || tab.title;
-    const isExport = !!e.data.export || (!e.data.saveAs && detectAppFromPath(suggestedName) !== tab.key && tab.key !== 'pdf');
-    const isSaveAs = !!e.data.saveAs || isExport;
-    const bytes = e.data.bytes;
-    let destPath = null;
-    let becomesDocFile = false;
-
-    const sameAsCurrent = !isExport && tab.filePath && baseName(tab.filePath).toLowerCase() === suggestedName.toLowerCase();
-    if (!isSaveAs && sameAsCurrent) {
-      destPath = tab.filePath;
-      becomesDocFile = true;
-    } else {
-      const dlg = await api('/api/dialog/save', { suggestedName, appKey: detectAppFromPath(suggestedName) || tab.key });
-      if (dlg.cancelled || !dlg.path) return;
-      destPath = dlg.path;
-      becomesDocFile = !isExport && (isSaveAs || !tab.filePath);
-    }
-
-    try {
-      const res = await fetch(`/api/file/write?path=${encodeURIComponent(destPath)}`, {
-        method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/octet-stream' }), body: bytes
-      });
-      const out = await res.json();
-      if (!res.ok || !out.saved) throw new Error(out.error || 'Write failed');
-      if (becomesDocFile) {
-        tab.filePath = out.path;
-        tab.title = out.name;
-        tab.dirty = false;
-        syncHostDirtyFlag();
-      }
+    const extension = name => baseName(name).toLowerCase().match(/[.][^.]+$/)?.[0];
+    const ext = extension(suggestedName);
+    // Importable formats include lossy exports. Only these formats can
+    // become the editable document according to the four host protocols.
+    const writable = {
+      word: ['.docx', '.odt', '.rtf'],
+      grid: ['.xlsx'],
+      deck: ['.pptx', '.potx', '.ppsx', '.deckcraft'],
+      pdf: ['.pdf']
+    };
+    const isExport = !!e.data.export || !writable[tab.key].includes(ext);
+    const version = tab.editVersion || 0;
+    const { bytes, saveAs } = e.data;
+    if (!isExport) {
+      tab.pendingSaves = (tab.pendingSaves || 0) + 1;
+      tab.dirty = true;
+      syncHostDirtyFlag();
       renderTabs();
       updateTabCtxBar(tab);
-      const savedPath = out.path;
-      const savedApp = detectAppFromPath(savedPath);
-      toast(`${isExport ? 'Exported' : 'Saved'} ${out.name}${out.backedUp ? ' (Backed up)' : ''}`, [
-        { label: 'Open File', onClick: () => openLocalFilePath(savedPath, savedApp) },
-        { label: 'Default App', onClick: () => api('/api/file/open-default', { path: savedPath }) },
-        { label: 'Folder', onClick: () => api('/api/file/reveal', { path: savedPath }) }
-      ]);
-      await loadAllData();
-    } catch (err) {
-      toast('Save failed: ' + err.message);
     }
+
+    // Keep requests in dispatch order, even when an earlier Save As is
+    // waiting for the user. Resolve the destination after that save finishes.
+    const write = async () => {
+      let committed = false;
+      try {
+        const current = tab.engineName || (tab.filePath && baseName(tab.filePath));
+        let destPath = tab.filePath;
+        if (!bytes?.byteLength) throw new Error('The editor provided no file data.');
+        if (isExport || saveAs || !destPath || current?.toLowerCase() !== suggestedName.toLowerCase()) {
+          const dlg = await api('/api/dialog/save', { suggestedName, appKey: detectAppFromPath(suggestedName) || tab.key });
+          if (dlg.error) throw new Error(dlg.error);
+          if (dlg.cancelled || !dlg.path) return;
+          destPath = dlg.path;
+          if (ext && extension(destPath) !== ext) {
+            toast('Save cancelled. Choose ' + ext + ' or export from the editor in the desired format.');
+            return;
+          }
+        }
+        const conflict = state.tabs.some(other => (other !== tab || isExport) &&
+          other.filePath?.toLowerCase() === destPath.toLowerCase());
+        if (conflict) throw new Error('That file is open. Choose a different name.');
+        const res = await fetch(`/api/file/write?path=${encodeURIComponent(destPath)}`, {
+          method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/octet-stream' }), body: bytes
+        });
+        const out = await res.json();
+        if (!res.ok || !out.saved) throw new Error(out.error || 'Write failed');
+        committed = true;
+        if (!isExport) {
+          tab.filePath = out.path;
+          tab.title = out.name;
+          tab.engineName = suggestedName;
+        }
+        const savedPath = out.path;
+        const savedApp = detectAppFromPath(savedPath);
+        const actions = [];
+        if (savedApp) actions.push({ label: 'Open File', onClick: () => openLocalFilePath(savedPath, savedApp) });
+        if (window.__OD_ANDROID__) {
+          actions.push({ label: 'Save a copy…', onClick: () => window.saveDeviceCopy(savedPath) });
+        } else {
+          actions.push(
+            { label: 'Default App', onClick: () => api('/api/file/open-default', { path: savedPath }) },
+            { label: 'Folder', onClick: () => api('/api/file/reveal', { path: savedPath }) }
+          );
+        }
+        const verb = window.__OD_ANDROID__ ? 'Saved in OpenDesk' : isExport ? 'Exported' : 'Saved';
+        const backup = out.backupError ? ' (Backup failed)' : out.backedUp ? ' (Backed up)' : '';
+        toast(`${verb}: ${out.name}${backup}`, actions);
+        await loadAllData().catch(() => toast('Saved, but the recent list could not refresh.'));
+      } catch (err) {
+        toast((committed ? 'Saved, but the display could not refresh: ' : 'Save failed: ') + err.message);
+      } finally {
+        if (!isExport) {
+          tab.pendingSaves--;
+          tab.saveFailed = !committed;
+          tab.dirty = !!(tab.pendingSaves || !committed || (tab.editVersion || 0) !== version);
+          syncHostDirtyFlag();
+          renderTabs();
+          updateTabCtxBar(tab);
+        }
+      }
+    };
+    tab.saveQueue = (tab.saveQueue || Promise.resolve()).then(write, write);
+    await tab.saveQueue;
   }
 });
 
@@ -1921,7 +2043,9 @@ function showContextMenu(x, y, items) {
   menu.className = 'od-menu';
   menu.onclick = (e) => e.stopPropagation();
   for (const it of items) {
+    if (it.windowsOnly && window.__OD_ANDROID__) continue;
     if (it === 'sep') {
+      if (!menu.lastElementChild || menu.lastElementChild.classList.contains('od-menu-sep')) continue;
       const sep = document.createElement('div');
       sep.className = 'od-menu-sep';
       menu.appendChild(sep);
@@ -1934,6 +2058,7 @@ function showContextMenu(x, y, items) {
     btn.onclick = () => { closeOpenMenus(); it.onClick(); };
     menu.appendChild(btn);
   }
+  if (menu.lastElementChild?.classList.contains('od-menu-sep')) menu.lastElementChild.remove();
   document.body.appendChild(menu);
   const vw = window.innerWidth, vh = window.innerHeight;
   const r = menu.getBoundingClientRect();
@@ -2013,14 +2138,19 @@ function closeTab(id) {
   const idx = state.tabs.findIndex(t => t.id === id);
   if (idx < 0) return;
   const tab = state.tabs[idx];
+  if (tab.pendingSaves) return toast('Wait for the save to finish before closing.');
   const doClose = () => {
+    if (tab.pendingSaves) return toast('Wait for the save to finish before closing.');
+    const currentIndex = state.tabs.indexOf(tab);
+    if (currentIndex < 0) return;
     if (tab.slowTimer) { clearTimeout(tab.slowTimer); tab.slowTimer = null; }
     if (tab._ro) { try { tab._ro.disconnect(); } catch {} tab._ro = null; }
+    tab.pdfReader?.abort();
     if (state.splitTab === id) state.splitTab = null;
     tab.pane.remove();
-    state.tabs.splice(idx, 1);
+    state.tabs.splice(currentIndex, 1);
     syncHostDirtyFlag();
-    const nextId = state.activeTab === id ? (state.tabs[Math.max(0, idx - 1)]?.id ?? null) : state.activeTab;
+    const nextId = state.activeTab === id ? (state.tabs[Math.max(0, currentIndex - 1)]?.id ?? null) : state.activeTab;
     activateTab(nextId);
     updateSidebarAndChrome();
   };
@@ -2066,13 +2196,13 @@ function updateTabCtxBar(tab) {
       { label: 'Open Local File…', kbd: 'Ctrl+O', onClick: openLocalFileDialog },
       { label: 'Browse PC Folders…', onClick: () => openBrowseSection() },
       'sep',
-      { label: 'Rename File…', disabled: !tab.filePath, onClick: () => renameLocalFile(tab.filePath) },
-      { label: 'Duplicate File', disabled: !tab.filePath, onClick: () => duplicateLocalFile(tab.filePath) },
+      { windowsOnly: true, label: 'Rename File…', disabled: !tab.filePath, onClick: () => renameLocalFile(tab.filePath) },
+      { windowsOnly: true, label: 'Duplicate File', disabled: !tab.filePath, onClick: () => duplicateLocalFile(tab.filePath) },
       { label: 'Backup & Restore (Locked)', disabled: true, onClick: () => {} },
-      { label: 'Show in File Explorer', disabled: !tab.filePath, onClick: () => api('/api/file/reveal', { path: tab.filePath }) },
+      { windowsOnly: true, label: 'Show in File Explorer', disabled: !tab.filePath, onClick: () => api('/api/file/reveal', { path: tab.filePath }) },
       { label: isSplit ? 'Exit Side-by-Side Split' : 'Open in Split View', disabled: state.tabs.length < 2, onClick: () => toggleSplitView(tab.id) },
       'sep',
-      { label: 'Move File to Recycle Bin…', danger: true, disabled: !tab.filePath, onClick: () => deleteLocalFile(tab.filePath) },
+      { windowsOnly: true, label: 'Move File to Recycle Bin…', danger: true, disabled: !tab.filePath, onClick: () => deleteLocalFile(tab.filePath) },
       { label: 'Return to Home', onClick: () => activateTab(null) },
       { label: 'Close Tab', kbd: 'Ctrl+W', onClick: () => closeTab(tab.id) }
     ]);
@@ -2091,10 +2221,10 @@ function updateTabCtxBar(tab) {
 }
 
 function getMobileModeLabel(tab) {
-  const mode = tab?.mobView || 'read';
+  const mode = tab?.mobView || 'fit';
   if (mode === 'fit') return 'Fit';
   if (mode === 'clean') return 'Reader';
-  const pct = Math.round((tab?.mobZoom || 0.90) * 100);
+  const pct = Math.round((tab?.viewScale || 0.90) * 100);
   return `${pct}%`;
 }
 
@@ -2108,7 +2238,11 @@ function updateMobileDocHeader() {
   if (badge) badge.innerHTML = appBadge(tab.key, 'app-badge-xs');
   ttl.textContent = tab.title || 'Document';
   if (dot) dot.style.display = tab.dirty ? 'inline-block' : 'none';
-  if (modeEl) modeEl.textContent = getMobileModeLabel(tab);
+  if (modeEl) modeEl.textContent = tab.pdfReader ? '' : getMobileModeLabel(tab);
+  const save = document.getElementById('btn-mob-save');
+  save.textContent = tab.pdfReader ? 'Edit PDF' : 'Save';
+  save.title = tab.pdfReader ? 'Open in PDF Studio' : 'Save document';
+  document.getElementById('btn-mob-right-drawer').style.display = tab.pdfReader ? 'none' : '';
 }
 
 function sendEngineShortcut(key, opts = {}) {
@@ -2155,71 +2289,39 @@ function applyResponsiveEngineViewport(tab, opts = {}) {
   const wrapH = wrap.clientHeight;
   if (!wrapW || !wrapH) return;
 
-  // Desktop widths (>= 960px and not Android WebView): 100% native 1:1 Rust engine viewport (zero scaling)
-  if (wrapW >= 960 && !window.__OD_ANDROID__) {
-    wrap.classList.remove('pan-mode');
-    stage.style.width = '100%';
-    stage.style.height = '100%';
-    tab.iframe.style.width = '100%';
-    tab.iframe.style.height = '100%';
-    tab.iframe.style.marginTop = '0px';
-    tab.iframe.style.transform = 'none';
-    return;
-  }
+  const mode = tab.mobView || 'fit';
+  const fit = mode === 'fit';
+  const crop = mode === 'clean' ? 92 : 0;
+  // Keep desktop widths native and fit narrow touch layouts before enabling manual pan.
+  const fitWidth = wrapW >= 900 ? wrapW : 960;
+  const scale = fit ? wrapW / fitWidth
+    : tab.mobZoom || (wrapW >= 900 ? 1 : crop ? 0.95 : 0.90);
+  // Let the engine fill tablets and shrink with the keyboard. Only pan
+  // when its minimum usable desktop canvas cannot fit at this zoom.
+  const width = fit ? fitWidth : Math.max(900, Math.ceil(wrapW / scale));
+  const height = Math.max(fit ? 0 : 320, Math.ceil(wrapH / scale)) + crop;
+  const pan = !fit && (Math.round(width * scale) > wrapW || Math.round((height - crop) * scale) > wrapH);
+  wrap.classList.toggle('pan-mode', pan);
+  stage.style.width = (fit ? wrapW : Math.max(wrapW, Math.round(width * scale))) + 'px';
+  stage.style.height = (fit ? wrapH : Math.max(wrapH, Math.round((height - crop) * scale))) + 'px';
+  tab.iframe.style.width = width + 'px';
+  tab.iframe.style.height = height + 'px';
+  tab.iframe.style.marginTop = -Math.round(crop * scale) + 'px';
+  tab.iframe.style.transform = scale === 1 ? 'none' : `scale(${scale})`;
+  tab.viewScale = scale;
 
-  // Mobile / Android Readable Reader & Pan Architecture:
-  // Avoid shrinking desktop 1024px UI to unreadable 0.35x micro-text!
-  // Default ('read') keeps crisp 90% readable scale & auto-centers onto the document/PDF page.
-  const mode = tab.mobView || 'read';
-  let logicalW = 900;
-  let scale = tab.mobZoom || (wrapW >= 720 ? 1.0 : 0.90);
-  let logicalH = Math.max(Math.ceil(wrapH / scale), 820);
-  let cropTop = 0;
-
-  if (mode === 'fit') {
-    logicalW = wrapW >= 820 ? Math.max(wrapW, 960) : 1024;
-    scale = Math.min(1, wrapW / logicalW);
-    logicalH = Math.ceil(wrapH / scale);
-    wrap.classList.remove('pan-mode');
-    stage.style.width = wrapW + 'px';
-    stage.style.height = wrapH + 'px';
-  } else if (mode === 'clean') {
-    // Pure Header + Document/PDF Canvas: hide the ~92px desktop Ribbon & sidebars via stage clip
-    logicalW = 900;
-    scale = tab.mobZoom || (wrapW >= 720 ? 1.0 : 0.95);
-    cropTop = 92;
-    logicalH = Math.max(Math.ceil(wrapH / scale) + cropTop, 920);
-    wrap.classList.add('pan-mode');
-    stage.style.width = Math.ceil(logicalW * scale) + 'px';
-    stage.style.height = Math.ceil((logicalH - cropTop) * scale) + 'px';
-  } else {
-    // 'read' (Default): Readable ~90% text with smooth touch pan + access to ribbon by scrolling top
-    logicalW = 900;
-    scale = tab.mobZoom || (wrapW >= 720 ? 1.0 : 0.90);
-    logicalH = Math.max(Math.ceil(wrapH / scale), 820);
-    wrap.classList.add('pan-mode');
-    stage.style.width = Math.ceil(logicalW * scale) + 'px';
-    stage.style.height = Math.ceil(logicalH * scale) + 'px';
-  }
-
-  tab.iframe.style.width = logicalW + 'px';
-  tab.iframe.style.height = logicalH + 'px';
-  tab.iframe.style.marginTop = cropTop ? (-Math.round(cropTop * scale) + 'px') : '0px';
-  tab.iframe.style.transform = Math.abs(scale - 1) > 0.002 ? `scale(${scale})` : 'none';
-
-  // Auto-center onto the document/PDF page on initial mount or mode change (Excel stays anchored left at Col A)
-  if ((opts.recenter || !tab._mobCentered) && mode !== 'fit') {
-    tab._mobCentered = true;
-    requestAnimationFrame(() => {
-      const targetX = tab.key === 'grid' ? 0 : Math.max(0, Math.round((stage.clientWidth - wrap.clientWidth) / 2));
-      wrap.scrollLeft = targetX;
-      if (opts.recenter) wrap.scrollTop = 0;
-    });
+  // Recenter on rotation or mode changes, never on a keyboard-only resize.
+  const layout = [wrapW, mode, scale].join('/');
+  if (opts.recenter || tab.viewportLayout !== layout) {
+    tab.viewportLayout = layout;
+    wrap.scrollLeft = tab.key === 'grid' ? 0 : Math.max(0, Math.round((stage.clientWidth - wrapW) / 2));
+    if (opts.recenter || fit) wrap.scrollTop = 0;
   }
   updateMobileDocHeader();
 }
 
 function closeMobileDrawers() {
+  document.querySelectorAll('[aria-controls^="mob-drawer-"]').forEach(button => button.setAttribute('aria-expanded', 'false'));
   document.getElementById('mob-drawer-left')?.classList.remove('open');
   document.getElementById('mob-drawer-right')?.classList.remove('open');
   document.getElementById('mob-drawer-backdrop')?.classList.remove('open');
@@ -2229,7 +2331,10 @@ function openMobileDrawer(side) {
   closeMobileDrawers();
   if (side === 'left') renderMobileLeftDrawer();
   else renderMobileRightDrawer();
-  document.getElementById(`mob-drawer-${side}`)?.classList.add('open');
+  const drawer = document.getElementById(`mob-drawer-${side}`);
+  drawer.classList.add('open');
+  drawer.querySelector('.mob-drawer-body').scrollTop = 0;
+  document.querySelectorAll(`[aria-controls="${drawer.id}"]`).forEach(button => button.setAttribute('aria-expanded', 'true'));
   document.getElementById('mob-drawer-backdrop')?.classList.add('open');
 }
 
@@ -2237,6 +2342,7 @@ function renderMobileLeftDrawer() {
   const el = document.getElementById('mob-drawer-left');
   if (!el) return;
   const isDark = state.status?.theme === 'dark';
+  const active = state.tabs.find(t => t.id === state.activeTab);
   const tabsHtml = state.tabs.length
     ? state.tabs.map(t => `
         <div style="display:flex;align-items:center;gap:4px;">
@@ -2247,7 +2353,7 @@ function renderMobileLeftDrawer() {
             </span>
             ${t.dirty ? '<span class="dirty-dot"></span>' : ''}
           </button>
-          <button class="btn btn-sm btn-ghost" data-md-close="${t.id}" title="Close tab" style="padding:0 8px;">✕</button>
+          <button class="btn btn-sm btn-ghost" data-md-close="${t.id}" title="Close tab" aria-label="Close document" style="min-width:40px;padding:0 8px;">✕</button>
         </div>`).join('')
     : '<div style="font-size:12px;color:var(--muted);padding:4px 2px;">No open documents</div>';
 
@@ -2257,7 +2363,7 @@ function renderMobileLeftDrawer() {
         <img src="/opendesk-logo.png" alt="" width="22" height="22">
         <strong>OpenDesk Menu</strong>
       </div>
-      <button class="btn btn-sm btn-ghost" onclick="closeMobileDrawers()">✕</button>
+      <button class="btn btn-sm btn-ghost" aria-label="Close menu" onclick="closeMobileDrawers()">✕</button>
     </div>
     <div class="mob-drawer-body">
       <div>
@@ -2267,10 +2373,13 @@ function renderMobileLeftDrawer() {
       <div>
         <div class="mob-drawer-sec-lbl">File Actions</div>
         <div class="mob-drawer-list">
-          <button class="mob-drawer-item" id="mdl-save">${I.download} <span>Save Document (Ctrl+S)</span></button>
+          ${active ? `<button class="mob-drawer-item" id="mdl-save">${active.pdfReader ? 'Edit PDF' : 'Save document'}</button>` : ''}
+          ${active?.key === 'pdf' && active.filePath && !active.pdfReader && window.__OD_ANDROID__ ? '<button class="mob-drawer-item" id="mdl-read">Read PDF</button>' : ''}
+          ${window.__OD_ANDROID__ && active?.filePath ? `<button class="mob-drawer-item" id="mdl-copy" ${active.dirty ? 'disabled' : ''}>${I.download} <span>${active.dirty ? 'Save changes before copying' : 'Save a copy to device…'}</span></button>` : ''}
           <button class="mob-drawer-item" id="mdl-new">${I.plus} <span>New Document…</span></button>
           <button class="mob-drawer-item" id="mdl-open">${I.folder} <span>Open Local File…</span></button>
-          <button class="mob-drawer-item" id="mdl-home">${I.home} <span>Return to Home Hub</span></button>
+          <button class="mob-drawer-item" id="mdl-home">${I.home} <span>Home</span></button>
+          <button class="mob-drawer-item" id="mdl-browse">${I.drive} <span>Browse files</span></button>
         </div>
       </div>
       <div>
@@ -2295,8 +2404,25 @@ function renderMobileLeftDrawer() {
   `;
 
   el.querySelectorAll('[data-md-tab]').forEach(b => b.onclick = () => { closeMobileDrawers(); activateTab(b.dataset.mdTab); });
-  el.querySelectorAll('[data-md-close]').forEach(b => b.onclick = () => { closeTab(b.dataset.mdClose); renderMobileLeftDrawer(); });
-  el.querySelector('#mdl-save').onclick = () => { closeMobileDrawers(); if (!sendEngineShortcut('s', { ctrlKey: true })) toast('Tap Save inside document'); else toast('Saving document…'); };
+  el.querySelectorAll('[data-md-close]').forEach(b => b.onclick = () => {
+    closeMobileDrawers();
+    closeTab(b.dataset.mdClose);
+  });
+  el.querySelector('#mdl-save')?.addEventListener('click', () => {
+    closeMobileDrawers();
+    document.getElementById('btn-mob-save').click();
+  });
+  el.querySelector('#mdl-browse').onclick = () => { closeMobileDrawers(); openBrowseSection(); };
+  el.querySelector('#mdl-read')?.addEventListener('click', () => {
+    closeMobileDrawers();
+    if (active.dirty || active.pendingSaves) return toast('Save your changes before switching to the reader.');
+    if (!active.ready || active.readPending || active.needsLoadFile) return toast('Wait for the document to open.');
+    openPdfReader(active);
+  });
+  el.querySelector('#mdl-copy')?.addEventListener('click', () => {
+    closeMobileDrawers();
+    window.saveDeviceCopy(active.filePath);
+  });
   el.querySelector('#mdl-new').onclick = () => { closeMobileDrawers(); showCreateNewModal(); };
   el.querySelector('#mdl-open').onclick = () => { closeMobileDrawers(); openLocalFileDialog(); };
   el.querySelector('#mdl-home').onclick = () => { closeMobileDrawers(); state.sec = 'home'; activateTab(null); };
@@ -2311,29 +2437,29 @@ function renderMobileRightDrawer() {
   const el = document.getElementById('mob-drawer-right');
   if (!el) return;
   const tab = state.tabs.find(t => t.id === state.activeTab);
-  const mode = tab?.mobView || 'read';
-  const zoomPct = Math.round((tab?.mobZoom || (mode === 'clean' ? 0.95 : 0.90)) * 100);
+  const mode = tab?.mobView || 'fit';
+  const zoomPct = Math.round((tab?.viewScale || 0.90) * 100);
   const isFs = document.body.classList.contains('od-mobile-fs');
 
   el.innerHTML = `
     <div class="mob-drawer-hd">
       <strong>Reader &amp; Engine Tools</strong>
-      <button class="btn btn-sm btn-ghost" onclick="closeMobileDrawers()">✕</button>
+      <button class="btn btn-sm btn-ghost" aria-label="Close menu" onclick="closeMobileDrawers()">✕</button>
     </div>
     <div class="mob-drawer-body">
       <div>
         <div class="mob-drawer-sec-lbl">Viewport Mode</div>
         <div class="mob-drawer-list" style="gap:7px;">
           <button class="mob-preset-card ${mode === 'read' ? 'active' : ''}" data-mr-mode="read">
-            <strong>Readable Focus (Recommended)</strong>
-            <span>Crisp ~90% text size, centered on page with touch pan</span>
+            <strong>Zoomed view</strong>
+            <span>Enlarge the workspace and pan across it</span>
           </button>
           <button class="mob-preset-card ${mode === 'clean' ? 'active' : ''}" data-mr-mode="clean">
             <strong>Clean Reader (Hide Ribbon)</strong>
             <span>Hides top desktop Ribbon so only PDF / page content fills screen</span>
           </button>
           <button class="mob-preset-card ${mode === 'fit' ? 'active' : ''}" data-mr-mode="fit">
-            <strong>Full Ribbon Overview (Fit Width)</strong>
+            <strong>Fit to screen</strong>
             <span>Zooms out to show all Ribbon tabs across the full width at once</span>
           </button>
         </div>
@@ -2342,10 +2468,10 @@ function renderMobileRightDrawer() {
       <div>
         <div class="mob-drawer-sec-lbl">Zoom &amp; Screen</div>
         <div class="mob-zoom-row">
-          <button class="btn btn-sm" id="mr-zout">−</button>
+          <button class="btn btn-sm" id="mr-zout" ${mode === 'fit' ? 'disabled' : ''} aria-label="Zoom out">−</button>
           <span class="mob-zoom-val" id="mr-zval">${mode === 'fit' ? 'Fit' : zoomPct + '%'}</span>
           <button class="btn btn-sm" id="mr-zin">+</button>
-          <button class="btn btn-sm" id="mr-zreset">90%</button>
+          <button class="btn btn-sm" id="mr-zreset">Fit</button>
         </div>
         <div class="mob-tool-grid" style="margin-top:8px;">
           <button class="mob-tool-btn" id="mr-center">⌖ Center Page</button>
@@ -2388,17 +2514,23 @@ function renderMobileRightDrawer() {
   });
   const setZoom = (next) => {
     if (!tab) return;
-    if (tab.mobView === 'fit') tab.mobView = 'read';
-    tab.mobZoom = Math.max(0.50, Math.min(1.60, Number(next.toFixed(2))));
+    const width = tab.pane.querySelector('.doc-frame-wrap').clientWidth;
+    const minimum = width >= 900 ? 1 : width / 960;
+    if (next <= minimum) {
+      tab.mobView = 'fit';
+      tab.mobZoom = null;
+    } else {
+      if (tab.mobView !== 'clean') tab.mobView = 'read';
+      tab.mobZoom = Math.min(1.60, Number(next.toFixed(2)));
+    }
     applyResponsiveEngineViewport(tab);
     renderMobileRightDrawer();
   };
-  el.querySelector('#mr-zout').onclick = () => setZoom((tab?.mobZoom || 0.90) - 0.10);
-  el.querySelector('#mr-zin').onclick = () => setZoom((tab?.mobZoom || 0.90) + 0.10);
-  el.querySelector('#mr-zreset').onclick = () => setZoom(0.90);
+  el.querySelector('#mr-zout').onclick = () => setZoom((tab?.viewScale || 0.90) - 0.10);
+  el.querySelector('#mr-zin').onclick = () => setZoom((tab?.viewScale || 0.90) + 0.10);
+  el.querySelector('#mr-zreset').onclick = () => setZoom(0);
   el.querySelector('#mr-center').onclick = () => {
     if (!tab) return;
-    if (tab.mobView === 'fit') tab.mobView = 'read';
     applyResponsiveEngineViewport(tab, { recenter: true });
     closeMobileDrawers();
   };
@@ -2426,6 +2558,7 @@ function renderMobileRightDrawer() {
 
 function mountRealRustIframe(tab, forceWebgl = false) {
   if (tab.loadedIframe) return;
+  tab._ro?.disconnect();
   tab.loadedIframe = true;
   // Default to universal GPU WebGL2 (ANGLE D3D11) across ALL 4 modules (Word, Excel, Deck, PDF) so Windows laptops never stall in WebGPU adapter init
   const gpuPref = state.status?.gpuMode || 'webgl';
@@ -2434,7 +2567,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
   const extra = (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.4')}`;
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.5')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">
@@ -2459,6 +2592,19 @@ function mountRealRustIframe(tab, forceWebgl = false) {
     </div>
   `;
   tab.iframe = tab.pane.querySelector('iframe');
+  tab.iframe.addEventListener('load', () => {
+    // Touch events inside the editor belong to its document, outside the shell.
+    const doc = tab.iframe?.contentDocument;
+    if (!doc) return;
+    // These WASM canvases allocate one pixel per CSS pixel on Android. Applying
+    // the phone's density again inside the engine enlarges and clips its UI.
+    const win = doc.defaultView;
+    if (window.__OD_ANDROID__ && matchMedia('(pointer: coarse)').matches && win.devicePixelRatio > 1) {
+      Object.defineProperty(win, 'devicePixelRatio', { configurable: true, value: 1 });
+      win.dispatchEvent(new Event('resize'));
+    }
+    watchMenuSwipe(doc, tab);
+  });
   const wrap = tab.pane.querySelector('.doc-frame-wrap');
   if (wrap && typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(() => applyResponsiveEngineViewport(tab));
@@ -2533,7 +2679,59 @@ function renderTabDownloader(tab, mod) {
   }
 }
 
+function editPdf(tab) {
+  tab.pdfReader.abort();
+  tab.pdfReader = null;
+  tab.ready = false;
+  tab.needsLoadFile = !!tab.filePath;
+  mountRealRustIframe(tab);
+  updateMobileDocHeader();
+}
+
+async function openPdfReader(tab) {
+  tab._ro?.disconnect();
+  tab.iframe = null;
+  tab.loadedIframe = false;
+  tab.ready = false;
+  const reader = new AbortController();
+  tab.pdfReader = reader;
+  tab.pane.innerHTML = '<div class="dl-center" role="status">Opening PDF…</div>';
+  updateMobileDocHeader();
+  try {
+    const { showPdf } = await import('./android-pdf.js');
+    if (reader.signal.aborted) return;
+    // PDF.js transfers its buffer to a worker. Keep in-memory originals for Edit.
+    let bytes = tab.memoryBytes?.slice(0);
+    if (!bytes) {
+      const pending = tab.prefetchPromise;
+      tab.prefetchPromise = null;
+      const response = await (pending || fetch('/api/file/read', {
+        method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ path: tab.filePath })
+      }));
+      if (!response?.ok) throw new Error('PDF unavailable');
+      bytes = await response.arrayBuffer();
+    }
+    if (reader.signal.aborted) return;
+    await showPdf(tab.pane, bytes, reader.signal);
+    if (!reader.signal.aborted) tab.ready = true;
+  } catch (error) {
+    if (reader.signal.aborted) return;
+    toast('Opening this file in PDF Studio.');
+    editPdf(tab);
+  }
+}
+
 function openAppTab(key, opts = {}) {
+  // Recheck paths from Recent, session restore and external launch requests.
+  if (opts.filePath || opts.memoryBytes) {
+    const name = opts.filePath || opts.memoryName;
+    key = detectAppFromPath(name);
+    if (!key) {
+      toast('Unsupported document format: ' + baseName(name));
+      return;
+    }
+  }
   const mod = state.status.modules.find(m => m.key === key);
   if (!mod) return;
 
@@ -2580,7 +2778,10 @@ function openAppTab(key, opts = {}) {
   state.tabs.push(tab);
   try { localStorage.setItem('opendesk_last_app', key); } catch {}
 
-  if (mod.installed) {
+  if (key === 'pdf' && window.__OD_ANDROID__ && (opts.filePath || opts.memoryBytes)
+      && (matchMedia('(pointer: coarse)').matches || innerWidth <= 768)) {
+    openPdfReader(tab);
+  } else if (mod.installed) {
     mountRealRustIframe(tab);
   } else {
     renderTabDownloader(tab, mod);
@@ -2594,8 +2795,9 @@ function openAppTab(key, opts = {}) {
 async function openInMemoryFile(file) {
   if (!file) return;
   try {
-    const bytes = await file.arrayBuffer();
     const appKey = detectAppFromPath(file.name);
+    if (!appKey) return toast('Unsupported document format: ' + file.name);
+    const bytes = await file.arrayBuffer();
     openAppTab(appKey, { memoryBytes: bytes, memoryName: file.name, forceNew: true });
     toast(`Opened ${file.name}`);
   } catch (err) {
@@ -2701,6 +2903,7 @@ function refreshAllViews(phaseChanged = true) {
   for (const tab of state.tabs) {
     const mod = state.status.modules.find(m => m.key === tab.key);
     if (!mod) continue;
+    if (tab.pdfReader) continue;
     if (mod.installed && !tab.loadedIframe) {
       tab.pane.dataset.dlMounted = '';
       mountRealRustIframe(tab);
@@ -2752,6 +2955,7 @@ function closeSetupWizard(markDone = true) {
   } else {
     renderHome();
   }
+  if (typeof schedulePostSetupStartupTasks === 'function') schedulePostSetupStartupTasks();
 }
 
 function renderSetupOverlay() {
@@ -3058,18 +3262,21 @@ function showFileRowContextMenu(ev, filePath, appKey, isRecent = false) {
   const pinned = !!recItem?.pinned;
   const items = [
     { label: 'Open in New Tab', onClick: () => openLocalFilePath(filePath, appKey) },
-    { label: 'Open with Default App', onClick: () => api('/api/file/open-default', { path: filePath }) },
+    { windowsOnly: true, label: 'Open with Default App', onClick: () => api('/api/file/open-default', { path: filePath }) },
     'sep',
     { label: pinned ? 'Unpin from Starred' : 'Pin to Starred', onClick: () => togglePin(filePath) },
-    { label: 'Rename…', onClick: () => renameLocalFile(filePath) },
-    { label: 'Duplicate Copy', onClick: () => duplicateLocalFile(filePath) },
-    { label: 'Show in File Explorer', onClick: () => api('/api/file/reveal', { path: filePath }) },
+    { windowsOnly: true, label: 'Rename…', onClick: () => renameLocalFile(filePath) },
+    { windowsOnly: true, label: 'Duplicate Copy', onClick: () => duplicateLocalFile(filePath) },
+    { windowsOnly: true, label: 'Show in File Explorer', onClick: () => api('/api/file/reveal', { path: filePath }) },
     'sep'
   ];
+  if (window.__OD_ANDROID__) {
+    items.push({ label: 'Save a copy…', onClick: () => window.saveDeviceCopy(filePath) });
+  }
   if (isRecent) {
     items.push({ label: 'Remove from Recent List', onClick: () => removeRecent(filePath) });
   }
-  items.push({ label: 'Move File to Recycle Bin…', danger: true, onClick: () => deleteLocalFile(filePath) });
+  items.push({ windowsOnly: true, label: 'Move File to Recycle Bin…', danger: true, onClick: () => deleteLocalFile(filePath) });
   showContextMenu(ev.clientX, ev.clientY, items);
 }
 
@@ -3202,7 +3409,7 @@ function renderDocumentTable(mode) {
           : 'Browse files on your PC, open an existing DOCX, XLSX, PPTX, or PDF, or create a new document.'}
       </div>
       <div style="display:flex;gap:8px;margin-top:6px;">
-        <button class="btn btn-p btn-sm" onclick="openBrowseSection()">${I.drive} Browse PC</button>
+        <button class="btn btn-p btn-sm" onclick="openBrowseSection()">${I.drive} ${window.__OD_ANDROID__ ? 'Browse' : 'Browse PC'}</button>
         <button class="btn btn-sm" onclick="openLocalFileDialog()">${I.folder} Open Local File</button>
         <button class="btn btn-sm" onclick="showCreateNewModal()">${I.plus} New Document</button>
       </div>
@@ -3220,11 +3427,11 @@ function renderDocumentTable(mode) {
     </tr></thead>
     <tbody>
       ${rows.map(r => {
-        const m = APP_META[r.appKey] || APP_META.word;
+        const m = APP_META[detectAppFromPath(r.name)] || { short: 'Unsupported' };
         return `<tr data-open-path="${esc(r.path)}" data-open-app="${r.appKey}" data-is-recent="1">
           <td>
             <div class="file-cell">
-              ${appBadge(r.appKey, 'app-badge-sm')}
+              ${fileBadge(r.name)}
               <div style="min-width:0;">
                 <div class="file-name"><span>${esc(r.name)}</span>${!r.exists ? `<span class="badge-cloud" style="background:var(--err-s);color:var(--err);">Missing</span>` : ''}</div>
                 <div class="file-dir">${esc(r.dir)}</div>
@@ -3266,7 +3473,7 @@ function wireTableActions(container) {
   container.querySelectorAll('[data-act-del]').forEach(b => b.onclick = () => deleteLocalFile(b.dataset.actDel));
   container.querySelectorAll('[data-act-more]').forEach(b => b.onclick = (ev) => {
     const rc = b.getBoundingClientRect();
-    showFileRowContextMenu({ preventDefault(){}, stopPropagation(){ ev.stopPropagation(); }, clientX: rc.left - 140, clientY: rc.bottom + 4 }, b.dataset.actMore, b.dataset.actApp, true);
+    showFileRowContextMenu({ preventDefault(){}, stopPropagation(){ ev.stopPropagation(); }, clientX: rc.left - 140, clientY: rc.bottom + 4 }, b.dataset.actMore, b.dataset.actApp, b.closest('tr')?.dataset.isRecent === '1');
   });
 }
 
@@ -3574,7 +3781,7 @@ async function exportStarterExtension() {
   if (r.cancelled) return;
   if (r.saved) {
     toast(`Starter extension kit exported to ${r.path}`, [
-      { label: 'Show Folder', onClick: () => api('/api/file/reveal', { path: r.path }) }
+      { windowsOnly: true, label: 'Show Folder', onClick: () => api('/api/file/reveal', { path: r.path }) }
     ]);
   } else {
     toast(r.error || 'Could not export starter kit');
@@ -3696,7 +3903,7 @@ function renderHome() {
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-sm" onclick="openAppTab('pdf')">Open PDF Studio</button>
-            <button class="btn btn-sm" onclick="openBrowseSection()">${I.drive} Browse PC</button>
+            <button class="btn btn-sm" onclick="openBrowseSection()">${I.drive} ${window.__OD_ANDROID__ ? 'Browse' : 'Browse PC'}</button>
             <button class="btn btn-sm" onclick="state.sec='extensions';renderHome();">${I.puzzle} Extensions</button>
           </div>
         </div>
@@ -3707,7 +3914,7 @@ function renderHome() {
           <div class="office-underline-tabs">
             <button class="office-utab ${state.homeListMode === 'recent' ? 'active' : ''}" onclick="state.homeListMode='recent';renderHome();">Recent (${state.recent.length})</button>
             <button class="office-utab ${state.homeListMode === 'starred' ? 'active' : ''}" onclick="state.homeListMode='starred';renderHome();">Pinned (${state.recent.filter(r=>r.pinned).length})</button>
-            <button class="office-utab" onclick="openBrowseSection()">Browse PC</button>
+            <button class="office-utab" onclick="openBrowseSection()">${window.__OD_ANDROID__ ? 'Browse' : 'Browse PC'}</button>
           </div>
           <div style="display:flex;align-items:center;gap:8px;padding:6px 0;">
             <div class="filter-pills">
@@ -3817,7 +4024,7 @@ function renderHome() {
                   <tr data-open-path="${esc(e.path)}" data-open-app="${e.appKey}" data-is-recent="0">
                     <td>
                       <div class="file-cell">
-                        ${appBadge(e.appKey, 'app-badge-sm')}
+                        ${fileBadge(e.name)}
                         <div class="file-name"><span>${esc(e.name)}</span></div>
                       </div>
                     </td>
@@ -3826,6 +4033,7 @@ function renderHome() {
                     <td style="color:var(--muted);">${fmtBytes(e.size)}</td>
                     <td style="text-align:right;">
                       <div class="row-actions" onclick="event.stopPropagation()">
+                        <button class="row-act" title="More Actions" data-act-more="${esc(e.path)}" data-act-app="${esc(e.appKey)}">${I.more}</button>
                         <button class="row-act" title="Rename File" data-act-ren="${esc(e.path)}">${I.edit}</button>
                         <button class="row-act" title="Duplicate File" data-act-dup="${esc(e.path)}">${I.copy}</button>
                         <button class="row-act" title="Show in File Explorer" data-act-rev="${esc(e.path)}">${I.ext}</button>
@@ -3865,7 +4073,7 @@ function renderHome() {
           <div class="ws-sub">${isStar ? 'Pinned files for immediate one-click access across sessions.' : 'Documents opened, edited, or saved locally in OpenDesk.'}</div>
         </div>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-sm" onclick="openBrowseSection()">${I.drive} Browse PC</button>
+          <button class="btn btn-sm" onclick="openBrowseSection()">${I.drive} ${window.__OD_ANDROID__ ? 'Browse' : 'Browse PC'}</button>
           <button class="btn btn-sm" onclick="openLocalFileDialog()">${I.folder} Open Local File</button>
           ${!isStar && state.recent.some(r => !r.pinned) ? `<button class="btn btn-sm" onclick="clearUnpinnedRecent()">Clear Unpinned</button>` : ''}
         </div>
@@ -3877,7 +4085,7 @@ function renderHome() {
               `<button class="pill ${state.filterApp === k ? 'active' : ''}" onclick="state.filterApp='${k}';renderHome();">${lbl}</button>`
             ).join('')}
           </div>
-          <span style="font-size:11.5px;color:var(--muted);">Click a row to open · Right-click for Rename, Duplicate &amp; Recycle Bin</span>
+          <span style="font-size:11.5px;color:var(--muted);">${window.__OD_ANDROID__ ? 'Tap a file to open · Use More for a device copy' : 'Click a row to open · Right-click for Rename, Duplicate &amp; Recycle Bin'}</span>
         </div>
         ${renderDocumentTable(isStar ? 'starred' : 'recent')}
       </div>
@@ -4123,13 +4331,15 @@ api.toast('My Custom Utility extension activated!');</textarea>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-sm" id="btn-win-defaults">${I.ext} Open Windows Default Apps</button>
-          <button class="btn btn-p btn-sm" id="btn-set-all-def">${I.check} Set OpenDesk Default for All</button>
+          ${s.storeManaged ? '' : `<button class="btn btn-p btn-sm" id="btn-set-all-def">${I.check} Set OpenDesk Default for All</button>`}
         </div>
       </div>
 
       <div class="card" style="background:var(--brand-s);border-color:var(--brand);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
         <div style="font-size:12.5px;line-height:1.5;">
-          <strong>How Default Apps Work on Windows 10 &amp; 11:</strong> Clicking <strong>Enable Default</strong> registers OpenDesk's Word, Excel, Presentation, or PDF engine immediately in Windows Registry (<code>OpenWithProgids</code> + <code>RegisteredApplications</code>) and refreshes File Explorer. If Windows locks an extension with another app (like Edge for PDF), click <strong>Open Windows Default Apps</strong> to confirm OpenDesk with one click.
+          ${s.storeManaged
+            ? '<strong>Microsoft Store File Associations:</strong> Supported formats (.docx, .xlsx, .pptx, .pdf, .odt, .ods, .odp, .csv, .rtf, .txt, .md) are natively declared via MSIX manifest. Click <strong>Open Windows Default Apps</strong> to manage your default handlers.'
+            : '<strong>How Default Apps Work on Windows 10 &amp; 11:</strong> Clicking <strong>Enable Default</strong> registers OpenDesk\'s Word, Excel, Presentation, or PDF engine immediately in Windows Registry (<code>OpenWithProgids</code> + <code>RegisteredApplications</code>) and refreshes File Explorer. If Windows locks an extension with another app (like Edge for PDF), click <strong>Open Windows Default Apps</strong> to confirm OpenDesk with one click.'}
         </div>
       </div>
 
@@ -4161,11 +4371,11 @@ api.toast('My Custom Utility extension activated!');</textarea>
       </div>
     `;
     document.getElementById('btn-win-defaults').onclick = () => api('/api/associations/open-windows-settings', {});
-    document.getElementById('btn-set-all-def').onclick = async () => {
+    document.getElementById('btn-set-all-def')?.addEventListener('click', async () => {
       state.associations = await api('/api/associations/set', { key: 'all', enable: true });
       toast('Registered OpenDesk for Word, Excel, Presentation & PDF');
       renderHome();
-    };
+    });
     c.querySelectorAll('[data-assoc-key]').forEach(btn => {
       btn.onclick = async () => {
         const enable = btn.dataset.assocEn === '1';
@@ -4258,9 +4468,9 @@ api.toast('My Custom Utility extension activated!');</textarea>
           <div class="ws-sub">Install, verify, or remove individual offline engines (Word, Excel, Presentation, PDF) and update OpenDesk in place.</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-sm" onclick="openSetupWizard()">Open Component Setup Wizard</button>
+          ${s.storeManaged ? '' : '<button class="btn btn-sm" onclick="openSetupWizard()">Open Component Setup Wizard</button>'}
           <button class="btn btn-sm" id="btn-chk-self">${I.refresh} Check Suite Update</button>
-          <button class="btn btn-p btn-sm" onclick="startInstall('all')">${I.download} Install All Engines</button>
+          ${s.storeManaged ? '' : `<button class="btn btn-p btn-sm" onclick="startInstall('all')">${I.download} Install All Engines</button>`}
         </div>
       </div>
 
@@ -4268,7 +4478,7 @@ api.toast('My Custom Utility extension activated!');</textarea>
         <div>
           <strong>OpenDesk Enterprise Host v${esc(s.version)}</strong>
           <div style="font-size:12px;color:var(--muted);margin-top:2px;">${esc(s.engine)}</div>
-          <div id="self-upd-msg" style="font-size:12.5px;color:var(--text2);margin-top:5px;">Click "Check Suite Update" to check for newer OpenDesk releases (updates both EXE and UI in place).</div>
+          <div id="self-upd-msg" style="font-size:12.5px;color:var(--text2);margin-top:5px;">${s.storeManaged ? 'Installed via Microsoft Store — automatic application updates are delivered safely through Microsoft Store.' : 'Click "Check Suite Update" to check for newer OpenDesk releases (updates both EXE and UI in place).'}</div>
         </div>
         <button class="btn btn-p btn-sm" id="btn-apply-self" style="display:none;">Update OpenDesk In Place</button>
       </div>
@@ -4440,12 +4650,12 @@ api.toast('My Custom Utility extension activated!');</textarea>
       paneHtml = `
         <h2 class="settings-pane-h">Documents &amp; Local Backup</h2>
         <div class="settings-pane-sub">All files stay locally on your device. Atomic writes and versioned snapshots prevent data loss.</div>
-        <div class="setting-row">
+        <div class="setting-row windows-only">
           <div style="min-width:0;"><strong>Default Documents Folder</strong><div class="code-pill" style="margin-top:4px;">${esc(s.defaultSaveDir)}</div></div>
           <button class="btn btn-sm" id="btn-br-save">Browse…</button>
         </div>
         <div class="setting-row">
-          <div><strong>Auto-Backup on Every Save</strong><div style="font-size:12px;color:var(--muted);">Creates a BCrypt SHA-256 verified local snapshot on every document save</div></div>
+          <div><strong>Auto-Backup on Every Save</strong><div style="font-size:12px;color:var(--muted);">Keeps a local snapshot each time you save a document</div></div>
           <button class="btn btn-sm ${s.autoBackupOnSave ? 'btn-p' : ''}" id="btn-set-autobk">${s.autoBackupOnSave ? 'Enabled' : 'Disabled'}</button>
         </div>
         <div class="setting-row">
@@ -4454,7 +4664,7 @@ api.toast('My Custom Utility extension activated!');</textarea>
             ${[25, 50, 100, 150].map(n => `<option value="${n}" ${s.backupRetention == n ? 'selected' : ''}>Keep ${n} snapshots</option>`).join('')}
           </select>
         </div>
-        <div class="setting-row">
+        <div class="setting-row windows-only">
           <div style="min-width:0;"><strong>Local Backup Folder</strong><div class="code-pill" style="margin-top:4px;">${esc(s.backupDir)}</div></div>
           <button class="btn btn-sm" id="btn-br-bk">Browse…</button>
         </div>
@@ -4490,11 +4700,11 @@ api.toast('My Custom Utility extension activated!');</textarea>
           <div><strong>Strict Offline Mode</strong><div style="font-size:12px;color:var(--muted);">Blocks all outbound update checks and optional cloud requests completely</div></div>
           <button class="btn btn-sm ${s.offlineMode ? 'btn-p' : ''}" id="btn-set-offline">${s.offlineMode ? 'Active' : 'Off'}</button>
         </div>
-        <div class="setting-row">
+        <div class="setting-row windows-only">
           <div><strong>Default Windows File Associations</strong><div style="font-size:12px;color:var(--muted);">${defRegCount}/4 office engines registered for DOCX, XLSX, PPTX &amp; PDF in File Explorer</div></div>
           <button class="btn btn-sm btn-p" onclick="state.sec='defaults';renderHome();">Configure Default Apps</button>
         </div>
-        <div class="setting-row">
+        <div class="setting-row windows-only">
           <div style="min-width:0;"><strong>Local User Data Directory</strong><div class="code-pill" style="margin-top:4px;">${esc(s.dataDir)}</div></div>
           <button class="btn btn-sm" onclick="api('/api/open-data-dir',{})">Open Folder</button>
         </div>
@@ -4790,17 +5000,17 @@ document.querySelectorAll('#menubar .menu-btn').forEach(btn => {
         { label: 'Templates Gallery', onClick: () => { state.sec = 'templates'; activateTab(null); } },
         'sep',
         { label: 'Backup & Restore (Locked — Coming Soon)', disabled: true, onClick: () => {} },
-        { label: 'Default File Associations', onClick: () => { state.sec = 'defaults'; activateTab(null); } },
+        { windowsOnly: true, label: 'Default File Associations', onClick: () => { state.sec = 'defaults'; activateTab(null); } },
         'sep',
         { label: 'Exit OpenDesk', kbd: 'Ctrl+Q', danger: true, onClick: showExitModal }
       ];
     } else if (m === 'edit') {
       items = [
-        { label: 'Rename Active File…', disabled: !active?.filePath, onClick: () => renameLocalFile(active.filePath) },
-        { label: 'Duplicate Active File', disabled: !active?.filePath, onClick: () => duplicateLocalFile(active.filePath) },
-        { label: 'Show Active File in Explorer', disabled: !active?.filePath, onClick: () => api('/api/file/reveal', { path: active.filePath }) },
+        { windowsOnly: true, label: 'Rename Active File…', disabled: !active?.filePath, onClick: () => renameLocalFile(active.filePath) },
+        { windowsOnly: true, label: 'Duplicate Active File', disabled: !active?.filePath, onClick: () => duplicateLocalFile(active.filePath) },
+        { windowsOnly: true, label: 'Show Active File in Explorer', disabled: !active?.filePath, onClick: () => api('/api/file/reveal', { path: active.filePath }) },
         'sep',
-        { label: 'Move Active File to Recycle Bin…', danger: true, disabled: !active?.filePath, onClick: () => deleteLocalFile(active.filePath) }
+        { windowsOnly: true, label: 'Move Active File to Recycle Bin…', danger: true, disabled: !active?.filePath, onClick: () => deleteLocalFile(active.filePath) }
       ];
     } else if (m === 'view') {
       items = [
@@ -4823,7 +5033,7 @@ document.querySelectorAll('#menubar .menu-btn').forEach(btn => {
         'sep',
         { label: 'PDF Studio & Local OCR', onClick: () => openAppTab('pdf') },
         { label: 'Backup & Restore (Locked — Coming Soon)', onClick: () => { state.sec = 'backups'; activateTab(null); } },
-        { label: 'Default Windows File Associations', onClick: () => { state.sec = 'defaults'; activateTab(null); } },
+        { windowsOnly: true, label: 'Default Windows File Associations', onClick: () => { state.sec = 'defaults'; activateTab(null); } },
         { label: 'Enterprise Server & SSO', onClick: () => { state.sec = 'enterprise'; activateTab(null); } },
         'sep',
         { label: 'Updates & Offline Rust Engines', onClick: () => { state.sec = 'updates'; activateTab(null); } },
@@ -4873,14 +5083,40 @@ document.getElementById('mob-new').onclick = showCreateNewModal;
 document.getElementById('mob-open').onclick = openLocalFileDialog;
 document.getElementById('mob-backups').onclick = () => { state.sec = 'extensions'; activateTab(null); };
 document.getElementById('mob-settings').onclick = () => { state.sec = 'settings'; activateTab(null); };
-document.getElementById('btn-mob-left-drawer')?.addEventListener('click', () => openMobileDrawer('left'));
+document.getElementById('btn-mob-home-menu').addEventListener('click', () => openMobileDrawer('left'));
+document.getElementById('btn-mob-left-drawer').addEventListener('click', () => openMobileDrawer('left'));
 document.getElementById('btn-mob-right-drawer')?.addEventListener('click', () => openMobileDrawer('right'));
 document.getElementById('mob-hdr-title-tap')?.addEventListener('click', () => openMobileDrawer('left'));
 document.getElementById('btn-mob-save')?.addEventListener('click', () => {
+  const active = state.tabs.find(t => t.id === state.activeTab);
+  if (active?.pdfReader) return editPdf(active);
   if (!sendEngineShortcut('s', { ctrlKey: true })) toast('Open a document first');
   else toast('Saving document locally…');
 });
 document.getElementById('mob-drawer-backdrop')?.addEventListener('click', closeMobileDrawers);
+function watchMenuSwipe(root, tab) {
+  let start;
+  root.addEventListener('touchstart', event => {
+    start = null;
+    if (event.touches.length !== 1 || document.querySelector('.mob-drawer.open')) return;
+    if (!document.querySelector('.mobile-nav').offsetWidth && !document.getElementById('mob-doc-header').offsetWidth) return;
+    const point = event.touches[0];
+    const scale = tab?.viewScale || 1;
+    const x = point.clientX * scale + (tab?.iframe?.getBoundingClientRect().left || 0);
+    if (x > 44 || event.target.closest('.pdf-scroll')?.scrollLeft > 0) return;
+    start = { x: point.clientX, y: point.clientY, scale };
+  }, { passive: true, capture: true });
+  root.addEventListener('touchcancel', () => { start = null; }, { passive: true, capture: true });
+  root.addEventListener('touchend', event => {
+    if (!start) return;
+    const point = event.changedTouches[0];
+    const dx = (point.clientX - start.x) * start.scale;
+    const dy = Math.abs(point.clientY - start.y) * start.scale;
+    start = null;
+    if (dx > 48 && dx > dy * 2) openMobileDrawer('left');
+  }, { passive: true, capture: true });
+}
+watchMenuSwipe(document.querySelector('.shell'));
 ['left', 'right'].forEach((side) => {
   const dr = document.getElementById(`mob-drawer-${side}`);
   if (!dr) return;
@@ -4916,7 +5152,7 @@ document.getElementById('tabs').oncontextmenu = (e) => {
   if (!tab) return;
   showContextMenu(e.clientX, e.clientY, [
     { label: state.splitTab === tid ? 'Exit Split View' : 'Open in Split View', disabled: state.tabs.length < 2, onClick: () => toggleSplitView(tid) },
-    { label: 'Show in File Explorer', disabled: !tab.filePath, onClick: () => api('/api/file/reveal', { path: tab.filePath }) },
+    { windowsOnly: true, label: 'Show in File Explorer', disabled: !tab.filePath, onClick: () => api('/api/file/reveal', { path: tab.filePath }) },
     'sep',
     { label: 'Close Tab', kbd: 'Ctrl+W', onClick: () => closeTab(tid) },
     { label: 'Close Other Tabs', disabled: state.tabs.length < 2, onClick: () => {
@@ -4939,6 +5175,7 @@ document.querySelectorAll('.nav-item[data-open-app]').forEach(n => {
 });
 
 function showExitModal() {
+  if (state.tabs.some(t => t.pendingSaves)) return toast('Wait for the save to finish before exiting.');
   const unsavedTabs = state.tabs.filter(t => t.dirty);
   if (unsavedTabs.length === 0 && state.status && state.status.confirmClose === false) {
     state.allowDirectClose = true;
@@ -4974,6 +5211,7 @@ function showExitModal() {
   showModal('Exit OpenDesk', bodyHtml, [
     { label: 'Stay Open', primary: true },
     { label: 'Exit OpenDesk', onClick: async () => {
+      if (state.tabs.some(t => t.pendingSaves)) return toast('Wait for the save to finish before exiting.');
       state.allowDirectClose = true;
       try { localStorage.removeItem('opendesk_session_v1'); } catch {}
       try { await api('/api/app/exit', {}); } catch {}
@@ -5139,7 +5377,7 @@ window.addEventListener('keydown', (e) => {
 
 // Automatic Startup Update Popup (with "Ignore update popups" checkbox + 1-click Update & Restart!)
 async function checkAutoUpdateOnStartup() {
-  if (!state.status || state.status.offlineMode || state.status.ignoreUpdatePopup) return;
+  if (window.__OD_ANDROID__ || !state.status || state.status.storeManaged || state.status.offlineMode || state.status.ignoreUpdatePopup) return;
   try {
     const r = await api('/api/self-update/check', {});
     if (!r.reachable || !r.updateAvailable) return;
@@ -5189,6 +5427,17 @@ async function checkAutoUpdateOnStartup() {
   } catch {}
 }
 
+  let postSetupScheduled = false;
+  function schedulePostSetupStartupTasks() {
+    if (postSetupScheduled) return;
+    postSetupScheduled = true;
+    // Check quietly for newer OpenDesk app versions on startup (honors Ignore checkbox & Offline Mode)
+    setTimeout(checkAutoUpdateOnStartup, 1800);
+    // Warm local WebView2 immutable disk cache for PDF & Excel engines in idle background (zero retained RAM, zero external network)
+    setTimeout(warmEngineCachesIdle, 700);
+  }
+  window.schedulePostSetupStartupTasks = schedulePostSetupStartupTasks;
+
   const maybeShowSetupWizard = () => {
     const anyMissing = state.status.modules.some(m => !m.installed);
     const anyOutdated = !state.status.offlineMode && state.status.modules.some(m => m.outdated);
@@ -5206,10 +5455,7 @@ async function checkAutoUpdateOnStartup() {
         if (last && APP_META[last]) openAppTab(last);
       }
     }
-    // Check quietly for newer OpenDesk app versions on startup (honors Ignore checkbox & Offline Mode)
-    setTimeout(checkAutoUpdateOnStartup, 1800);
-    // Warm local WebView2 immutable disk cache for PDF & Excel engines in idle background (zero retained RAM, zero external network)
-    setTimeout(warmEngineCachesIdle, 700);
+    schedulePostSetupStartupTasks();
   };
 
 async function warmEngineCachesIdle() {

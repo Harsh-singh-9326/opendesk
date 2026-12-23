@@ -120,6 +120,16 @@ function tokenize(expr) {
   return tokens;
 }
 
+// Keep identifiers, exact long digit sequences and whitespace as text.
+// XLSX already supplies explicit types. Infer numbers only for untyped input.
+export function parseCellInput(value) {
+  if (typeof value !== 'string' || !/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[Ee][+-]?\d+)?$/.test(value)) return value;
+  const digits = value.split(/[Ee]/)[0].replace(/[-.]/g, '').replace(/^0+/, '');
+  const number = Number(value);
+  if (digits.length > 15 || !Number.isFinite(number) || (number === 0 && digits)) return value;
+  return number;
+}
+
 /**
  * Evaluate all formulas in a workbook cleanly with memoization & circular-ref detection.
  */
@@ -155,9 +165,8 @@ export function evaluateWorkbook(workbook) {
       return val;
     }
     const raw = cell.v ?? '';
-    const parsed = (typeof raw === 'string' && raw.trim() !== '' && !Number.isNaN(Number(raw))) ? Number(raw) : raw;
-    cache.set(key, parsed);
-    return parsed;
+    cache.set(key, raw);
+    return raw;
   };
 
   const resolveRange = (rangeToken, currentSheetIdx) => {

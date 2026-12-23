@@ -4,6 +4,7 @@ node_modules/
 # Build outputs & large compiled installers / WASM artifacts (>100 MB exceeds GitHub file limit)
 dist/
 bundled-modules/
+native-win/ui/vendor/pdfjs/
 craft-web/
 *.exe
 *.deb
@@ -23,3 +24,9 @@ craft-web/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Store staging and generated validation artifacts
+microsoft-store/.stage/
+microsoft-store/.validate-unpack/
+microsoft-store/output/*
+!microsoft-store/output/.gitkeep

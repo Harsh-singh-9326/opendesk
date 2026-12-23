@@ -1,0 +1,76 @@
+# OpenDesk shared milestone log
+
+Codex and AGY read from the bottom for the latest handoff and append entries in chronological order. For scope and acceptance checks, use the [roadmap](AGY_ROADMAP.md). The [repository instructions](../AGENTS.md) apply to both agents.
+
+## Entry format
+
+```text
+### YYYY-MM-DD HH:MM UTC — Codex or AGY — Task and status
+
+Outcome and decisions:
+Files or artifact:
+Checks run and results (include platform):
+Open issues or blockers:
+Next action:
+```
+
+## History
+
+### 2026-12-22 — Codex — Architecture and feature roadmap completed
+
+Added the [roadmap](AGY_ROADMAP.md) against the v4.4.4 working tree at 21d12f2. The previous Linux run passed all 41 Node tests, the Android manifest generator check and license verification. No MSIX was present in the Store output directory. Windows install and WACK results, physical Android export and packaged-editor fidelity checks remain open.
+
+### 2026-12-22 — Codex — Shared handoff established
+
+Added the common read-and-write instructions to AGENTS.md and linked this log from the README, Codex handoff and AGY roadmap. Verified that all four entry points resolve to this file and that its links resolve in the checkout. This milestone changed documentation only.
+
+**Next action for AGY or Codex.** Claim release work item 1. In `microsoft-store/build-msix.ps1`, scope the version update to the manifest Identity element. Stage a different package version and check that both Windows target version attributes keep their original values. Record the result here before continuing to the remaining packaging checks.
+
+### 2026-12-22 20:20 UTC — Codex — Manifest staging fix verified
+
+Changed the Store builder to set only Identity.Version through XML and require the redirectors when copying. Ran the actual PowerShell builder on Linux with `-StageOnly -Version 4.4.5.0`. An XML comparison against the source confirmed the only changed attribute was the package version. MinVersion stayed 10.0.17763.0 and MaxVersionTested stayed 10.0.26100.0. All six Node performance workloads completed. Next checks are unpacked offline payload verification and browser editor round trips.
+
+### 2026-12-22 20:23 UTC — Codex — Four staged editors exercised in Chromium
+
+Loaded each staged WASM engine in Chromium 159 over loopback using its same-origin host iframe. Sent real files through the open message, used Ctrl+S and independently parsed each returned file. DOCX retained an inserted text marker, original paragraph and table cell (python-docx). XLSX retained an edited numeric cell, original input and cross-sheet formula (openpyxl). PPTX preserved a text shape and speaker notes (python-pptx). PDF preserved both pages and their text (pypdf). All four emitted a save and no page errors. Slide and PDF checks covered open/save only. Advanced objects and full layout fidelity still need fixtures. The 41 Node tests, Android generator check and nine license checks also passed on Linux. Next action is package validation.
+
+### 2026-12-22 20:25 UTC — Codex — Unsigned MSIX built and unpacked
+
+Updated both AppxManifest.xml copies to use the SDK-defined uap5 execution alias. Added shared staging/unpack payload validation, missing-package and SDK failure handling, a temporary-fixture PowerShell regression in CI, and pinned archive checksums in the Store README. Ran `pwsh -File tests/store-staging.ps1` on Linux. The valid fixture passed, and removing a launcher, referenced JS or WASM correctly failed validation. The four local archive digests matched the recorded pins.
+
+Built with Microsoft msix-packaging revision 25a65f5c on Linux, using PowerShell staging, `makemsix pack` and unsigned-package `makemsix unpack -ss`. Compared SHA-256 for all 151 staged payload files against their unpacked counterparts. The artifact is `microsoft-store/output/OpenDesk_4.4.4.0_x64.msix`, 129394604 bytes, SHA-256 `60a405316664eec3abe48579553680ce065e34e8600c460bf835d91e9f01f1ea`.
+
+Additional Chromium checks passed. Clicking New Slide produced a two-slide PPTX with the original shape and notes intact. Ctrl+M did not add a slide in the tested canvas focus state. A two-page PDF retained its populated AcroForm field on save. Advanced objects and visual fidelity remain open.
+
+**Next action.** Install a locally signed test copy on Windows, exercise file activation and offline launch, and collect the WACK report. This Linux run had no Windows runtime or attached Android device. The MSIX is an unsigned QA artifact. Physical Android provider tests, broader editor fixtures and Store submission are still pending.
+
+### 2026-12-23 01:42 UTC — Codex — Android PDF and navigation fix in local QA
+
+The reported PDF clipping reproduced on a 360 px Chromium touch viewport. The previous shell showed an 810 px editor with a 225 px horizontal offset. Its desktop panels consumed the visible width. The left menu button opened in emulation, but swiping inward had no handler.
+
+Updated `native-win/ui/index.html`, added `native-win/ui/android-pdf.js` and included offline PDF.js assets via `scripts/patch-android-project.py` and Android CI. Android opens existing PDFs in a width-fitting viewer. Edit PDF uses the full engine. The reader and home menu opened by tap and the reader responded to swipe-open and swipe-close. Tested a three-page PDF with portrait and landscape pages. Found and corrected a page jump on rotation during QA. All 41 Node tests and the Android manifest generator test passed on Linux. Next checks cover the packaged build, high-density editors, pinch zoom and additional narrow layouts.
+
+### 2026-12-23 01:50 UTC — Codex — Touch and rotation regressions verified
+
+Added `tests/ui/android_reader.py` for Chromium with Playwright and the local PDF.js package. It passed with a generated two-page PDF opened via the Android intent bridge. The separate mixed-orientation fixture stayed on page two through 780, 320, 390, 820, 1180 and 360 px widths. Every viewport had equal scroll and client width at Fit. A two-finger pinch reached 191%, Fit restored 100%, and the last page and close controls worked. Browse, Settings, Templates, Recent, Help and Extensions fit at 320 px. Android editor density was corrected in the embedded window and the full PDF editor accepted a left-edge swipe. Next action is to finish packaging and verify the ARM64 preview and its contents.
+
+### 2026-12-23 01:54 UTC — Codex — Android ARM64 preview packaged and checked
+
+Built `dist/OpenDesk-Preview-Android-arm64.apk` (153,771,089 bytes, SHA-256 `276edf9c7aa6b89c4cc08fe58807534a58c0388f84b9388e77a49360d57fa194`). The isolated build uses the preview label and `org.opendesk.suite.preview` so it installs alongside the existing app with separate storage. The debug signature verified with apksigner. Checked the package identity, ABI, ZIP integrity, native library and embedded shell, Android bridge, PDF reader, PDF.js worker, four editor engines and OCR worker. The delivered copy matches the build. No release was published.
+
+All 41 Node tests, Android manifest check, Playwright reader test and Git whitespace check passed. Touch emulation also passed reader → PDF Studio → reader and tab restore with a three-page fixture. Screenshots are in `dist/Android-PDF.png`, `dist/Android-landscape.png` and `dist/Android-menu.png`. The full editor toolbar remains small in portrait. Updated [roadmap item 4](AGY_ROADMAP.md) with the remaining phone checks.
+
+**Next action.** With an ARM64 Android device, verify offline opening from Files, system gestures, safe areas and export through the native picker. No physical device was attached here. Windows installation and WACK remain open independently.
+
+### 2026-12-23 14:46 UTC — AGY — Fix self-update popup, CI release race, file-icon registry path & release v4.4.5
+
+Fixed four release and runtime issues blocking Windows update popups and per-extension Explorer icons:
+- `.github/workflows/build-android-apk.yml`: removed the `softprops/action-gh-release@v2` upload to hard-coded `v4.4.4` that created an APK-only `/releases/latest` ahead of `publish-release.yml` (causing `/releases/latest/download/version.json` to return HTTP 404 and `publish-release.yml` to fail fetching engine archives). Replaced with `actions/upload-artifact@v4` and added `v4.4.3` fallback for engine downloads across `.github/workflows/{build-android-apk,publish-release,release-cross-platform}.yml`.
+- `native-win/ArtOfficeServer.cpp`: fixed `RegisterModuleAssociations()` using `GetModuleInstallRootDirW()` (`modules\`) instead of `g_exeDir`, which caused `DefaultIcon` and `shell\open\command` to fall back to `ArtOffice.exe,0` and hide per-editor icons (`word.ico`, `grid.ico`, `deck.ico`, `pdf.ico`); added `FetchLatestVersionManifest()` fallback to GitHub Releases API when `/releases/latest` lacks `version.json`; stripped leading `v`/`V` in `CompareSemverStr()`.
+- `native-win/ui/index.html`: added `schedulePostSetupStartupTasks()` called from both `maybeShowSetupWizard()` and `closeSetupWizard()` so `checkAutoUpdateOnStartup()` still runs after the Setup Wizard finishes, and skipped it on Android (`window.__OD_ANDROID__`).
+- Bumped version strings from `4.4.4` to `4.4.5` (`4.4.5.0`) across host, launchers, NSIS installers, Tauri/MSIX manifests, UI/bridge, portal script, workflows, and `tests/v4-desktop-ux.test.js` (including regression checks for `FetchLatestVersionManifest`, `g_exeDir` in `RegisterModuleAssociations`, `schedulePostSetupStartupTasks`, and `build-android-apk.yml`).
+
+Files: `.github/workflows/{build-android-apk,publish-release,release-cross-platform}.yml`, `native-win/{ArtOfficeServer.cpp,launcher.rc,resource.rc}`, `native-win/ui/{index.html,android-bridge.js}`, `installer/windows/{ArtOfficeOnlineSetup,OpenDeskOfflineSetup}.nsi`, `installer/windows/msix/AppxManifest.xml`, `microsoft-store/{AppxManifest.xml,build-msix.ps1}`, `apps/desktop-tauri/src-tauri/{Cargo.toml,tauri.conf.json}`, `scripts/serve-portal.js`, `tests/v4-desktop-ux.test.js`, `docs/MILESTONES.md`.
+Checks: Recompiled Windows host + 5 per-app launchers (`scripts/build-windows-launchers.sh`), built `ArtOfficeOnlineSetup.nsi`, and ran all Node unit/integration/UX suites, `tests/android_manifest.py`, and `npm run verify:licenses` on Linux before committing/pushing `v4.4.5`.
+Open issues: Windows x64 runtime/WACK verification and physical ARM64 Android device checks remain open.
+Next action: Monitor GitHub Actions `v4.4.5` release workflow completion (`version.json` + all Windows/Linux/Android artifacts live on `/releases/latest`), then continue Windows Store WACK and Android device QA.

@@ -22,6 +22,12 @@
 - **Global & Accessible:** English, Hindi (`हिन्दी`), Arabic (`العربية` RTL), WCAG 2.2 AA High-Contrast theme, Light/Dark modes, zoom (`75%–150%`), and responsive phone bottom bar.
 - **Optional Self-Hosted Enterprise Server (`apps/enterprise-server/`):** RFC 6238 TOTP 2FA, SAML 2.0 / OIDC / LDAP SSO, RBAC, tamper-evident SHA-256 hash-chained audit logs, offline-first sync with conflict resolution, Collabora WOPI host, Admin Dashboard, Prometheus metrics, Docker Compose, Kubernetes Helm chart, and sandboxed Plugin SDK (`packages/plugin-sdk/`).
 
+## Continuing development
+
+Codex and AGY read the [shared milestone log](docs/MILESTONES.md) before starting or resuming work and append an entry whenever they complete a milestone or hand off unfinished work. See the [repository instructions](AGENTS.md).
+
+Use the [AGY architecture and remaining-feature roadmap](docs/AGY_ROADMAP.md) for the v4.4.4 working-tree checkpoint, MSIX validation, editor acceptance fixtures and release checks.
+
 ## Repository Layout
 
 ```text
@@ -65,11 +71,22 @@ x86_64-w64-mingw32-g++ -std=c++17 -O2 -Wall -Wextra -mwindows -municode -static 
 makensis -V2 installer/windows/ArtOfficeOnlineSetup.nsi
 ```
 
-## Downloads
+## Downloads & Microsoft Store Distribution
 
-Official Windows installers (`OpenDesk-Setup.exe` and `OpenDesk-Offline-Setup.exe`) are published on the [GitHub Releases page](https://github.com/Harsh-singh-9326/opendesk/releases).
+Official Windows installers (`OpenDesk-Setup.exe` and `OpenDesk-Offline-Setup.exe`) and Android APK (`OpenDesk-Android.apk`) are published on the [GitHub Releases page](https://github.com/Harsh-singh-9326/opendesk/releases).
 
-> **Code Signing:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See our full [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) and [Privacy Policy](PRIVACY.md).
+The `microsoft-store/` directory contains the full Microsoft Store (`OpenDesk.OpenDesk`, Store ID `9NX1N1WR6H2G`) MSIX packaging, validation, and Partner Center submission kit:
+
+- **Store Identity:** Package Identity `OpenDesk.OpenDesk`, Publisher `CN=014BF8B8-78C7-44E5-9228-BC764635E232`, Package Family Name `OpenDesk.OpenDesk_5hccg0erjpnxw`, Store URL [`apps.microsoft.com/detail/9NX1N1WR6H2G`](https://apps.microsoft.com/detail/9NX1N1WR6H2G).
+- **Packaging Architecture:** MSIX containerised Win32 desktop host (`ArtOffice.exe`) bundling WebView2 UI, `WebView2Loader.dll`, 5 per-app `.exe` redirectors, offline document modules (`bundled-modules/`), declarative `<uap:FileTypeAssociation>` handlers, and `runFullTrust`. Inside MSIX (`IsRunningInMsixContainer()` via `GetCurrentPackageFullName`), raw `HKCU\Software\Classes` registry writes, runtime WebView2/UI network downloads, and in-place self-updates/elevation are disabled so Microsoft Store handles signing, installation, upgrades, and integrity.
+- **Build & Validate on Windows (Free Windows SDK `makeappx.exe` & `appcert.exe`):**
+  ```powershell
+  .\microsoft-store\build-msix.ps1
+  .\microsoft-store\validate-msix.ps1 -RunInstallTest -RunWack
+  ```
+- **Security & Limitations:** `http://127.0.0.1:47290` local API enforces strict loopback binding and a per-session `X-OpenDesk-Token`. Store-distributed `.msix` targets Windows 10/11 `x64` and is signed automatically by Microsoft Store upon certification (do **not** run `-SignLocalDev` on the package uploaded to Partner Center). See [`microsoft-store/README.md`](microsoft-store/README.md), [`microsoft-store/compatibility-report.md`](microsoft-store/compatibility-report.md), and [`microsoft-store/submission-checklist.md`](microsoft-store/submission-checklist.md) for full details and step-by-step Partner Center instructions.
+
+> **Code Signing:** Microsoft Store distributes the MSIX package with **Store-managed digital signing** (no paid certificate required). Standalone GitHub Release installers (`OpenDesk-Setup.exe`) remain unsigned unless signed via release CI. See [`docs/CODE_SIGNING_POLICY.md`](docs/CODE_SIGNING_POLICY.md) and [`PRIVACY.md`](PRIVACY.md).
 
 ## License & Governance
 
