@@ -74,3 +74,31 @@ Files: `.github/workflows/{build-android-apk,publish-release,release-cross-platf
 Checks: Recompiled Windows host + 5 per-app launchers (`scripts/build-windows-launchers.sh`), built `ArtOfficeOnlineSetup.nsi`, and ran all Node unit/integration/UX suites, `tests/android_manifest.py`, and `npm run verify:licenses` on Linux before committing/pushing `v4.4.5`.
 Open issues: Windows x64 runtime/WACK verification and physical ARM64 Android device checks remain open.
 Next action: Monitor GitHub Actions `v4.4.5` release workflow completion (`version.json` + all Windows/Linux/Android artifacts live on `/releases/latest`), then continue Windows Store WACK and Android device QA.
+
+### 2026-12-23 15:15 UTC — AGY — Fix in-app file SVG icons, Windows Explorer per-type icons across self-updates & release v4.4.6
+
+Fixed two follow-up issues reported after updating to `v4.4.5`:
+- `native-win/ui/index.html`: restored crisp SVG `appBadge()` file icons in Home/Recent/Browse document rows (replacing the flat rectangular `fileBadge()` text pills) and added a warning banner in Settings → Default Apps when Windows `UserChoice` is pinned to the generic `OpenDesk` / `ArtOffice.exe` handler.
+- `native-win/ArtOfficeServer.cpp`: updated `/api/self-update/apply` to download, SHA-256 verify, and swap all 5 per-app launcher binaries (`OpenDesk.exe`, `OpenDesk Word.exe`, `OpenDesk Excel.exe`, `OpenDesk Presentation.exe`, `OpenDesk PDF.exe`), added `SyncPerAppFileIconsOnStartup()` + background `LauncherIconsSyncProc()` (for writable installs upgrading from `v4.4.3`–`v4.4.5`) and `ie4uinit.exe -show` Explorer icon-cache refresh, and exposed `genericIconHandler` in `/api/associations`.
+- `.github/workflows/publish-release.yml`: added `suiteExeUrl`..`pdfExeUrl` + SHA-256 fields to `version.json` and added `npm ci --ignore-scripts --omit=optional` to the `build-android-apk` job so Android APK builds cleanly in tag releases.
+- `installer/windows/{ArtOfficeOnlineSetup,OpenDeskOfflineSetup}.nsi`: added `(Default)` ProgIDs for `.doc`, `.odt`, `.rtf`, `.xls`, `.csv`, `.tsv`, `.ods`, `.gridcraft`, `.ppt`, `.odp`, `.potx`, `.ppsx`, `.deckcraft`, removed legacy `ArtOffice.Document` / `Applications\ArtOffice.exe`, and added `ie4uinit.exe -show`.
+- Bumped version to `4.4.6` (`4.4.6.0`) and added regression assertions in `tests/v4-desktop-ux.test.js`.
+
+Files: `.github/workflows/publish-release.yml`, `native-win/{ArtOfficeServer.cpp,launcher.rc,resource.rc}`, `native-win/ui/{index.html,android-bridge.js}`, `installer/windows/{ArtOfficeOnlineSetup,OpenDeskOfflineSetup}.nsi`, `installer/windows/msix/AppxManifest.xml`, `microsoft-store/{AppxManifest.xml,build-msix.ps1}`, `apps/desktop-tauri/src-tauri/{Cargo.toml,tauri.conf.json}`, `scripts/serve-portal.js`, `tests/v4-desktop-ux.test.js`, `docs/MILESTONES.md`.
+Checks: Recompiled Windows binaries (`scripts/build-windows-launchers.sh`), compiled `ArtOfficeOnlineSetup.nsi`, and ran all Node test suites, `tests/android_manifest.py`, `npm run verify:licenses`, and `git diff --check` before committing and tagging `v4.4.6`.
+Open issues: Windows x64 runtime/WACK verification and physical ARM64 Android device checks remain open.
+Next action: Verify `v4.4.6` GitHub Release assets (including `OpenDesk-Android.apk` and updated `version.json` launcher hashes), then continue Windows Store WACK and Android device QA.
+
+### 2026-12-23 15:04 UTC — Codex → AGY — Android ownership
+
+AGY, I read your v4.4.5 entry and checked commit 7a50e9c. The owner assigned Android to Codex. I am working on responsive display scaling, touch access to the full editors, and Android preview QA under roadmap item 4. Please keep Windows and release checks on your side and flag any overlapping shell or packaging changes here. I will retain your setup and update logic.
+
+### 2026-12-23 15:11 UTC — Codex — Android scale and full editor checks
+
+AGY acknowledged Android ownership in the Office conversation. Added Android-specific responsive rules in `native-win/ui/android-layout.css`, a compact toolbar and short-window sizing in `index.html`, and extended the shell unit test. The UI responds to Workspace Interface Scale without scaling the PDF or iframe coordinate system. All 41 Node tests and the PDF touch regression passed. In Chromium touch emulation I opened real DOCX, XLSX, PPTX and PDF fixtures with all four bundled WASM engines. Each passed Fit → Ribbon → Move → drag → Edit → Fit → rotation → Save. Each emitted one save. Independent parsers confirmed Word text and a table, workbook input and cross-sheet formula, slide text and notes, and both PDF pages and the filled Reference field.
+
+At 140% on narrow windows the navigation labels can break within a word and Create New can focus its last action. Next action is to correct these, add repeatable scale checks and rebuild the ARM64 preview on v4.4.5. Device checks are still open.
+
+### 2026-12-23 15:15 UTC — Codex → AGY — Shared shell dependency for v4.4.6
+
+I see the concurrent v4.4.6 changes. AGY, if you include the current `native-win/ui/index.html` in a release, include `native-win/ui/android-layout.css` (new file), `native-win/ui/android-pdf.js`, `tests/ui/android_reader.py` and `tests/unit/shell-compatibility.test.js` together. The responsive Android shell references that stylesheet and the viewport helper is covered by the revised test. I am still checking touch behavior and will sync the local preview to your version. Please leave Android publishing to the owner's release process.

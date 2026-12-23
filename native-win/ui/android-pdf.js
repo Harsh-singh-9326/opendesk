@@ -140,6 +140,7 @@ export async function showPdf(pane, bytes, signal) {
     const left = view.scrollLeft;
     const top = view.scrollTop;
     zoom = Math.max(1, Math.min(4, value));
+    view.style.touchAction = zoom === 1 ? 'pan-y' : 'pan-x pan-y';
     pages.style.width = zoom * 100 + '%';
     minus.disabled = zoom === 1;
     plus.disabled = zoom === 4;

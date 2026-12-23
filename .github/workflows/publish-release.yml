@@ -43,7 +43,7 @@ jobs:
 
       - name: Package Linux .deb (amd64)
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.5' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.6' }}
         run: |
           VER="${TAG_NAME#v}"
           mkdir -p deb-pkg/DEBIAN deb-pkg/opt/opendesk deb-pkg/usr/bin deb-pkg/usr/share/applications
@@ -117,6 +117,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install offline PDF reader dependencies
+        run: npm ci --ignore-scripts --omit=optional
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -186,7 +192,7 @@ jobs:
 
       - name: Flatten Release Assets, Bundle Offline Engine Archives & Compute SHA-256
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.5' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.6' }}
         run: |
           mkdir -p upload-assets
           find release-assets -type f -exec cp {} upload-assets/ \;
@@ -224,6 +230,11 @@ jobs:
           EXE_SHA=$(sha256sum upload-assets/ArtOffice.exe | awk '{print $1}')
           UI_SHA=$(sha256sum upload-assets/index.html | awk '{print $1}')
           DLL_SHA=$(sha256sum upload-assets/WebView2Loader.dll | awk '{print $1}')
+          SUITE_SHA=$(sha256sum upload-assets/OpenDesk.exe | awk '{print $1}')
+          WORD_SHA=$(sha256sum upload-assets/OpenDesk.Word.exe | awk '{print $1}')
+          GRID_SHA=$(sha256sum upload-assets/OpenDesk.Excel.exe | awk '{print $1}')
+          DECK_SHA=$(sha256sum upload-assets/OpenDesk.Presentation.exe | awk '{print $1}')
+          PDF_SHA=$(sha256sum upload-assets/OpenDesk.PDF.exe | awk '{print $1}')
           cat > upload-assets/version.json << EOF
           {
             "version": "${VER}",
@@ -232,7 +243,17 @@ jobs:
             "uiUrl": "${BASE}/index.html",
             "uiSha256": "${UI_SHA}",
             "webview2DllUrl": "${BASE}/WebView2Loader.dll",
-            "webview2DllSha256": "${DLL_SHA}"
+            "webview2DllSha256": "${DLL_SHA}",
+            "suiteExeUrl": "${BASE}/OpenDesk.exe",
+            "suiteExeSha256": "${SUITE_SHA}",
+            "wordExeUrl": "${BASE}/OpenDesk.Word.exe",
+            "wordExeSha256": "${WORD_SHA}",
+            "gridExeUrl": "${BASE}/OpenDesk.Excel.exe",
+            "gridExeSha256": "${GRID_SHA}",
+            "deckExeUrl": "${BASE}/OpenDesk.Presentation.exe",
+            "deckExeSha256": "${DECK_SHA}",
+            "pdfExeUrl": "${BASE}/OpenDesk.PDF.exe",
+            "pdfExeSha256": "${PDF_SHA}"
           }
           EOF
 
@@ -242,8 +263,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.5' }}
-          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.5' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.6' }}
+          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.4.6' }}
           body: |
             ## OpenDesk Suite — Free, Open-Source, Local-First Office Suite
 

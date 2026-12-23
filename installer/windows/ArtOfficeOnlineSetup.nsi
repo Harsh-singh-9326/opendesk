@@ -9,7 +9,7 @@
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 
-Name "OpenDesk Suite 4.4.5"
+Name "OpenDesk Suite 4.4.6"
 OutFile "../../dist/OpenDesk-Setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\OpenDesk"
@@ -18,17 +18,17 @@ SetCompressor /SOLID lzma
 
 !define PRODUCT_NAME "OpenDesk"
 !define PRODUCT_PUBLISHER "OpenDesk Contributors"
-!define PRODUCT_VERSION "4.4.5"
+!define PRODUCT_VERSION "4.4.6"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenDesk"
 !define LEGACY_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtOffice"
 
-VIProductVersion "4.4.5.0"
+VIProductVersion "4.4.6.0"
 VIAddVersionKey "ProductName" "OpenDesk Suite"
 VIAddVersionKey "CompanyName" "OpenDesk Contributors"
 VIAddVersionKey "LegalCopyright" "Apache-2.0 — OpenDesk Contributors (Proudly Made in India)"
-VIAddVersionKey "FileDescription" "OpenDesk Suite v4.4.5 Lightweight Online Installer"
-VIAddVersionKey "FileVersion" "4.4.5.0"
-VIAddVersionKey "ProductVersion" "4.4.5"
+VIAddVersionKey "FileDescription" "OpenDesk Suite v4.4.6 Lightweight Online Installer"
+VIAddVersionKey "FileVersion" "4.4.6.0"
+VIAddVersionKey "ProductVersion" "4.4.6"
 
 !define MUI_ICON "artoffice.ico"
 !define MUI_UNICON "artoffice.ico"
@@ -38,7 +38,7 @@ VIAddVersionKey "ProductVersion" "4.4.5"
 !define MUI_HEADERIMAGE_BITMAP "wizard-header.bmp"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.4.5"
+!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.4.6"
 !define MUI_WELCOMEPAGE_TEXT "Install or upgrade OpenDesk — Free & Open-Source Alternative to WPS Office (Proudly Made in India):$\r$\n$\r$\n• Unified Word, Excel, Presentation & PDF (+ Local OCR) in one fast native desktop app$\r$\n• Choose All Users (Program Files) or Current User Only, plus custom install folder$\r$\n• 100% Free, Local-First, Zero Ads, Zero Subscriptions, Zero Mandatory Paid AI$\r$\n• Smart In-Place Upgrade preserves all your documents, backups & settings"
 
 ; Installer Pages (WPS-Style Flow)
@@ -269,6 +269,10 @@ Section "Start Menu Shortcuts (Suite + Word, Excel, Presentation & PDF)" SecStar
 SectionEnd
 
 Section "Set OpenDesk Default for Word, Excel, Presentation & PDF" SecFileAssoc
+  DeleteRegKey HKCU "Software\Classes\ArtOffice.Document"
+  DeleteRegKey SHCTX "Software\Classes\ArtOffice.Document"
+  DeleteRegKey SHCTX "Software\Classes\Applications\ArtOffice.exe"
+
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities" "ApplicationName" "OpenDesk"
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities" "ApplicationDescription" "OpenDesk — Free Open-Source Alternative to WPS Office"
   WriteRegStr SHCTX "Software\RegisteredApplications" "OpenDesk" "Software\OpenDesk\Capabilities"
@@ -284,6 +288,9 @@ Section "Set OpenDesk Default for Word, Excel, Presentation & PDF" SecFileAssoc
   WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\DefaultIcon" "" "$INSTDIR\OpenDesk Word.exe,0"
   WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Word.exe\shell\open\command" "" '"$INSTDIR\OpenDesk Word.exe" "%1"'
   WriteRegStr SHCTX "Software\Classes\.docx" "" "OpenDesk.Word"
+  WriteRegStr SHCTX "Software\Classes\.doc" "" "OpenDesk.Word"
+  WriteRegStr SHCTX "Software\Classes\.odt" "" "OpenDesk.Word"
+  WriteRegStr SHCTX "Software\Classes\.rtf" "" "OpenDesk.Word"
   WriteRegStr SHCTX "Software\Classes\.docx\OpenWithProgids" "OpenDesk.Word" ""
   WriteRegStr SHCTX "Software\Classes\.doc\OpenWithProgids" "OpenDesk.Word" ""
   WriteRegStr SHCTX "Software\Classes\.odt\OpenWithProgids" "OpenDesk.Word" ""
@@ -314,6 +321,11 @@ Section "Set OpenDesk Default for Word, Excel, Presentation & PDF" SecFileAssoc
   WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe\DefaultIcon" "" "$INSTDIR\OpenDesk Excel.exe,0"
   WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Excel.exe\shell\open\command" "" '"$INSTDIR\OpenDesk Excel.exe" "%1"'
   WriteRegStr SHCTX "Software\Classes\.xlsx" "" "OpenDesk.Excel"
+  WriteRegStr SHCTX "Software\Classes\.xls" "" "OpenDesk.Excel"
+  WriteRegStr SHCTX "Software\Classes\.csv" "" "OpenDesk.Excel"
+  WriteRegStr SHCTX "Software\Classes\.tsv" "" "OpenDesk.Excel"
+  WriteRegStr SHCTX "Software\Classes\.ods" "" "OpenDesk.Excel"
+  WriteRegStr SHCTX "Software\Classes\.gridcraft" "" "OpenDesk.Excel"
   WriteRegStr SHCTX "Software\Classes\.xlsx\OpenWithProgids" "OpenDesk.Excel" ""
   WriteRegStr SHCTX "Software\Classes\.xls\OpenWithProgids" "OpenDesk.Excel" ""
   WriteRegStr SHCTX "Software\Classes\.csv\OpenWithProgids" "OpenDesk.Excel" ""
@@ -346,6 +358,11 @@ Section "Set OpenDesk Default for Word, Excel, Presentation & PDF" SecFileAssoc
   WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe\DefaultIcon" "" "$INSTDIR\OpenDesk Presentation.exe,0"
   WriteRegStr SHCTX "Software\Classes\Applications\OpenDesk Presentation.exe\shell\open\command" "" '"$INSTDIR\OpenDesk Presentation.exe" "%1"'
   WriteRegStr SHCTX "Software\Classes\.pptx" "" "OpenDesk.Presentation"
+  WriteRegStr SHCTX "Software\Classes\.ppt" "" "OpenDesk.Presentation"
+  WriteRegStr SHCTX "Software\Classes\.odp" "" "OpenDesk.Presentation"
+  WriteRegStr SHCTX "Software\Classes\.potx" "" "OpenDesk.Presentation"
+  WriteRegStr SHCTX "Software\Classes\.ppsx" "" "OpenDesk.Presentation"
+  WriteRegStr SHCTX "Software\Classes\.deckcraft" "" "OpenDesk.Presentation"
   WriteRegStr SHCTX "Software\Classes\.pptx\OpenWithProgids" "OpenDesk.Presentation" ""
   WriteRegStr SHCTX "Software\Classes\.ppt\OpenWithProgids" "OpenDesk.Presentation" ""
   WriteRegStr SHCTX "Software\Classes\.odp\OpenWithProgids" "OpenDesk.Presentation" ""
@@ -384,6 +401,7 @@ Section "Set OpenDesk Default for Word, Excel, Presentation & PDF" SecFileAssoc
   WriteRegStr SHCTX "Software\OpenDesk\Capabilities\FileAssociations" ".pdf" "OpenDesk.PDF"
 
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+  ExecWait '"$SYSDIR\ie4uinit.exe" -show'
 SectionEnd
 
 ; === WPS-Style Custom Uninstaller Feedback & Retention Page ===

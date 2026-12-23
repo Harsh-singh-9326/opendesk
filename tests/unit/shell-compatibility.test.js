@@ -55,7 +55,8 @@ test('Windows and Tauri route the same 19 associations, with HTML available via 
 });
 
 test('rotation, fit, zoom, reader, keyboard and spreadsheet anchoring', () => {
-  const layout = vm.runInNewContext('(' + source('applyResponsiveEngineViewport') + ')', {updateMobileDocHeader() {}});
+  const layout = vm.runInNewContext(source('engineFitScale') + '\n(' + source('applyResponsiveEngineViewport') + ')',
+    {window:{__OD_ANDROID__:true}, updateMobileDocHeader() {}});
   const wrap = {clientWidth:360, clientHeight:700, classList:{toggle(){}}};
   const stage = {style:{}, get clientWidth() { return parseInt(this.style.width); }};
   const tab = {key:'word', iframe:{style:{}}, pane:{querySelector:s => s.endsWith('wrap') ? wrap : stage}};
@@ -94,6 +95,16 @@ test('rotation, fit, zoom, reader, keyboard and spreadsheet anchoring', () => {
   layout(tab);
   assert.equal(tab.iframe.style.marginTop,'-115px');
   assert.equal(wrap.scrollLeft,0);
+  tab.mobView = 'fit';
+  tab.moving = true;
+  wrap.clientWidth = 844;
+  wrap.clientHeight = 180;
+  layout(tab);
+  assert.equal(tab.viewScale, .5);
+  assert.equal(tab.iframe.style.height, '360px');
+  assert.equal(stage.style.width, '844px');
+  assert.equal(tab.moving, false);
+  assert.equal(tab.canPan, false);
 });
 
 function mobile(file) {

@@ -11,7 +11,7 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$Version = "4.4.5.0",
+  [string]$Version = "4.4.6.0",
   [switch]$StageOnly,
   [switch]$SkipModules,
   [switch]$SignLocalDev,

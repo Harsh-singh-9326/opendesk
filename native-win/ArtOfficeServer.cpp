@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.4.5";
+static const char*    APP_VERSION_A   = "4.4.6";
 static const wchar_t* SELF_UPDATE_URL = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/version.json";
 static const wchar_t* GH_RELEASE_LATEST_BASE   = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
@@ -785,6 +785,53 @@ static void RegisterModuleAssociations(const std::string& targetKey, bool enable
         }
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+    ShellExecuteW(nullptr, L"open", L"ie4uinit.exe", L"-show", nullptr, SW_HIDE);
+}
+
+static void SyncPerAppFileIconsOnStartup() {
+    if (IsRunningInMsixContainer() || g_exeDir.empty()) return;
+    bool changed = false;
+    RegDelValHKCU(L"Software\\Classes\\ArtOffice.Document", L"");
+    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\ArtOffice.Document");
+    RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\Applications\\ArtOffice.exe");
+
+    for (int i = 0; i < 4; ++i) {
+        const auto& g = ASSOC_GROUPS[i];
+        std::wstring appExeFull = g_exeDir + L"\\" + g.appExe;
+        if (!FileExistsW(appExeFull)) continue;
+        std::wstring appIcoW = appExeFull + L",0";
+        std::wstring appCmdW = L"\"" + appExeFull + L"\" \"%1\"";
+        std::wstring progKey = std::wstring(L"Software\\Classes\\") + g.progId;
+        std::wstring appKey  = std::wstring(L"Software\\Classes\\Applications\\") + g.appExe;
+
+        if (RegGetStrHKCU(progKey + L"\\DefaultIcon", L"") != appIcoW) {
+            RegSetStrHKCU(progKey, L"", g.friendlyType);
+            RegSetStrHKCU(progKey + L"\\DefaultIcon", L"", appIcoW);
+            RegSetStrHKCU(progKey + L"\\shell\\open\\command", L"", appCmdW);
+            changed = true;
+        }
+        if (RegGetStrHKCU(appKey + L"\\DefaultIcon", L"") != appIcoW) {
+            RegSetStrHKCU(appKey, L"FriendlyAppName", g.friendlyApp);
+            RegSetStrHKCU(appKey + L"\\DefaultIcon", L"", appIcoW);
+            RegSetStrHKCU(appKey + L"\\shell\\open\\command", L"", appCmdW);
+            changed = true;
+        }
+        for (int e = 0; e < g.extCount; ++e) {
+            std::wstring ext = g.exts[e];
+            std::wstring curDef = RegGetStrHKCU(L"Software\\Classes\\" + ext, L"");
+            if (curDef.find(L"ArtOffice") != std::wstring::npos ||
+                curDef == L"Applications\\OpenDesk.exe" ||
+                curDef == L"Applications\\ArtOffice.exe") {
+                RegSetStrHKCU(L"Software\\Classes\\" + ext, L"", g.progId);
+                changed = true;
+            }
+            RegDelValHKCU(L"Software\\Classes\\" + ext + L"\\OpenWithProgids", L"ArtOffice.Document");
+        }
+    }
+    if (changed) {
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+        ShellExecuteW(nullptr, L"open", L"ie4uinit.exe", L"-show", nullptr, SW_HIDE);
+    }
 }
 
 static std::string BuildFileAssociationsJson() {
@@ -802,6 +849,9 @@ static std::string BuildFileAssociationsJson() {
         bool isDefault = (_wcsicmp(effective.c_str(), g.progId) == 0) ||
                          (effective.find(L"OpenDesk") != std::wstring::npos) ||
                          (effective.find(L"ArtOffice") != std::wstring::npos);
+        bool genericIconHandler = (_wcsicmp(effective.c_str(), L"ArtOffice.Document") == 0) ||
+                                  (_wcsicmp(effective.c_str(), L"Applications\\ArtOffice.exe") == 0) ||
+                                  (_wcsicmp(effective.c_str(), L"Applications\\OpenDesk.exe") == 0);
 
         ss << "{"
            << "\"key\":\"" << g.key << "\","
@@ -809,6 +859,7 @@ static std::string BuildFileAssociationsJson() {
            << "\"progId\":\"" << JsonEsc(WideToUtf8(g.progId)) << "\","
            << "\"registered\":" << (registered ? "true" : "false") << ","
            << "\"isSystemDefault\":" << (isDefault ? "true" : "false") << ","
+           << "\"genericIconHandler\":" << (genericIconHandler ? "true" : "false") << ","
            << "\"currentHandler\":\"" << JsonEsc(effective.empty() ? "Not assigned" : WideToUtf8(effective)) << "\","
            << "\"extensions\":[";
         for (int e = 0; e < g.extCount; ++e) {
@@ -1633,6 +1684,51 @@ static bool FetchLatestVersionManifest(std::string& outJson) {
         pos = hit + 14;
     }
     return false;
+}
+
+static DWORD WINAPI LauncherIconsSyncProc(LPVOID) {
+    if (IsRunningInMsixContainer() || g_exeDir.empty()) return 0;
+    if (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1") return 0;
+    if (!IsDirWritableW(g_exeDir)) return 0;
+    std::string json;
+    if (!FetchLatestVersionManifest(json)) return 0;
+    struct { const char* urlKey; const char* shaKey; const wchar_t* destName; } items[5] = {
+        { "suiteExeUrl", "suiteExeSha256", L"OpenDesk.exe" },
+        { "wordExeUrl",  "wordExeSha256",  L"OpenDesk Word.exe" },
+        { "gridExeUrl",  "gridExeSha256",  L"OpenDesk Excel.exe" },
+        { "deckExeUrl",  "deckExeSha256",  L"OpenDesk Presentation.exe" },
+        { "pdfExeUrl",   "pdfExeSha256",   L"OpenDesk PDF.exe" }
+    };
+    bool anyUpdated = false;
+    for (const auto& it : items) {
+        std::string url = JsonGetStr(json, it.urlKey);
+        std::string sha = JsonGetStr(json, it.shaKey);
+        if (url.rfind("https://", 0) != 0 || sha.empty()) continue;
+        std::wstring dst = g_exeDir + L"\\" + it.destName;
+        if (FileExistsW(dst) && _wcsicmp(ComputeSha256(dst).c_str(), Utf8ToWide(sha).c_str()) == 0) {
+            continue;
+        }
+        std::wstring tmp = dst + L".tmp";
+        DeleteFileW(tmp.c_str());
+        std::string err;
+        if (WinHttpDownload(-1, Utf8ToWide(url), tmp, err) &&
+            _wcsicmp(ComputeSha256(tmp).c_str(), Utf8ToWide(sha).c_str()) == 0) {
+            if (MoveFileExW(tmp.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+                anyUpdated = true;
+            } else {
+                DeleteFileW(tmp.c_str());
+            }
+        } else {
+            DeleteFileW(tmp.c_str());
+        }
+    }
+    WriteSettingStr(L"UI", L"LauncherIconsVer", APP_VERSION_A);
+    if (anyUpdated) {
+        SyncPerAppFileIconsOnStartup();
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+        ShellExecuteW(nullptr, L"open", L"ie4uinit.exe", L"-show", nullptr, SW_HIDE);
+    }
+    return 0;
 }
 
 static int ReadSessionPort() {
@@ -3322,6 +3418,37 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
                 }
             }
 
+            struct LauncherStage {
+                const char* urlKey;
+                const char* shaKey;
+                const wchar_t* destName;
+                std::wstring stagedPath;
+                bool ready = false;
+            };
+            LauncherStage launchers[5] = {
+                { "suiteExeUrl", "suiteExeSha256", L"OpenDesk.exe", stageDir + L"\\OpenDesk.exe", false },
+                { "wordExeUrl",  "wordExeSha256",  L"OpenDesk Word.exe", stageDir + L"\\OpenDesk Word.exe", false },
+                { "gridExeUrl",  "gridExeSha256",  L"OpenDesk Excel.exe", stageDir + L"\\OpenDesk Excel.exe", false },
+                { "deckExeUrl",  "deckExeSha256",  L"OpenDesk Presentation.exe", stageDir + L"\\OpenDesk Presentation.exe", false },
+                { "pdfExeUrl",   "pdfExeSha256",   L"OpenDesk PDF.exe", stageDir + L"\\OpenDesk PDF.exe", false }
+            };
+            if (ok) {
+                for (auto& l : launchers) {
+                    DeleteFileW(l.stagedPath.c_str());
+                    std::string lUrl = JsonGetStr(json, l.urlKey);
+                    std::string lSha = JsonGetStr(json, l.shaKey);
+                    if (!lUrl.empty() && lUrl.rfind("https://", 0) == 0 && !lSha.empty()) {
+                        std::string lErr;
+                        if (WinHttpDownload(-1, Utf8ToWide(lUrl), l.stagedPath, lErr) &&
+                            _wcsicmp(ComputeSha256(l.stagedPath).c_str(), Utf8ToWide(lSha).c_str()) == 0) {
+                            l.ready = true;
+                        } else {
+                            DeleteFileW(l.stagedPath.c_str());
+                        }
+                    }
+                }
+            }
+
             if (!ok) {
                 SendHttp(s, 400, "Bad Request", "application/json", "{\"error\":\"" + JsonEsc(err) + "\"}");
             } else {
@@ -3359,6 +3486,12 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
                 if (hasDll) {
                     bat << "copy /Y \"" << WideToUtf8(stDll) << "\" \"" << WideToUtf8(g_exeDir + L"\\WebView2Loader.dll") << "\" >nul\r\n";
                 }
+                for (const auto& l : launchers) {
+                    if (l.ready) {
+                        bat << "copy /Y \"" << WideToUtf8(l.stagedPath) << "\" \"" << WideToUtf8(g_exeDir + L"\\" + l.destName) << "\" >nul\r\n";
+                    }
+                }
+                bat << "ie4uinit.exe -show >nul 2>&1\r\n";
                 bat << "del /F /Q \"" << WideToUtf8(curExe) << ".old\" >nul 2>&1\r\n";
                 std::string safeVer;
                 for (char c : latest) if ((c >= '0' && c <= '9') || c == '.') safeVer += c;
@@ -3941,6 +4074,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         g_sharedModulesDir = std::wstring(commonApp) + L"\\OpenDesk\\modules";
     }
     g_isAllUsersInstall = DetectAllUsersInstallW();
+    SyncPerAppFileIconsOnStartup();
+    if (!IsRunningInMsixContainer() && ReadSettingStr(L"UI", L"LauncherIconsVer", L"") != APP_VERSION_A) {
+        HANDLE hIconSync = CreateThread(nullptr, 0, LauncherIconsSyncProc, nullptr, 0, nullptr);
+        if (hIconSync) CloseHandle(hIconSync);
+    }
     LogLine(std::string("OpenDesk starting v") + APP_VERSION_A + " from " + WideToUtf8(g_exeDir)
         + " scope=" + (g_isAllUsersInstall ? "all-users" : "current-user")
         + " sharedModules=" + WideToUtf8(g_sharedModulesDir));

@@ -1015,6 +1015,14 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
 .file-type:not([class*="bg-"]) { background:#586174; }
 .app-storage :is([data-act-ren],[data-act-dup],[data-act-rev],[data-act-del],[data-rev-tab],[data-menu="edit"],.windows-only) { display:none !important; }
 </style>
+<script>
+if (window.__OD_ANDROID__) {
+  const layout = document.createElement('link');
+  layout.rel = 'stylesheet';
+  layout.href = '/android-layout.css';
+  document.head.appendChild(layout);
+}
+</script>
 </head>
 <body>
 <a class="skip-link" href="#home-content">Skip to main workspace</a>
@@ -1066,6 +1074,14 @@ body.od-mobile-fs .mob-fs-exit { display: inline-flex; }
     </div>
     <button class="mob-hdr-btn save" id="btn-mob-save" title="Save document">Save</button>
     <button class="mob-hdr-btn" id="btn-mob-right-drawer" aria-controls="mob-drawer-right" aria-expanded="false" title="Open view &amp; editing tools" aria-label="Open tools drawer">🛠</button>
+    <div id="mob-editor-tools" role="toolbar" aria-label="Editor controls" hidden>
+      <button data-shortcut="z" aria-label="Undo">↶</button>
+      <button data-shortcut="y" aria-label="Redo">↷</button>
+      <button id="mob-ribbon">Ribbon</button>
+      <button id="mob-minus" aria-label="Zoom editor out">−</button>
+      <button id="mob-fit" aria-label="Fit full editor">Fit</button>
+      <button id="mob-plus" aria-label="Zoom editor in">+</button>
+    </div>
   </header>
 
   <main class="main" id="main" role="main">
@@ -1482,7 +1498,10 @@ function appBadge(key, size = '') {
   if (key === 'deck') {
     return `<svg width="${px}" height="${px}" viewBox="0 0 120 120" style="flex-shrink:0;" aria-label="OpenDesk Presentation"><rect x="4" y="4" width="112" height="112" rx="26" fill="#D24726"/><rect x="20" y="28" width="80" height="52" rx="7" fill="#FFF"/><rect x="56" y="80" width="8" height="12" fill="#FFF"/><rect x="40" y="89" width="40" height="7" rx="3" fill="#FFF"/><rect x="30" y="39" width="28" height="6" rx="2" fill="#D24726"/><rect x="30" y="51" width="22" height="5" rx="2" fill="#E59580"/><rect x="68" y="55" width="7" height="15" fill="#E59580"/><rect x="78" y="46" width="7" height="24" fill="#D24726"/><rect x="88" y="37" width="7" height="33" fill="#A83216"/></svg>`;
   }
-  return `<svg width="${px}" height="${px}" viewBox="0 0 120 120" style="flex-shrink:0;" aria-label="OpenDesk PDF"><rect x="4" y="4" width="112" height="112" rx="26" fill="#C92A2A"/><path fill="#FFF" d="M34 25h34l18 18v52H34z"/><path fill="#F3B4B4" d="M68 25v18h18z"/><path fill="#C92A2A" d="M44 56h32v7H44zm0 14h22v7H44z"/></svg>`;
+  if (key === 'pdf') {
+    return `<svg width="${px}" height="${px}" viewBox="0 0 120 120" style="flex-shrink:0;" aria-label="OpenDesk PDF"><rect x="4" y="4" width="112" height="112" rx="26" fill="#C92A2A"/><path fill="#FFF" d="M34 25h34l18 18v52H34z"/><path fill="#F3B4B4" d="M68 25v18h18z"/><path fill="#C92A2A" d="M44 56h32v7H44zm0 14h22v7H44z"/></svg>`;
+  }
+  return `<svg width="${px}" height="${px}" viewBox="0 0 120 120" style="flex-shrink:0;" aria-label="Document"><rect x="4" y="4" width="112" height="112" rx="26" fill="#586174"/><path fill="#FFF" d="M34 25h34l18 18v52H34z"/><path fill="#CBD5E1" d="M68 25v18h18z"/></svg>`;
 }
 
 // === Real Working Enterprise Templates (Loaded directly into the Rust Engines!) ===
@@ -1681,7 +1700,8 @@ function showModal(title, contentHtmlOrText, buttons = [{ label: 'Close', primar
     foot.appendChild(btn);
   });
   document.body.appendChild(bg);
-  (bg.querySelector('.btn-p') || bg.querySelector('.modal'))?.focus();
+  const initialFocus = window.__OD_ANDROID__ ? bg.querySelector('.modal') : bg.querySelector('.btn-p');
+  (initialFocus || bg.querySelector('.modal')).focus();
 }
 
 function setTheme(tMode) {
@@ -1713,6 +1733,7 @@ function applyAccessibilityAndLocale() {
   document.documentElement.setAttribute('data-motion', s.reduceMotion ? 'reduced' : 'normal');
   const zoom = Number(s.uiZoom || 100);
   document.documentElement.style.fontSize = (13 * zoom / 100).toFixed(2) + 'px';
+  if (window.__OD_ANDROID__) document.documentElement.style.setProperty('--ui-scale', zoom / 100);
   const zr = document.getElementById('btn-zoom-reset');
   if (zr) zr.textContent = zoom + '%';
   const sl = document.getElementById('sel-lang-top');
@@ -2243,6 +2264,15 @@ function updateMobileDocHeader() {
   save.textContent = tab.pdfReader ? 'Edit PDF' : 'Save';
   save.title = tab.pdfReader ? 'Open in PDF Studio' : 'Save document';
   document.getElementById('btn-mob-right-drawer').style.display = tab.pdfReader ? 'none' : '';
+  const tools = document.getElementById('mob-editor-tools');
+  tools.hidden = !window.__OD_ANDROID__ || !tab.iframe;
+  if (tools.hidden) return;
+  const ribbon = document.getElementById('mob-ribbon');
+  ribbon.classList.toggle('moving', !!tab.moving);
+  ribbon.textContent = tab.moving ? 'Edit' : tab.canPan ? 'Move' : 'Ribbon';
+  ribbon.title = tab.moving ? 'Resume editing' : tab.canPan ? 'Drag to move the workspace' : 'Enlarge the full ribbon';
+  document.getElementById('mob-minus').disabled = !tab.mobView || tab.mobView === 'fit';
+  document.getElementById('mob-plus').disabled = tab.viewScale >= 1.60;
 }
 
 function sendEngineShortcut(key, opts = {}) {
@@ -2267,17 +2297,24 @@ function sendEngineShortcut(key, opts = {}) {
   };
   try {
     target.dispatchEvent(new win.KeyboardEvent('keydown', evInit));
-    win.dispatchEvent(new win.KeyboardEvent('keydown', evInit));
     setTimeout(() => {
       try {
         target.dispatchEvent(new win.KeyboardEvent('keyup', evInit));
-        win.dispatchEvent(new win.KeyboardEvent('keyup', evInit));
       } catch {}
     }, 35);
     return true;
   } catch {
     return false;
   }
+}
+
+function engineFitScale(width, height) {
+  const horizontal = width >= 900 ? 1 : width / 960;
+  // On short Android windows the ribbon and status bar can otherwise consume
+  // all of the canvas. Base this on the usable pane after insets and keyboard.
+  // Bound the virtual width while Android animates the keyboard through
+  // transient heights of just a few pixels.
+  return window.__OD_ANDROID__ ? Math.min(horizontal, Math.max(width / 4096, height / 360)) : horizontal;
 }
 
 function applyResponsiveEngineViewport(tab, opts = {}) {
@@ -2293,15 +2330,18 @@ function applyResponsiveEngineViewport(tab, opts = {}) {
   const fit = mode === 'fit';
   const crop = mode === 'clean' ? 92 : 0;
   // Keep desktop widths native and fit narrow touch layouts before enabling manual pan.
-  const fitWidth = wrapW >= 900 ? wrapW : 960;
-  const scale = fit ? wrapW / fitWidth
-    : tab.mobZoom || (wrapW >= 900 ? 1 : crop ? 0.95 : 0.90);
+  const minimum = engineFitScale(wrapW, wrapH);
+  const scale = fit ? minimum
+    : Math.max(minimum, tab.mobZoom || (wrapW >= 900 ? 1 : crop ? 0.95 : 0.90));
   // Let the engine fill tablets and shrink with the keyboard. Only pan
   // when its minimum usable desktop canvas cannot fit at this zoom.
-  const width = fit ? fitWidth : Math.max(900, Math.ceil(wrapW / scale));
+  const width = fit ? Math.round(wrapW / scale) : Math.max(900, Math.ceil(wrapW / scale));
   const height = Math.max(fit ? 0 : 320, Math.ceil(wrapH / scale)) + crop;
   const pan = !fit && (Math.round(width * scale) > wrapW || Math.round((height - crop) * scale) > wrapH);
+  tab.canPan = pan;
+  if (!pan) tab.moving = false;
   wrap.classList.toggle('pan-mode', pan);
+  wrap.classList.toggle('move-viewport', !!tab.moving);
   stage.style.width = (fit ? wrapW : Math.max(wrapW, Math.round(width * scale))) + 'px';
   stage.style.height = (fit ? wrapH : Math.max(wrapH, Math.round((height - crop) * scale))) + 'px';
   tab.iframe.style.width = width + 'px';
@@ -2310,14 +2350,38 @@ function applyResponsiveEngineViewport(tab, opts = {}) {
   tab.iframe.style.transform = scale === 1 ? 'none' : `scale(${scale})`;
   tab.viewScale = scale;
 
-  // Recenter on rotation or mode changes, never on a keyboard-only resize.
+  // Preserve the visible region across zoom, rotation and keyboard changes.
   const layout = [wrapW, mode, scale].join('/');
-  if (opts.recenter || tab.viewportLayout !== layout) {
-    tab.viewportLayout = layout;
+  if (opts.ribbon) {
+    wrap.scrollTop = wrap.scrollLeft = 0;
+  } else if (opts.anchor && pan) {
+    wrap.scrollLeft = opts.anchor.x * stage.clientWidth - wrapW / 2;
+    wrap.scrollTop = opts.anchor.y * stage.clientHeight - wrapH / 2;
+  } else if (opts.recenter || tab.viewportLayout !== layout) {
     wrap.scrollLeft = tab.key === 'grid' ? 0 : Math.max(0, Math.round((stage.clientWidth - wrapW) / 2));
     if (opts.recenter || fit) wrap.scrollTop = 0;
   }
+  tab.viewportLayout = layout;
   updateMobileDocHeader();
+}
+
+function zoomEngine(tab, next, ribbon = false) {
+  const wrap = tab?.pane.querySelector('.doc-frame-wrap');
+  if (!wrap) return;
+  const minimum = engineFitScale(wrap.clientWidth, wrap.clientHeight);
+  const anchor = {
+    x: (wrap.scrollLeft + wrap.clientWidth / 2) / wrap.scrollWidth,
+    y: (wrap.scrollTop + wrap.clientHeight / 2) / wrap.scrollHeight
+  };
+  if (next <= minimum) {
+    tab.mobView = 'fit';
+    tab.mobZoom = null;
+  } else {
+    if (ribbon || tab.mobView !== 'clean') tab.mobView = 'read';
+    tab.mobZoom = Math.min(1.60, Number(next.toFixed(2)));
+  }
+  tab.moving = false;
+  applyResponsiveEngineViewport(tab, { anchor, ribbon });
 }
 
 function closeMobileDrawers() {
@@ -2443,20 +2507,20 @@ function renderMobileRightDrawer() {
 
   el.innerHTML = `
     <div class="mob-drawer-hd">
-      <strong>Reader &amp; Engine Tools</strong>
+      <strong>View and editing tools</strong>
       <button class="btn btn-sm btn-ghost" aria-label="Close menu" onclick="closeMobileDrawers()">✕</button>
     </div>
     <div class="mob-drawer-body">
       <div>
-        <div class="mob-drawer-sec-lbl">Viewport Mode</div>
+        <div class="mob-drawer-sec-lbl">View</div>
         <div class="mob-drawer-list" style="gap:7px;">
           <button class="mob-preset-card ${mode === 'read' ? 'active' : ''}" data-mr-mode="read">
             <strong>Zoomed view</strong>
             <span>Enlarge the workspace and pan across it</span>
           </button>
           <button class="mob-preset-card ${mode === 'clean' ? 'active' : ''}" data-mr-mode="clean">
-            <strong>Clean Reader (Hide Ribbon)</strong>
-            <span>Hides top desktop Ribbon so only PDF / page content fills screen</span>
+            <strong>Clean view</strong>
+            <span>Hide the top of the ribbon for more space</span>
           </button>
           <button class="mob-preset-card ${mode === 'fit' ? 'active' : ''}" data-mr-mode="fit">
             <strong>Fit to screen</strong>
@@ -2481,7 +2545,7 @@ function renderMobileRightDrawer() {
       </div>
 
       <div>
-        <div class="mob-drawer-sec-lbl">Quick Engine Commands</div>
+        <div class="mob-drawer-sec-lbl">Editing shortcuts</div>
         <div class="mob-tool-grid">
           <button class="mob-tool-btn" data-ek="z" data-ctrl="1">↶ Undo</button>
           <button class="mob-tool-btn" data-ek="y" data-ctrl="1">↷ Redo</button>
@@ -2499,7 +2563,7 @@ function renderMobileRightDrawer() {
       </div>
 
       <div style="font-size:11.5px;color:var(--muted);line-height:1.5;background:var(--sidebar);padding:10px;border-radius:var(--radius);border:1px solid var(--border);">
-        <strong>Tip:</strong> Drag with 1 finger to pan inside the document. Switch between <em>Clean Reader</em> and <em>Full Ribbon Overview</em> anytime for full desktop commands.
+        ${window.__OD_ANDROID__ ? 'Tap Ribbon to enlarge the tools. Tap Move, drag to the area you need, then tap Edit. Fit shows the entire workspace.' : 'Use Fit to see the entire workspace.'}
       </div>
     </div>
   `;
@@ -2508,22 +2572,14 @@ function renderMobileRightDrawer() {
     btn.onclick = () => {
       if (!tab) return;
       tab.mobView = btn.dataset.mrMode;
+      tab.moving = false;
+      tab.mobZoom = null;
       applyResponsiveEngineViewport(tab, { recenter: true });
       renderMobileRightDrawer();
     };
   });
   const setZoom = (next) => {
-    if (!tab) return;
-    const width = tab.pane.querySelector('.doc-frame-wrap').clientWidth;
-    const minimum = width >= 900 ? 1 : width / 960;
-    if (next <= minimum) {
-      tab.mobView = 'fit';
-      tab.mobZoom = null;
-    } else {
-      if (tab.mobView !== 'clean') tab.mobView = 'read';
-      tab.mobZoom = Math.min(1.60, Number(next.toFixed(2)));
-    }
-    applyResponsiveEngineViewport(tab);
+    zoomEngine(tab, next);
     renderMobileRightDrawer();
   };
   el.querySelector('#mr-zout').onclick = () => setZoom((tab?.viewScale || 0.90) - 0.10);
@@ -2536,14 +2592,12 @@ function renderMobileRightDrawer() {
   };
   el.querySelector('#mr-top').onclick = () => {
     if (!tab) return;
-    tab.mobView = 'read';
-    applyResponsiveEngineViewport(tab);
-    const wrap = tab.pane.querySelector('.doc-frame-wrap');
-    if (wrap) { wrap.scrollTop = 0; wrap.scrollLeft = 0; }
+    zoomEngine(tab, 1.25 * (state.status.uiZoom || 100) / 100, true);
     closeMobileDrawers();
   };
   el.querySelector('#mr-fs').onclick = () => {
     closeMobileDrawers();
+    if (tab) tab.moving = false;
     document.body.classList.toggle('od-mobile-fs');
     if (tab) setTimeout(() => applyResponsiveEngineViewport(tab), 60);
   };
@@ -2567,7 +2621,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
   const extra = (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.5')}`;
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.6')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">
@@ -2840,7 +2894,7 @@ function openTemplate(tplId) {
 
 function showCreateNewModal() {
   const html = `
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+    <div class="create-tiles" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
       ${['word','grid','deck','pdf'].map(k => `
         <button class="quick-tile" data-mk="${k}" style="width:100%;">
           ${appBadge(k)}
@@ -2848,7 +2902,7 @@ function showCreateNewModal() {
         </button>
       `).join('')}
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
+    <div class="create-actions" style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);">
       <span style="font-size:12px;color:var(--muted);">Or open an existing document or choose from templates</span>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-sm" data-go-tpl>${I.grid} Browse Templates</button>
@@ -3427,11 +3481,12 @@ function renderDocumentTable(mode) {
     </tr></thead>
     <tbody>
       ${rows.map(r => {
-        const m = APP_META[detectAppFromPath(r.name)] || { short: 'Unsupported' };
+        const detectedKey = detectAppFromPath(r.name);
+        const m = APP_META[detectedKey] || { short: 'Unsupported' };
         return `<tr data-open-path="${esc(r.path)}" data-open-app="${r.appKey}" data-is-recent="1">
           <td>
             <div class="file-cell">
-              ${fileBadge(r.name)}
+              ${appBadge(detectedKey || r.appKey, 'app-badge-sm')}
               <div style="min-width:0;">
                 <div class="file-name"><span>${esc(r.name)}</span>${!r.exists ? `<span class="badge-cloud" style="background:var(--err-s);color:var(--err);">Missing</span>` : ''}</div>
                 <div class="file-dir">${esc(r.dir)}</div>
@@ -3959,11 +4014,11 @@ function renderHome() {
     c.innerHTML = `
       <div class="ws-header">
         <div>
-          <h1 class="ws-title">Browse PC Files</h1>
-          <div class="ws-sub">Open, rename, duplicate, or manage documents directly across Downloads, Documents, Desktop, and drives.</div>
+          <h1 class="ws-title">${window.__OD_ANDROID__ ? 'Browse files' : 'Browse PC Files'}</h1>
+          <div class="ws-sub">${window.__OD_ANDROID__ ? 'Open a file from your device or return to a copy saved in OpenDesk.' : 'Open, rename, duplicate, or manage documents directly across Downloads, Documents, Desktop, and drives.'}</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-sm" onclick="openLocalFileDialog()">${I.folder} Windows File Dialog…</button>
+          <button class="btn btn-sm" onclick="openLocalFileDialog()">${I.folder} ${window.__OD_ANDROID__ ? 'Open from device…' : 'Windows File Dialog…'}</button>
           <button class="btn btn-sm" id="btn-br-refresh">${I.refresh} Refresh</button>
         </div>
       </div>
@@ -4024,7 +4079,7 @@ function renderHome() {
                   <tr data-open-path="${esc(e.path)}" data-open-app="${e.appKey}" data-is-recent="0">
                     <td>
                       <div class="file-cell">
-                        ${fileBadge(e.name)}
+                        ${appBadge(detectAppFromPath(e.name) || e.appKey, 'app-badge-sm')}
                         <div class="file-name"><span>${esc(e.name)}</span></div>
                       </div>
                     </td>
@@ -4316,7 +4371,7 @@ api.toast('My Custom Utility extension activated!');</textarea>
         </div>
         <div style="display:flex;gap:8px;margin-top:8px;">
           <button class="btn btn-p btn-sm" onclick="state.sec='home';renderHome();">Return to Home</button>
-          <button class="btn btn-sm" onclick="openBrowseSection()">${I.drive} Browse PC Files</button>
+          <button class="btn btn-sm" onclick="openBrowseSection()">${I.drive} ${window.__OD_ANDROID__ ? 'Browse files' : 'Browse PC Files'}</button>
         </div>
       </div>
     `;
@@ -4358,6 +4413,7 @@ api.toast('My Custom Utility extension activated!');</textarea>
                 <div style="font-size:12px;color:var(--text2);margin-top:4px;">
                   Formats: ${g.extensions.map(e => `<span class="code-pill">${esc(e)}</span>`).join(' ')}
                   &nbsp;·&nbsp; Current Windows handler: <span class="code-pill">${esc(g.currentHandler)}</span>
+                  ${g.genericIconHandler ? `<div style="margin-top:5px;color:var(--warn);font-weight:600;">Windows currently uses the generic OpenDesk app handler for File Explorer icons. Click <strong>Open Windows Default Apps</strong> and choose <strong>OpenDesk ${esc(g.name)}</strong> to show the ${esc(g.name)} icon.</div>` : ''}
                 </div>
               </div>
             </div>
@@ -4566,7 +4622,7 @@ api.toast('My Custom Utility extension activated!');</textarea>
     if (curTab === 'general') {
       paneHtml = `
         <h2 class="settings-pane-h">General &amp; Startup</h2>
-        <div class="settings-pane-sub">Configure desktop startup behavior, window close protection, and document identity.</div>
+        <div class="settings-pane-sub">${window.__OD_ANDROID__ ? 'Choose startup preferences and your document author name.' : 'Configure desktop startup behavior, window close protection, and document identity.'}</div>
         <div class="setting-row">
           <div><strong>On Application Startup</strong><div style="font-size:12px;color:var(--muted);">Choose what opens first when launching OpenDesk</div></div>
           <select class="field-select" id="sel-startup-mode">
@@ -4732,7 +4788,7 @@ api.toast('My Custom Utility extension activated!');</textarea>
       <div class="ws-header">
         <div>
           <h1 class="ws-title">${esc(t('settings'))}</h1>
-          <div class="ws-sub">Enterprise desktop configuration persisted locally in <code>settings.ini</code> and applied immediately.</div>
+          <div class="ws-sub">${window.__OD_ANDROID__ ? 'Preferences are saved on this device.' : 'Enterprise desktop configuration persisted locally in <code>settings.ini</code> and applied immediately.'}</div>
         </div>
         <button class="btn btn-sm" id="btn-reset-set">Reset to Defaults</button>
       </div>
@@ -5086,6 +5142,19 @@ document.getElementById('mob-settings').onclick = () => { state.sec = 'settings'
 document.getElementById('btn-mob-home-menu').addEventListener('click', () => openMobileDrawer('left'));
 document.getElementById('btn-mob-left-drawer').addEventListener('click', () => openMobileDrawer('left'));
 document.getElementById('btn-mob-right-drawer')?.addEventListener('click', () => openMobileDrawer('right'));
+document.getElementById('mob-editor-tools').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  const tab = state.tabs.find(t => t.id === state.activeTab);
+  if (!tab?.iframe || !button) return;
+  if (button.dataset.shortcut) return sendEngineShortcut(button.dataset.shortcut, { ctrlKey: true });
+  if (button.id === 'mob-ribbon') {
+    if (!tab.canPan) return zoomEngine(tab, 1.25 * (state.status.uiZoom || 100) / 100, true);
+    tab.moving = !tab.moving;
+    applyResponsiveEngineViewport(tab);
+    return;
+  }
+  zoomEngine(tab, button.id === 'mob-fit' ? 0 : tab.viewScale + (button.id === 'mob-plus' ? 0.2 : -0.2));
+});
 document.getElementById('mob-hdr-title-tap')?.addEventListener('click', () => openMobileDrawer('left'));
 document.getElementById('btn-mob-save')?.addEventListener('click', () => {
   const active = state.tabs.find(t => t.id === state.activeTab);
@@ -5103,18 +5172,26 @@ function watchMenuSwipe(root, tab) {
     const point = event.touches[0];
     const scale = tab?.viewScale || 1;
     const x = point.clientX * scale + (tab?.iframe?.getBoundingClientRect().left || 0);
-    if (x > 44 || event.target.closest('.pdf-scroll')?.scrollLeft > 0) return;
+    if (x > 44 || event.target.closest('.move-viewport') || event.target.closest('.pdf-scroll')?.scrollLeft > 0) return;
     start = { x: point.clientX, y: point.clientY, scale };
   }, { passive: true, capture: true });
   root.addEventListener('touchcancel', () => { start = null; }, { passive: true, capture: true });
-  root.addEventListener('touchend', event => {
+  // A reader repaint can replace the canvas under a finger before touchend.
+  // Recognize a deliberate horizontal gesture as soon as it crosses the threshold.
+  const checkSwipe = event => {
     if (!start) return;
     const point = event.changedTouches[0];
     const dx = (point.clientX - start.x) * start.scale;
     const dy = Math.abs(point.clientY - start.y) * start.scale;
-    start = null;
-    if (dx > 48 && dx > dy * 2) openMobileDrawer('left');
-  }, { passive: true, capture: true });
+    if (dx > 48 && dx > dy * 2) {
+      start = null;
+      openMobileDrawer('left');
+    } else if (event.type === 'touchend' || dy > 24 || dx < -16) {
+      start = null;
+    }
+  };
+  root.addEventListener('touchmove', checkSwipe, { passive: true, capture: true });
+  root.addEventListener('touchend', checkSwipe, { passive: true, capture: true });
 }
 watchMenuSwipe(document.querySelector('.shell'));
 ['left', 'right'].forEach((side) => {

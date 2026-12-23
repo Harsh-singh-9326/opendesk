@@ -1,0 +1,98 @@
+/* The WebView already accounts for Android density and window insets. Scale
+   content inside the shell, leaving iframe and PDF coordinates in CSS pixels. */
+@media (max-width: 768px), (pointer: coarse) {
+  .ws-inner, .mob-drawer-body, .modal-b, .terms-card > div, .setup-card > div {
+    zoom: var(--ui-scale, 1);
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .ws-inner > *, .mob-drawer-body > *, .setting-row > * { min-width: 0; max-width: 100%; }
+  .btn, .field-input, .field-select, .od-menu-item {
+    min-height: max(36px, 44px / var(--ui-scale, 1));
+    height: auto;
+    white-space: normal;
+    padding-block: 7px;
+    max-width: 100%;
+  }
+  .topbar .icon-btn, .new-tab-btn, .mob-drawer-hd .btn, .tab-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .home-tab, .home-tab.active, .tabs-strip, .doc-tab, .doc-tab.active { height: 44px; }
+  .tabs-strip { min-width: 0; }
+  .doc-thumb-row, .tpl-grid, .kpi-grid, .lang-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  }
+  .doc-thumb-lbl, .mobile-nav button span { white-space: normal; overflow-wrap: anywhere; }
+  .doc-thumb-lbl { line-height: 1.25; }
+  .mobile-nav button {
+    flex: 1 1 auto; min-width: 44px; height: auto; min-height: 48px;
+    font-size: clamp(10px, 4vw, max(10px, .82rem));
+  }
+  .browser-pathbar { white-space: normal; height: auto; padding-block: 6px; }
+  .settings-nav-btn, .pill, .office-utab { min-height: max(36px, 44px / var(--ui-scale, 1)); }
+  .mob-drawer { width: min(25rem, 94vw); }
+  .mob-drawer-hd { padding-block: 4px; }
+  .mob-drawer-hd strong, .mob-hdr-title, .modal-h { font-size: max(13px, 1.05rem); }
+  .mob-drawer-item, .mob-tool-btn { min-height: max(44px, 44px / var(--ui-scale, 1)); }
+  .mob-tool-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr)); }
+  #mr-fs { grid-column: 1 / -1 !important; }
+  .mob-zoom-row, .modal-f, .terms-card > div:first-child, .terms-card > div:last-child { flex-wrap: wrap; }
+  .mob-zoom-val { min-width: 36px; }
+  .toast, .od-menu { max-width: calc(100vw - 16px); overflow-wrap: anywhere; }
+  .od-menu { min-width: min(215px, 94vw); max-height: calc(100dvh - 16px); overflow-y: auto; }
+  .od-menu-item { flex-shrink: 0; font-size: max(12px, 1rem); }
+  .terms-card, .modal, .setup-card { overflow-y: auto; max-height: 92dvh; }
+  .terms-card > div, .modal > div { flex-shrink: 0; }
+  .terms-card > div { padding: 12px !important; }
+  .terms-card pre { flex: none; overflow-wrap: anywhere; }
+  .create-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 192px), 1fr)) !important; }
+  .create-actions, .create-actions > div { flex-wrap: wrap; gap: 10px; }
+  .quick-tile > div { min-width: 0; }
+  .mob-doc-header {
+    height: auto; min-height: calc(52px + env(safe-area-inset-top, 0px));
+    flex-wrap: wrap; row-gap: 2px; padding-block: calc(4px + env(safe-area-inset-top, 0px)) 3px;
+  }
+  .mob-hdr-btn.save, .pdf-controls output, .pdf-controls [data-fit] { font-size: max(12px, 1rem); }
+  .mob-hdr-btn.save { min-width: 48px; }
+  .pdf-controls output { min-width: 0; overflow-wrap: anywhere; }
+  .pdf-controls button { flex: 0 0 44px; }
+  .pdf-controls [data-fit] { flex-basis: max(44px, 3rem); }
+
+  #mob-editor-tools:not([hidden]) {
+    display: flex; align-items: center; justify-content: space-evenly;
+    flex: 1 0 100%; gap: 2px; direction: ltr;
+  }
+  #mob-editor-tools button {
+    flex: 1 1 44px; min-width: 0; min-height: 44px; max-width: 78px;
+    padding: 0; border-radius: 7px; border: none; background: transparent;
+    color: inherit; font-weight: 600; font-size: 24px; touch-action: manipulation;
+  }
+  #mob-editor-tools :is(#mob-ribbon, #mob-fit) { font-size: max(12px, 1rem); }
+  #mob-editor-tools #mob-ribbon { flex-basis: max(68px, 4rem); background: #ffffff24; }
+  #mob-editor-tools button:active { background: #ffffff40; }
+  #mob-editor-tools button:disabled { opacity: .46; }
+  /* Move uses the browser's scroll surface. In Edit, the live canvas gets
+     every touch again, including selection handles and drawing tools. */
+  .doc-frame-wrap { direction: ltr; }
+  .doc-frame-wrap.move-viewport { overscroll-behavior: contain; }
+  .move-viewport .doc-frame-stage { pointer-events: none; }
+  #mob-editor-tools #mob-ribbon.moving { background: white; color: #153e6f; }
+  .move-viewport { outline: 3px solid var(--brand); outline-offset: -3px; }
+}
+@media (min-width: 580px) and (pointer: coarse), (min-width: 580px) and (max-width: 768px) {
+  #mob-editor-tools:not([hidden]) { order: -1; flex: 0 0 min(48%, 368px); }
+  #btn-mob-left-drawer, #mob-hdr-title-tap { order: -2; }
+}
+@media (max-height: 440px) and (pointer: coarse), (max-height: 440px) and (max-width: 768px) {
+  .mob-hdr-mode { display: none; }
+  .mob-drawer-hd { padding-block: 0; }
+  .terms-overlay, .setup-overlay { padding: 6px; }
+}
+@media (max-width: 340px) {
+  .topbar { gap: 2px; padding-inline: 4px; }
+  .topbar-right { gap: 1px; }
+  .pdf-controls { gap: 0; padding-inline: 0; }
+  .pdf-controls button { flex-shrink: 1; }
+  .mobile-nav button { padding-inline: 1px; }
+}
