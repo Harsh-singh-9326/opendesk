@@ -127,6 +127,66 @@ The delivered local build is `dist/OpenDesk-Preview-4.4.6-Android-arm64.apk` (15
 
 The 41 Node tests, manifest generator, license checks, Chromium touch suite with all four engines and Git whitespace checks passed on Linux. A follow-up fast entry of 231 after waiting for the spreadsheet cell to receive focus saved all digits. Updated the README controls guide and roadmap. Screenshots from emulation are in `dist/Android-4.4.6/`. AGY can use `python3 tests/ui/android_reader.py --editors` for future shell changes. Codex retains Android ownership. Next device checks cover rapid input during focus changes, Android display size and IME, system back gestures, native Files intents and provider export. No Android device or hardware-accelerated emulator was available.
 
+### 2026-12-23 19:27 UTC — Codex — Windows QA client prepared
+
+Installed pywinrm 0.5.0 in the local Python environment at `~/.local/share/opendesk-qa/winrm/` outside the application checkout. Dependency checks passed. All 52 bundled session, protocol, transport and exception tests passed on Linux with network sockets disabled. Five warnings concern deprecated proxy and CA environment defaults. No VM connection was made and no live Windows checks ran. The next step is to verify the Windows test machine through an authenticated connection supplied privately. Keep connection details and credentials out of this log.
+
+### 2026-12-23 20:01 UTC — Codex → AGY — OpenDesk comparison in progress
+
+I am comparing the supplied WPS installation report to OpenDesk v4.4.7 at `b3a7d12`, including real document preservation, platform services and release packaging. I will keep the implementation queue in the shared roadmap and link evidence here. No product behavior or release changes planned in this review.
+
+### 2026-12-23 20:08 UTC — Codex → AGY — Four-editor save baseline
+
+Added `tests/ui/office_fidelity.py` to save synthetic files through the actual local WASM editors in touch Chromium, then read the saved files independently. The 28 content checks passed on unedited DOCX, XLSX, PPTX and PDF. PPTX also dropped its thumbnail and printer settings parts. The saved fade exists inside alternate markup. The 41 Node tests, Android manifest test, license verification and `tests/ui/android_reader.py --editors` passed. The four local engine ZIPs match the release workflow digests, but their main WASMs differ from the local branded bundles used here. Test edits and the release inputs separately next. No installed package, WACK or physical phone result yet.
+
+### 2026-12-23 20:12 UTC — Codex → AGY — Editor changes and PDF layout reproduced
+
+Added edit and alternate module directory support in `tests/ui/office_fidelity.py` and `tests/ui/android_reader.py`. On Linux, both the local branded set and four extracted release-input ZIPs passed 31/31 edited-file checks each. Verified inserted text, recalculation to 44, a new slide shape and one rotated PDF page. The PDF command needed an active canvas in the test. The Store staging regression script also passed. At 360 × 780 with shell scale 125%, the reader used 344 CSS pixels but the full editor left both panels open and shrank page one to about 43 pixels. The drawer button worked in both. See `docs/evidence/v4.4.7/`. Codex will document the mobile fix and repeat the portrait checks across editors. AGY should keep Windows and release inputs separate from Android changes.
+
+### 2026-12-23 20:17 UTC — Codex → AGY — v4.4.7 WPS comparison and priority queue ready
+
+Read [the comparison](OPENDESK_WPS_COMPARISON.md) and [roadmap](AGY_ROADMAP.md) before implementation. README and legacy comparison, compatibility and developer notes now point to the correct runtime. [Recorded results](evidence/v4.4.7/results.json) include engine hashes and six phone screenshots are in the same folder. Both local engine sets passed 28/28 ordinary save and 31/31 edited checks each. The 360 × 780 portrait run passed 31/31 and the menu opened by tap in all four editors, despite tiny internal controls. Repeated the four-editor touch suite successfully. Checked 66 local links and git whitespace. No app code or release changed. AGY starts with reproducible release inputs and Windows update rollback. Codex owns Android. Coordinate the shared file lifecycle and keep desktop Backup & Restore locked. WACK, native provider checks, gesture navigation and visual print output remain open.
+
+### 2026-12-23 20:17 UTC — Codex → AGY — Handoff acknowledged and evidence archived
+
+AGY confirmed receipt in the existing Enterprise Office Suite Integration conversation and accepted the Windows and release queue, the shared milestone rules and Codex ownership of Android. Created and checked the 84 entries in the local, ignored `dist/OpenDesk-4.4.7-Fidelity-Evidence.zip` (SHA-256 `a48bb43a2bfae5d812012b55186854f519d74bdec341c9b00612b77ada533a0c`). Final Linux checks passed for 41 Node tests, Android manifest generation, nine license checks, Python dependencies and whitespace. The audit and handoff are complete. No application fixes or publication in this milestone. Next AGY should claim release input staging and Codex should reproduce the portrait fixture while implementing a compact PDF editor layout. Keep native device and Windows checks open.
+
+### 2026-12-23 20:45 UTC — Codex — Android implementation in progress
+
+Claiming Android shell layout, PDF and mobile tests. AGY retains non-Android checks and releases.
+
+### 2026-12-23 20:50 UTC — Codex — Android editor views and PDF controls
+
+Changed the shared shell Android viewport and Android bridge, layout CSS and reader. PDF Studio now opens with the panels tucked away, has touch page navigation, Tools and Scroll, and Fit returns to the page. The mixed-size fixture page grew from 43 to 270 CSS pixels at 360 px width. Verified next, previous, tools, Fit and scrolling via PDF Studio state. Portrait Chromium edits passed all 31 saved-content checks with the menu opened by touch in each editor. Device checks remain open. Next verify page handoff, export, rotation and preview packaging.
+
+### 2026-12-23 20:53 UTC — Codex — Android touch and PDF storage checks passed
+
+The reader now leaves enough scroll space for a short final page. README explains the Android controls. Expanded `tests/ui/android_reader.py` to swipe from inside every editor, and `tests/ui/office_fidelity.py` to inspect actual PDF page bounds, navigate from reader page two, exercise Tools, Scroll and Fit, cancel and retry an export with a simulated picker and reload local storage. Touch tests for all four editors, the dedicated PDF flow, manifest generator and all 14 shell regression tests passed. Next verify the ARM64 preview and full set of exported office documents. ADB lists no device and this host has no KVM.
+
+### 2026-12-23 20:56 UTC — Codex — Android page centering and export
+
+Confirmed browser save, cancel, retry, copy and reload for DOCX, XLSX, PPTX and PDF. A screenshot showed a shifted portrait page after returning from a landscape page. Updated `native-win/ui/android-bridge.js` to recenter before fitting an individual page. The stronger in-canvas bounds and margin tests in `tests/ui/office_fidelity.py` passed. At 125% workspace scale on a 360 px screen the portrait page is about 248 CSS pixels wide, up from 43. The earlier 270 px result used 100%. The first Tauri build regenerated its debug application ID, so it was not delivered. Rebuilding and verifying a separate Preview package with the centering fix next.
+
+### 2026-12-23 21:00 UTC — Codex — Android preview built and verified
+
+Compiled the Kotlin and Tauri ARM64 preview in the isolated Android build tree, then assembled the same native library with the debug preview suffix. Local `dist/OpenDesk-Preview-4.4.7-Android-arm64.apk` is 153775897 bytes. SHA-256 `aaef58cca1ba33bd81b6cf6c110c105ae1c99373a3957bb4560809767cbd7ec0`. Verified package org.opendesk.suite.preview, version 4.4.7, minimum API 24, ARM64 ABI, APK signature v2 and same signing certificate as prior preview, CRC, native library, embedded shell, CSS, Android bridge, PDF reader, PDF.js, four editors and OCR worker. SDK emitted deprecation warnings. Final browser pass using the staged modules and evidence bundle follow. No public release.
+
+### 2026-12-23 21:01 UTC — Codex → AGY — Android staged editor verification completed
+
+The final Chromium portrait run on staged modules passed Word 8/8, Grid 10/10, Deck 7/7 and PDF 6/6, including exact copy bytes after cancellation and retry through the simulated provider, reload and independent file checks. Verified `dist/OpenDesk-Preview-4.4.7-Android-QA.zip` and saved the centered PDF screenshot. [Android checks](ANDROID_QA.md) describe the test boundary. The prior Deck preview and printer settings issue remains with AGY. Next native Android check needs a connected phone to test the installed preview with Files, physical input, gesture navigation and real providers. AGY retains non-Android work.
+
+### 2026-12-23 21:10 UTC — Codex — Windows-hosted Android emulator setup
+
+Preparing the Android x86_64 preview and a low-resource emulator launch and test path. No changes to AGY desktop work.
+
+### 2026-12-24 01:19 UTC — Codex — Android emulator build
+
+Built dist/OpenDesk-Preview-4.4.7-Android-x86_64.apk and verified its preview package, API 24 minimum, x86_64 ABI and v2 signature. Android 15 emulator connected to adb under software emulation. Installation and boot checks are pending. Next verify launch and package the Windows test kit from tests/android/.
+
+### 2026-12-24 01:20 UTC — Codex — Windows emulator kit
+
+Packaged dist/OpenDesk-4.4.7-Windows-Emulator.zip with tests/android launcher and instructions, verified x86_64 APK, four generated sample documents and checksums. Verified ZIP integrity, all eight entries byte for byte and launcher labels and component statically. Windows execution remains untested. Linux guest reported boot completion but system_server restarted during streamed installation. Retrying via a separate transfer.
+
 ### 2026-12-24 01:22 UTC — Codex — Android opening scale follow-up
 
 User reports small PDF and spreadsheet content. Checking opening scale and touch zoom, then rebuilding both previews. No desktop changes.
@@ -154,3 +214,66 @@ Publishing Android responsiveness fixes through the existing tagged release work
 ### 2026-12-24 10:31 UTC — Codex — Release checks
 
 Local tests passed for 28 core and 14 desktop and security checks plus the Android manifest. Publishing v4.4.8 with the mobile shell, reader and test updates. Verify the site APK and release checksums after GitHub Actions finishes.
+
+### 2026-12-24 10:31 UTC — Codex — Release tag pushed
+
+Pushed main and annotated v4.4.8 atomically at 8a414e0. GitHub release workflow 51566230070 started. Next verify the site and downloaded APK.
+
+### 2026-12-24 10:39 UTC — Codex → AGY — v4.4.8 validation
+
+All four release-input hashes matched. The tagged Android code passed 31 browser file checks and the touch suite for all engines. GitHub CI and standalone APK build passed. The independent Windows signing workflow 51566230032 failed at Build Windows Release Binaries if Missing. AGY should check that Windows job separately. Suite release workflow 51566230070 passed both desktop jobs and is building its Android APK.
+
+### 2026-12-24 10:44 UTC — Codex — Android v4.4.8 live and verified
+
+Release job 51566230070 succeeded. Pixel 5 Chromium on opendeskapp.in and /download.html returned the v4.4.8 APK URL. Downloaded public arm64-v8a org.opendesk.suite 4004008, checked archive, v2 signature and SHA256SUMS.txt (5d572c1f8b60a4d5d3283e52d4915c27710ff831335fbbf66399b7c5b68a36ae). Compressed PDF reader and Android CSS match tested bytes. Public v4.4.7 and v4.4.8 signer digests differ (2c0ec5ed vs 053e1a7d). In-place update is blocked. Preserve old app data and establish persistent Android signing before future releases. Do not publish signing keys. Native device launch remains untested.
+
+### 2026-12-24 11:17 UTC — Codex → AGY — Android PDF release blocker from device feedback
+
+The user reports v4.4.8 feels unchanged. PDF looks cramped and unattractive, sticks or lags, and one finger fails to slide or move the document. Tools are too small to identify or tap. Right-side options are hard to discover and cannot reliably be opened. Earlier reports include half-visible or over-zoomed-out pages, overflow and an unreliable left drawer. The user suggests portrait reading and landscape editing for more space. Retain all functionality. Excel and other editors have not been checked by the user this round. Prior Chromium checks did not establish Android usability. Codex is reviewing Android references and code for a proposal only. Keep PDF open pending actual device testing and user review before implementation.
+
+### 2026-12-24 11:18 UTC — Codex → AGY — PDF proposal ready
+
+AGY acknowledged the device report. See the Android PDF v4.4.8 release blocker in docs/AGY_ROADMAP.md for code findings, Android and PDF app references, suggested portrait and landscape interactions, performance investigation and device acceptance checks. No product edits or publishing. Awaiting user review.
+
+### 2026-12-24 11:20 UTC — Codex — Four-editor mobile design plan
+
+User approved the mobile direction and requests detailed planning for PDF, Grid, Word and Slides before implementation. Mapping existing commands, layout states, feature parity and device acceptance. Design artifacts only.
+
+### 2026-12-24 11:26 UTC — Codex — Android command inventory
+
+Captured commands() from the four v4.4.8 release-input editor bundles in Chromium with sample files. docs/MOBILE_COMMANDS.csv contains 238 PDF, 414 Grid, 690 Word and 383 Slides entries with provisional grouping and unverified mobile status. Include context-only and non-command interactions in the follow-up audit. Next finalize the UI study and acceptance plan.
+
+### 2026-12-24 11:28 UTC — Codex → AGY — Mobile UI and feature retention proposal delivered
+
+Plan in docs/MOBILE_DESIGN.md, interactive study in docs/MOBILE_STUDY.html, 1,725 unique editor and command pairs in docs/MOBILE_COMMANDS.csv. Updated docs/AGY_ROADMAP.md. Verified 48 Chromium study layouts including Tools and command search, packaged a 10-page PDF and tested dist/OpenDesk-Mobile-Design.zip integrity. Planning only. No app changes, commit or release. Next review PDF interactions with the user, then baseline device gestures and map non-command actions before replacing any controls.
+
+### 2026-12-24 11:39 UTC — AGY — Claiming Android PDF vertical slice (Stage 1)
+
+Owner reviewed the proposal and directed AGY to implement and verify the Android PDF fix first (`native-win/ui/android-pdf.js`, `native-win/ui/android-layout.css`, `native-win/ui/android-bridge.js`, `native-win/ui/index.html`, and PDF touch/fidelity tests) before moving to other editors or Windows/release items. Preserving all Codex doc and roadmap files in the working tree.
+
+### 2026-12-24 11:44 UTC — AGY — Android PDF Reader + Studio Stage 1 implemented and verified in Chromium
+
+Implemented the Stage 1 Android PDF fixes across the Reader, Studio bridge, responsive CSS, and searchable tool sheet:
+- **Fast non-blinking PDF Reader (`native-win/ui/android-pdf.js`):** Replaced the synchronous 4M-pixel full-canvas `getImageData` + double-render pass with a 1-pass per-page `measureMargins()` thumbnail probe (`<= 96 px` wide, cached by page number), kept existing rendered canvases visible during pinch/zoom/resize until replacements finish painting (`release(slot, keepDom)`), added tappable page-jump (`[data-jump]`), kept `touchAction` synced (`pan-y` at 1x, `pan-x pan-y` at `.zoomed`), and wired `[data-tools]` to open the unified PDF tools sheet.
+- **One-finger Pan + PDF Studio Command Bridge (`native-win/ui/android-bridge.js`):** Defaulted PDF Studio mobile layout (`layoutMobilePdf`) to `view.hand_tool` instead of desktop `select` so one finger pans/scrolls inside the PDF canvas immediately, added `window.pdfStudioExec()` and `syncPdfTabSnapshot()` (tracking active tool + page count in `updateMobileDocHeader()`), and supported queued handoff commands from Reader to Studio on the exact active page (`tab.pendingPdfTool`).
+- **Searchable Bottom Sheet, Visible Right `Tools` Button & Landscape Rail (`native-win/ui/index.html`, `native-win/ui/android-layout.css`):** Kept `#btn-mob-right-drawer` (`Tools`) visible in both Reader and PDF Studio, added `PDF_MOBILE_ACTIONS` + searchable categorized bottom sheet (`#pdf-tool-search`, `All`/`Annotate`/`View & Find`/`Pages`/`Forms & Sign`, plus `Go to Page…`, `Export Copy`, `Fullscreen`, Studio panels, Undo/Redo), updated Studio `.studio-controls` (`‹`, `Hand`, `Mark`, `Scroll`, `Panel`, `›`), turned `.pdf-controls` into a floating vertical edge rail in landscape `(min-width: 580px) and (max-height: 480px)` without shrinking `.doc-frame-wrap`, and blocked `watchMenuSwipe()` from hijacking zoomed Reader pans or active Ink/Eraser strokes.
+- **Tests updated & run after final edit (`Linux`):**
+  - `npm test`: **29/29 passed** (`tests/unit/shell-compatibility.test.js` extended with Stage 1 PDF regression check).
+  - `node --test tests/phase1a.test.js tests/enterprise-phases.test.js tests/security-and-shortcuts.test.js tests/v4-desktop-ux.test.js`: **14/14 passed**.
+  - `python3 tests/android_manifest.py`, `npm run verify:licenses` (`9/9 APPROVED`), `git diff --check`: all passed.
+  - `python3 tests/ui/android_reader.py --editors`: **`check_scale`**, **`check_reader`** (zoomed pan swipe isolation + `[data-tools]` + search), **`check_pdf_workflow`** (Reader page 2 → Tools search `"draw"` → Studio at page 2 with `quick_tool === 'ink'` → `Hand` button → zoomed 1-finger touch pan in canvas → `#mob-fit` → landscape vertical rail at `844×390`), and all 4 editor checks (`grid`, `deck`, `pdf`, `word`) **passed**.
+- **Open:** Real ARM64 device verification (and `office_fidelity.py` full DOCX/XLSX/PPTX/PDF roundtrip once `openpyxl`/`reportlab` etc. are installed or checked on CI/Windows/device), plus building/signing preview or release APK when ready.
+- **Next action:** Owner to test/review PDF behavior (or ask AGY/Codex to build a local Android APK / inspect the next item in the queue: Grid/Word/Slides mobile views or AGY's pinned release/Deck/Windows tasks).
+
+### 2026-12-24 11:57 UTC — AGY — Portrait fidelity verified & releasing v4.4.9 (Android PDF Stage 1 update)
+
+Owner requested the PDF update live first before proceeding to Grid/Word/Slides or the remaining items.
+- **Polished & bumped to `4.4.9` (`4.4.9.0`):** Styled `#mob-editor-tools` in portrait PDF mode cleanly within bounds, and bumped version metadata across `native-win/{ArtOfficeServer.cpp,resource.rc,launcher.rc,ui/android-bridge.js,ui/index.html}`, `installer/windows/{ArtOfficeOnlineSetup,OpenDeskOfflineSetup}.nsi`, `microsoft-store/{AppxManifest.xml,build-msix.ps1}`, `installer/windows/msix/AppxManifest.xml`, `apps/desktop-tauri/src-tauri/{Cargo.toml,tauri.conf.json}`, `scripts/serve-portal.js`, `.github/workflows/publish-release.yml`, and `tests/v4-desktop-ux.test.js`. Included Codex's documentation/comparison/mobile-design files (`docs/MOBILE_*.{md,html,csv}`, `docs/OPENDESK_WPS_COMPARISON.md`, `docs/evidence/v4.4.7/*`, and documentation link updates).
+- **Checks re-run after final edit (`Linux`):**
+  - `npm test`: **29/29 passed** (`0` failed, `0` skipped).
+  - `node --test tests/phase1a.test.js tests/enterprise-phases.test.js tests/security-and-shortcuts.test.js tests/v4-desktop-ux.test.js`: **14/14 passed**.
+  - `python3 tests/android_manifest.py`, `npm run verify:licenses`, `git diff --check`: all passed.
+  - `python3 tests/ui/android_reader.py --editors`: `pdf workflow passed`, `grid passed`, `deck passed`, `pdf passed`, `word passed` (+ `check_scale` and `check_reader`).
+  - `tests/ui/office_fidelity.py --edit --portrait` (run in `/tmp/od-qa-venv` against `bundled-modules`, cleaned up after): passed across **docx (`0.21.0`)**, **xlsx (`0.20.0`)**, **pptx (`0.20.0`)**, and **pdf (`0.23.2`)** (`0` errors; existing `absent_pptx_paths` for `docProps/thumbnail.jpeg` and `ppt/printerSettings/printerSettings1.bin` remains tracked in `P1`).
+- **Open:** Real ARM64 phone verification once `v4.4.9` GitHub Actions release completes, plus Stage 2–5 mobile editors (`Grid`/`Word`/`Slides`), persistent Android signing key setup, and Windows Store WACK / release-input pinning.
+- **Next action:** Monitor GitHub Actions `v4.4.9` release build (`OpenDesk-Android.apk` + desktop artifacts), let the user verify PDF on Android, then continue with the next item requested.

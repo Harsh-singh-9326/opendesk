@@ -2,9 +2,34 @@
 
 Read the newest entry in the [shared milestone log](MILESTONES.md) before choosing a task. Both AGY and Codex follow the [repository instructions](../AGENTS.md) and append each completed milestone there.
 
+## Android design review
+
+Start with the [four-editor interaction plan](MOBILE_DESIGN.md), [interactive study](MOBILE_STUDY.html) and [command audit](MOBILE_COMMANDS.csv). The user approved the direction and requested planning first. Implementation begins with a real PDF workflow after review.
+
+## Android PDF v4.4.8 release blocker
+
+AGY acknowledged the device report. Codex owns Android. This is a proposal pending review. Preserve every existing command. Defer changes to other editors until PDF works on a phone.
+
+- **Reported on device.** Little visible improvement, cramped appearance, stalls, unreliable one-finger movement, small unreadable tools and inaccessible right-side options. Earlier reports include overflow, tiny or partial pages and unreliable left navigation. Excel and other editors are unverified by the user this round.
+- **Navigation first.** Reproduce separately in Reader and Edit PDF. In native-win/ui/index.html inspect watchMenuSwipe, zoomEngine and the Ribbon/Move toggle. In android-layout.css inspect pointer capture by the editor and the move-viewport rule. One finger should scroll continuously or pan a zoomed page without a mode switch. Reserve drawing for an explicitly active tool. Keep pinch zoom and a visible Hand action. An edge swipe must not steal a pan. Provide a visible Pages button.
+- **Controls.** The reader hides the right drawer. The editor scales its desktop canvas and tools together. Put labeled controls outside that transform, with 48 dp minimum targets. Show Pages, Edit and Tools in portrait. Open a scrollable bottom sheet with labeled commands. In landscape collapse stacked bars into a compact rail and show only the active tool options. Offer landscape on entering Edit without requiring rotation. Preserve document, page, focus, zoom, selection, undo and unsaved changes during resizing. Map all PDF commands to the engine API and list missing bindings before removing any desktop access.
+- **Performance.** Profile android-pdf.js on device. contentBounds reads all pixels and paint can render the page twice. Compare against single-pass rendering. Keep the last bitmap while zooming, measure frame times and memory and move optional margin analysis off the scrolling path if confirmed.
+- **Release evidence.** Record actual ARM64 phone, Android and WebView versions, display scale and touch traces. On a normal PDF, long scan and mixed-orientation form, test one-finger scrolling, zoomed pan, both menus, annotation, rotation mid-edit, undo, save and reopen. Repeat at larger text and display settings. Check for dropped frames and page jumps. Verify every command remains reachable. Browser screenshots and file checks alone cannot close this item.
+
+References include [Acrobat mobile editing](https://helpx.adobe.com/acrobat/mobile/edit-text-images/edit-text.html), [Xodo input modes](https://feedback.xodo.com/support/solutions/articles/35000202905-stylus-and-fingers), [Android touch targets](https://developer.android.com/guide/topics/ui/accessibility/apps) and [adaptive windows](https://developer.android.com/develop/adaptive-apps/guides/use-window-size-classes).
+
 ## Resume from here
 
-On 23 December 2026 commit `77c2492` (v4.4.6) included AGY's Windows icon and release fixes and Codex's Android scaling and touch controls. Codex owns Android. Coordinate changes to the shared shell and release inputs in the milestone log. Review tracked **and untracked** files with `git status --short` before editing. Keep the existing work.
+The [v4.4.7 comparison with WPS](OPENDESK_WPS_COMPARISON.md) covers commit `b3a7d12` on 23 December 2026. Read it before starting a feature. It explains why each change matters and how to verify it. Check tracked and untracked work with `git status --short` and preserve it.
+
+| Order | Owner | Next work and required evidence |
+| --- | --- | --- |
+| 1 | AGY | Pin and stage one verified editor set before building release artifacts. Reject missing payloads. Test the staged bytes and keep their digests. Install Windows updates into a new directory and prove offline recovery after interrupted extraction and failed startup. |
+| 2 | AGY with Codex | Agree on document IDs, load results, revision-aware saves, recoverable drafts and per-format capabilities before changing the shared shell. Test cancellation, conflicts, interrupted saves and two dirty tabs. Keep desktop Backup & Restore locked. |
+| In parallel | Codex | Fix the tiny full-editor page and tool sizing on Android. Verify touch input, drawer gestures, keyboard, rotation and export on a device. The [phone comparison](OPENDESK_WPS_COMPARISON.md#what-users-can-see-today) shows why passing frame-size checks alone is insufficient. |
+| Before release | AGY | Test the intended Windows package and retain the WACK XML. Investigate the dropped PPTX thumbnail and printer settings, check the remaining formats and publish accurate limitations for each channel. |
+
+Claim shared files in [MILESTONES.md](MILESTONES.md) before editing. Append the test outcome and next action at each milestone. Leave AI, mandatory cloud accounts and unrelated background services outside this queue.
 
 The Store manifest, assets, packaging scripts and submission copy already exist. A Linux build produced the unsigned v4.4.4.0 MSIX. Its 151 payload files matched staging after SDK unpack. The next Store check is installation and WACK on Windows using a build of the intended version. See the shared log for artifact hashes.
 
@@ -22,7 +47,7 @@ The current checkout passed 41 Node tests. The Android manifest generator check 
 | Node desktop and enterprise workflows | `apps/desktop/`, `packages/formats/`, `apps/enterprise-server/` | JavaScript codecs have independent coverage. Record which implementation passed each fixture. Enterprise services remain optional for offline editing. |
 | Release artifacts | `.github/workflows/`, `scripts/build-windows-launchers.sh`, `microsoft-store/` | Trace each installer, module and APK to the same intended release and retain its checksum. |
 
-## Release work in execution order
+## Release verification checklist
 
 1. **MSIX staging and Linux package verification completed.** The builder updates Identity.Version through XML. CI exercises version overrides and missing launcher, loader and WASM failures. Both manifests use the schema-defined uap5 execution alias. The packaged editor inputs and unpacked files were verified. [Pinned inputs and staging instructions](../microsoft-store/README.md)
 2. **Exercise the actual package on Windows x64.** Build the unsigned upload artifact with the free Windows SDK. Build a separate locally signed test copy on a disposable Windows profile with the test certificate trusted there. Make the validator fail when a requested package, SDK tool or successful WACK result is missing. Retain the package hash and inspect the WACK XML result. Launch offline, open each editor, save and reopen, double-click files into one window, exercise Split View and check Store-managed settings and clean uninstall. Separately test fresh install, upgrade and uninstall of both standalone scopes, Open With, Send To, and cloud-only file feedback. [Store build instructions](../microsoft-store/README.md)
@@ -31,12 +56,12 @@ The current checkout passed 41 Node tests. The Android manifest generator check 
 
    Open two same-name documents from different sources, cancel and retry Save a copy, export through local and cloud providers, restart and reopen from Files. Compare exported bytes, including multi-block transfers. Exercise low storage, revoked access, interrupted writes and the 64 MiB incoming limit. Keep the local copy recoverable after failure. Treat optional write-back to an original as a separate feature requiring persisted URI permission and explicit destination selection.
 5. **Finish platform-specific controls.** Give update, exit, default-app and plugin controls a platform capability check. Test that each offered action has a working handler, that errors reach the user, and that the locked backup screen stays locked. Cover Windows Store, standalone Windows and Tauri/Android separately.
-6. **Make releases reproducible.** Replace mutable latest-module downloads in the Android and desktop release workflows with versioned artifacts and digests. AGY removed the hard-coded Android upload target in v4.4.5 and added the reader dependencies to the tagged build in v4.4.6. Verify the tagged APK and desktop assets land on the intended release. Choose and document the intended Android release build/signing configuration (the current workflow builds a debug APK). On a clean checkout, verify artifact versions, checksums, offline launch and retry after a failed build.
+6. **Check the release inputs first.** Reuse the verified payload in the Android and desktop workflows. AGY removed the hard-coded Android upload target in v4.4.5 and added the reader dependencies to the tagged build in v4.4.6. Verify the tagged APK and desktop assets land on the intended release. Choose and document the intended Android release build/signing configuration (the current workflow builds a debug APK). On a clean checkout, verify artifact versions, checksums, offline launch and retry after a failed build.
 7. **Prepare the owner’s Store review.** After Windows QA, collect real screenshots, confirm the public privacy link, and prepare listing, age ratings, package and capability notes for Store ID 9NX1N1WR6H2G. Preserve Free, Public, Direct link only, no trial and release ASAP. Present the WACK result, outstanding limitations and draft listing to the owner before final submission. [Submission checklist](../microsoft-store/submission-checklist.md)
 
 ## Editor feature backlog
 
-The first column gives acceptance fixtures for release work item 3. The second collects candidates from earlier project plans. Check each against the packaged engine first. If it already works, add the result to the matrix and close the item.
+The [tested fixtures and limits](OPENDESK_WPS_COMPARISON.md#what-the-tests-establish) cover a first edit in all four editors. Use the [repeatable browser checks](OPENDESK_WPS_COMPARISON.md#repeat-the-checks) on the release payload. Each candidate below needs a fixture before implementation. If it already works, record the result and close the item.
 
 | Editor | First preservation fixture | Follow-up features and checks |
 | --- | --- | --- |

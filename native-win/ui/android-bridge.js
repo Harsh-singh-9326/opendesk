@@ -179,7 +179,7 @@
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.4.8', installedVersion: bundled ? '4.4.8' : '',
+        key, name, version: '4.4.9', installedVersion: bundled ? '4.4.9' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
@@ -188,7 +188,7 @@
     }));
 
     return {
-      version: '4.4.8',
+      version: '4.4.9',
       engine: 'OpenDesk Android Shell (Tauri v2 + Full Offline Rust Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
@@ -279,7 +279,7 @@
     }
 
     if (p === '/health' || p === '/api/heartbeat') {
-      return jsonResp({ ok: true, version: '4.4.8', hasPending: false });
+      return jsonResp({ ok: true, version: '4.4.9', hasPending: false });
     }
     if (p === '/api/status') {
       return jsonResp(await buildStatus());
@@ -461,7 +461,7 @@
       return jsonResp({ path: 'android://documents', parent: '', entries: await listDocuments(body.showAll) });
     }
     if (p === '/api/self-update/check') {
-      return jsonResp({ reachable: true, currentVersion: '4.4.8', availableVersion: '4.4.8', updateAvailable: false });
+      return jsonResp({ reachable: true, currentVersion: '4.4.9', availableVersion: '4.4.9', updateAvailable: false });
     }
     if (p === '/api/app/dirty') return jsonResp({ ok: true });
     return jsonResp({ ok: false, error: 'This action is unavailable on this device.' }, 501);
@@ -494,6 +494,65 @@
 })();
 
 // Keep the original PDF open in Studio. Only change its view, never its bytes.
+async function withPdfApi(tab, fn) {
+  const frame = tab?.iframe;
+  if (!frame?.isConnected) return null;
+  const win = frame.contentWindow;
+  const api = win?.pdfcraft;
+  if (!api?.docInspect) return null;
+  const wake = () => {
+    const canvas = win.document?.querySelector('canvas');
+    if (canvas) canvas.dispatchEvent(new win.KeyboardEvent('keyup', { key: 'Shift', code: 'ShiftLeft', bubbles: true }));
+  };
+  const run = async pr => { wake(); return await pr; };
+  return await fn(win, api, run, wake);
+}
+
+function syncPdfTabSnapshot(tab, view) {
+  if (!tab || !view?.active) return;
+  tab.pdfTool = view.quick_tool || tab.pdfTool || 'hand';
+  tab.pdfInfo = {
+    page: view.active.page || 1,
+    pages: view.documents?.[0]?.pages || 1,
+    continuous: !!view.active.continuous,
+    zoom: view.active.zoom_percent || 100,
+    toolsOpen: !!view.side_panels?.tools_open,
+    sideOpen: !!view.side_panels?.side_open,
+    hiddenUi: !!view.hidden_interface?.window_ui
+  };
+  window.updateMobileDocHeader?.();
+}
+
+window.pdfStudioExec = async function (tab, commandId, params = {}) {
+  try {
+    return await withPdfApi(tab, async (_win, api, run) => {
+      const pause = ms => new Promise(r => setTimeout(r, ms));
+      let d = await run(api.docInspect());
+      if (!d?.active) return null;
+      if (commandId === 'panel.tools' || commandId === 'panel.side') {
+        const panel = commandId === 'panel.tools' ? 'tools' : 'side';
+        const currentlyOpen = panel === 'tools' ? !!d.side_panels?.tools_open : !!d.side_panels?.side_open;
+        if (d.hidden_interface?.window_ui) {
+          await run(api.execute('view.toggle_interface', {}));
+          await pause(40);
+        }
+        await run(api.request('ui.panel', { panel, open: !currentlyOpen }));
+      } else if (commandId === 'page.goto') {
+        await run(api.request('ui.set', { key: 'page', value: String(params.page || 1) }));
+      } else {
+        await run(api.execute(commandId, params));
+      }
+      await pause(60);
+      d = await run(api.docInspect());
+      syncPdfTabSnapshot(tab, d);
+      return d;
+    });
+  } catch (error) {
+    console.warn('PDF command failed:', commandId, error);
+    return null;
+  }
+};
+
 window.layoutMobilePdf = async function (tab, panel, pageNumber) {
   const frame = tab.iframe;
   const request = tab.pdfLayoutRequest = (tab.pdfLayoutRequest || 0) + 1;
@@ -509,7 +568,7 @@ window.layoutMobilePdf = async function (tab, panel, pageNumber) {
       if (!api?.docInspect) continue;
       const canvas = win.document.querySelector('canvas');
       // A resting WebGL canvas processes queued view requests on an input frame.
-      const wake = () => canvas.dispatchEvent(new win.KeyboardEvent('keyup', {key:'Shift', code:'ShiftLeft', bubbles:true}));
+      const wake = () => canvas?.dispatchEvent(new win.KeyboardEvent('keyup', { key: 'Shift', code: 'ShiftLeft', bubbles: true }));
       const run = async promise => {
         wake();
         return await promise;
@@ -529,6 +588,7 @@ window.layoutMobilePdf = async function (tab, panel, pageNumber) {
       if (panel === 'previous' || panel === 'next') {
         await run(api.execute('view.' + panel + '_page', {}));
         if (!view.active.continuous && view.active.fit === 'Width') await centerPage();
+        if (current()) syncPdfTabSnapshot(tab, await run(api.docInspect()));
         return;
       }
       const compact = panel === 'fit' || panel === 'scroll';
@@ -538,12 +598,23 @@ window.layoutMobilePdf = async function (tab, panel, pageNumber) {
         changes.push(api.execute('view.toggle_interface', {}));
       }
       if (compact) {
-        changes.push(api.request('ui.set', {key:'layout', value: panel === 'scroll' ? 'continuous' : 'single'}));
+        changes.push(api.request('ui.set', { key: 'layout', value: panel === 'scroll' ? 'continuous' : 'single' }));
         changes.push(api.execute('view.zoom.fit_width', {}));
+        if (!tab.pendingPdfTool && (!tab.pdfTool || tab.pdfTool === 'select')) {
+          // Default Android PDF Studio to one-finger Hand panning instead of desktop Select.
+          changes.push(api.execute('view.hand_tool', {}));
+        }
       }
-      if (pageNumber > 1) changes.push(api.request('ui.set', {key:'page', value:String(pageNumber)}));
+      if (pageNumber > 1) changes.push(api.request('ui.set', { key: 'page', value: String(pageNumber) }));
       await run(Promise.all(changes));
       if (panel === 'fit') await centerPage();
+      if (tab.pendingPdfTool) {
+        const queued = tab.pendingPdfTool;
+        tab.pendingPdfTool = null;
+        await pause(60);
+        if (current()) await run(api.execute(queued.cmd, queued.params || {}));
+      }
+      if (current()) syncPdfTabSnapshot(tab, await run(api.docInspect()));
       return;
     }
   } catch (error) {

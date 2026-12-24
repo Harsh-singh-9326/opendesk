@@ -390,3 +390,20 @@ test('save queue respects the chosen name and edits made during a pending write'
   assert.equal(session.tab.dirty,false);
   assert.equal(dialogs,1);
 });
+
+test('Android PDF reader uses fast thumbnail margin probe, non-blinking refresh, and Studio defaults to Hand pan with searchable Tools', () => {
+  const pdfJs = read('native-win/ui/android-pdf.js');
+  const bridge = read('native-win/ui/android-bridge.js');
+  const css = read('native-win/ui/android-layout.css');
+  const html = read('native-win/ui/index.html');
+
+  assert.match(pdfJs, /async function measureMargins/);
+  assert.match(pdfJs, /function release\(slot, keepDom = false\)/);
+  assert.match(pdfJs, /touchAction = zoomed \? 'pan-x pan-y' : 'pan-y'/);
+  assert.match(bridge, /view\.hand_tool/);
+  assert.match(bridge, /window\.pdfStudioExec\s*=/);
+  assert.match(html, /const PDF_MOBILE_ACTIONS\s*=/);
+  assert.match(html, /id="pdf-tool-search"/);
+  assert.match(html, /rightBtn\.style\.display = ''/);
+  assert.match(css, /\.pdf-controls\.studio-controls|body\[data-mob-app="pdf"\] \.pdf-controls/);
+});

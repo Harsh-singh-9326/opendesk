@@ -1,10 +1,10 @@
 # Format Compatibility & Honest Limitations
 
-ArtOffice prioritizes truthful compatibility documentation over exaggerated claims.
+This older inventory concerns the JavaScript desktop path and optional native bridge. For the Windows and Tauri WASM editors, use the [v4.4.7 tests, routing table and limitations](OPENDESK_WPS_COMPARISON.md). Verify each operation in its intended package before advertising support.
 
-## Verified Supported Workflows (Automated Round-Trip Tested)
+## Historical desktop feature inventory
 
-| Module | Formats | Verified Capabilities | Known Limitations (Built-In Local Engine) |
+| Module | Formats | Listed capabilities | Known limitations of the JavaScript path |
 |---|---|---|---|
 | **WordCraft** | `.docx` (R/W), `.txt` (R/W), `.md` (R), `.html` (R/W), `.pdf` (Export) | Headings, paragraphs, bold/italic/underline/strikethrough, font family/size, colors, highlight, alignment, lists, tables, hyperlinks, page breaks, page size/orientation/margins, headers/footers, page numbers, vector PDF export. | Complex OOXML features such as Track Changes markup, OMML math equations, footnotes, and legacy binary `.doc` require installing the optional native Rust WordCraft binary (`CraftBridge`). |
 | **GridCraft** | `.xlsx` (R/W), `.csv` (R/W) | Multiple sheets, cell values, formulas (30+ functions including `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `IF`, `XLOOKUP`, `MEDIAN`, `STDEV`, `COUNTIF`, `SUMIF`, cross-sheet refs), circular-ref protection, bold/colors, merges, frozen panes, sorting, filtering, conditional formatting, data validation, charts, PivotTables with drag-and-drop & date grouping. | Full 507-function Excel parity (including `LET`/`LAMBDA`/dynamic spills/Solver) and `.xls`/`.xlsb`/`.ods` import are provided when the optional native Rust GridCraft binary is installed. |
@@ -13,4 +13,4 @@ ArtOffice prioritizes truthful compatibility documentation over exaggerated clai
 
 ## Policy on Unsupported Features
 
-ArtOffice does not display non-functional placeholder buttons. Every button in the toolbar and dialogs maps to a verified, working implementation.
+Offer a command only when its platform and editor support it. Test the action and its failure handling in the installed application. Record conversions and known losses separately from original-format saves.

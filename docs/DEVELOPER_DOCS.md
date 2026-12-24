@@ -2,7 +2,7 @@
 
 ## Architecture Overview
 
-ArtOffice separates the unified shell, shared platform core, binary format codecs, lazy-loaded editors, native Craft Rust bridge, installer, and updater into clean ES Modules:
+Windows and Tauri share the [editor shell](../native-win/ui/index.html) and load four WASM editors. The [architecture comparison](OPENDESK_WPS_COMPARISON.md) maps file handling, editor boundaries, release paths and tests. The JavaScript desktop path has its own modules and tests.
 
 - `config/product.json` & `config/release-channels.json`: Central branding, extensions, and update channels.
 - `packages/design-system/`: Unified light/dark CSS tokens, layout/component styles, and original geometric SVG icons.

@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.4.8";
+static const char*    APP_VERSION_A   = "4.4.9";
 static const wchar_t* SELF_UPDATE_URL = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/version.json";
 static const wchar_t* GH_RELEASE_LATEST_BASE   = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
@@ -1998,7 +1998,7 @@ static bool WinHttpRequestEx(
     uc.lpszUrlPath = pathBuf; uc.dwUrlPathLength = 2048;
     if (!WinHttpCrackUrl(fullUrl.c_str(), 0, 0, &uc)) return false;
 
-    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.4.8", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.4.9", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
     if (!hS) return false;
     HINTERNET hC = WinHttpConnect(hS, host, uc.nPort, 0);
     DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;

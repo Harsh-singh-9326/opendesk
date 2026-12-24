@@ -1,5 +1,7 @@
 # OpenDesk v3.6.0 vs. Latest WPS Office (2025/2026) — In-Depth Architecture, Dependency & Feature Gap Analysis
 
+> Historical v3.6 assessment. OpenDesk now embeds WebView2 and handles window close requests. Use the [v4.4.7 comparison and measured gaps](OPENDESK_WPS_COMPARISON.md) and [current queue](AGY_ROADMAP.md) for new work.
+
 > **Methodology (Clean-Room Engineering):** This analysis benchmarks OpenDesk v3.6.0 against the latest documented **WPS Office (2025/2026)** Windows desktop architecture, installer experience, and functional feature set using public WPS specifications combined with a full source-level, binary-level, and dependency-level audit of OpenDesk (`ArtOfficeServer.cpp`, `native-win/ui/index.html`, NSIS installers, `resource.rc`, and all 4 Rust/WASM engines: Word v0.21.0, Excel v0.20.0, Presentation v0.20.0, PDF v0.23.2). No proprietary WPS binaries or trademarked assets are reverse-engineered or copied.
 
 ---

@@ -27,14 +27,17 @@
 Open **Settings → Appearance & Display → Workspace Interface Scale** to change the size of the interface. On a phone the editor controls use two rows. In a wide window they share one row so the document gets more space.
 
 - Tap **☰** or swipe inward from the left edge to open files, switch documents or save a copy.
-- Existing PDFs open at page width. Pinch to magnify, use **Fit** to reset and tap **Edit PDF** for PDF Studio.
-- In any full editor, tap **Ribbon** to enlarge the tools. Tap **Move**, drag the workspace, then tap **Edit** to use the controls under your finger. **Fit** restores the full workspace. These view controls leave the document contents and print size unchanged.
+- Existing PDFs open at page width. Pinch to magnify and use **Fit** to reset. **Edit PDF** opens the same page in PDF Studio. Use the arrows to change pages, **Tools** for the tool panel and **Scroll** for continuous pages. **Fit** returns to the single-page view. The tools menu also opens the side panel.
+- The four editors adapt their fit scale to the usable screen and workspace preference. For the full desktop ribbon, tap **Ribbon**, then **Move**, drag the workspace and tap **Edit**. **Fit** restores the compact view. These controls leave the file contents and print size unchanged.
+- **Save** stores an editable local copy. Use **☰ → Save a copy to device** to select an Android destination. The original file stays unchanged.
+
+See [Android preview verification](docs/ANDROID_QA.md) for tested workflows and device coverage. The [Windows emulator guide](tests/android/README.md) covers the x86_64 preview.
 
 ## Continuing development
 
 Codex and AGY read the [shared milestone log](docs/MILESTONES.md) before starting or resuming work and append an entry whenever they complete a milestone or hand off unfinished work. See the [repository instructions](AGENTS.md).
 
-Use the [AGY architecture and remaining-feature roadmap](docs/AGY_ROADMAP.md) for Android touch tests, MSIX validation, editor acceptance fixtures and release checks.
+Start with the [v4.4.7 comparison with WPS](docs/OPENDESK_WPS_COMPARISON.md) for the four editor tests, phone screenshots, known gaps and proposed architecture changes. The [AGY roadmap](docs/AGY_ROADMAP.md) assigns work and lists release checks. The [recorded results](docs/evidence/v4.4.7/results.json) identify the exact editor files tested.
 
 ## Repository Layout
 

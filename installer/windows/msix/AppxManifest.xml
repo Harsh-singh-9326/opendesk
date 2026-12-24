@@ -9,7 +9,7 @@
   <Identity
     Name="OpenDesk.OpenDesk"
     Publisher="CN=014BF8B8-78C7-44E5-9228-BC764635E232"
-    Version="4.4.8.0"
+    Version="4.4.9.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

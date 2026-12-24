@@ -1,0 +1,485 @@
+{
+  "commit": "b3a7d12",
+  "date": "2026-12-23",
+  "host": "Linux, Chromium, simulated Android bridge",
+  "archives_sha256": {
+    "word.zip": "77f63a68bbaf1da029980cc3400cc7ee79abdf88cb702bf08d1e1ca562ec8db2",
+    "grid.zip": "1cf919744f0e7862266b9218c8b580e63a29691bf458f4a96ee7e4a7953a0f88",
+    "deck.zip": "1f1c3179156f2c1c73cf34c001f89ba04378a1d27ce95235a4b195826a72157b",
+    "pdf.zip": "1d66e1b9e81b1a73b32190c3100663353eb4da69e658a87613e418c57b366643"
+  },
+  "runs": {
+    "bundle-save": {
+      "docx": {
+        "edited": false,
+        "ready": {
+          "appVersion": "0.21.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "bold text",
+          "header",
+          "footer",
+          "table",
+          "image",
+          "comment",
+          "tracked insertion"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "wordcraft-web-b872e7deba1bf0a8_bg.wasm": "e450385e65e45678ad2e4243677810949f8d6b754d918a2d65d1f941417e4994"
+        }
+      },
+      "xlsx": {
+        "edited": false,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "inputs",
+          "formula",
+          "date",
+          "fill",
+          "comment",
+          "freeze panes",
+          "filter",
+          "data validation",
+          "chart range",
+          "calculated result"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "gridcraft-web-1e8d4f6cb124dea7_bg.wasm": "ddb5aa5df722e6392317ca96bc7f973e826340ea411689fd7431112533b9e1f9"
+        }
+      },
+      "pptx": {
+        "edited": false,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "slide count",
+          "text and location",
+          "notes",
+          "image",
+          "master and layout",
+          "fade markup"
+        ],
+        "review": [],
+        "absent_pptx_paths": [
+          "docProps/thumbnail.jpeg",
+          "ppt/printerSettings/printerSettings1.bin"
+        ],
+        "identical_bytes": false,
+        "engines": {
+          "deckcraft-web-27935687ad1ad1bb_bg.wasm": "0e7a6db7905659fad6a0cd58992e83ba0bcbc91e014043555e3b5e184e72ddff"
+        }
+      },
+      "pdf": {
+        "edited": false,
+        "ready": {
+          "appVersion": "0.23.2",
+          "protocol": "1"
+        },
+        "preserved": [
+          "page order and text",
+          "page sizes",
+          "form value",
+          "note and position",
+          "outline"
+        ],
+        "review": [],
+        "identical_bytes": true,
+        "engines": {
+          "pdfcraft-ocr-worker-d9a7ea5f70977e3a_bg.wasm": "2ef9ce98b4d3a5d577dd1c547c3eb265ee82aa77823a16280a262db822e7d995",
+          "pdfcraft-web-4f567adfec4b02d7_bg.wasm": "c60eca81ee66b02e5b0d7d590360565fea31d776996e5e9bacc9340621f9547d"
+        }
+      }
+    },
+    "bundle-edit": {
+      "docx": {
+        "edited": true,
+        "ready": {
+          "appVersion": "0.21.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "bold text",
+          "header",
+          "footer",
+          "table",
+          "image",
+          "comment",
+          "tracked insertion",
+          "inserted text"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "wordcraft-web-b872e7deba1bf0a8_bg.wasm": "e450385e65e45678ad2e4243677810949f8d6b754d918a2d65d1f941417e4994"
+        }
+      },
+      "xlsx": {
+        "edited": true,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "inputs",
+          "formula",
+          "date",
+          "fill",
+          "comment",
+          "freeze panes",
+          "filter",
+          "data validation",
+          "chart range",
+          "calculated result"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "gridcraft-web-1e8d4f6cb124dea7_bg.wasm": "ddb5aa5df722e6392317ca96bc7f973e826340ea411689fd7431112533b9e1f9"
+        }
+      },
+      "pptx": {
+        "edited": true,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "slide count",
+          "text and location",
+          "notes",
+          "image",
+          "master and layout",
+          "fade markup",
+          "inserted shape"
+        ],
+        "review": [],
+        "absent_pptx_paths": [
+          "docProps/thumbnail.jpeg",
+          "ppt/printerSettings/printerSettings1.bin"
+        ],
+        "identical_bytes": false,
+        "engines": {
+          "deckcraft-web-27935687ad1ad1bb_bg.wasm": "0e7a6db7905659fad6a0cd58992e83ba0bcbc91e014043555e3b5e184e72ddff"
+        }
+      },
+      "pdf": {
+        "edited": true,
+        "ready": {
+          "appVersion": "0.23.2",
+          "protocol": "1"
+        },
+        "preserved": [
+          "page order and text",
+          "page sizes",
+          "form value",
+          "note and position",
+          "outline",
+          "page rotation"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "pdfcraft-ocr-worker-d9a7ea5f70977e3a_bg.wasm": "2ef9ce98b4d3a5d577dd1c547c3eb265ee82aa77823a16280a262db822e7d995",
+          "pdfcraft-web-4f567adfec4b02d7_bg.wasm": "c60eca81ee66b02e5b0d7d590360565fea31d776996e5e9bacc9340621f9547d"
+        }
+      }
+    },
+    "archive-save": {
+      "docx": {
+        "edited": false,
+        "portrait": false,
+        "ready": {
+          "appVersion": "0.21.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "bold text",
+          "header",
+          "footer",
+          "table",
+          "image",
+          "comment",
+          "tracked insertion"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "wordcraft-web-b872e7deba1bf0a8_bg.wasm": "0aea7e186647be4c0e2153a29ac12c7e289f2227225f59cd9701861d680d8c86"
+        }
+      },
+      "xlsx": {
+        "edited": false,
+        "portrait": false,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "inputs",
+          "formula",
+          "date",
+          "fill",
+          "comment",
+          "freeze panes",
+          "filter",
+          "data validation",
+          "chart range",
+          "calculated result"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "gridcraft-web-1e8d4f6cb124dea7_bg.wasm": "d2fe24de45ef4dce9456d297593ab9f7594a6690af83f500d282a93f64277247"
+        }
+      },
+      "pptx": {
+        "edited": false,
+        "portrait": false,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "slide count",
+          "text and location",
+          "notes",
+          "image",
+          "master and layout",
+          "fade markup"
+        ],
+        "review": [],
+        "absent_pptx_paths": [
+          "docProps/thumbnail.jpeg",
+          "ppt/printerSettings/printerSettings1.bin"
+        ],
+        "identical_bytes": false,
+        "engines": {
+          "deckcraft-web-27935687ad1ad1bb_bg.wasm": "8ad4353a4d6aa110bc903b684d7c2ba7ae1d37db865604c47faf70cc0bed88cf"
+        }
+      },
+      "pdf": {
+        "edited": false,
+        "portrait": false,
+        "ready": {
+          "appVersion": "0.23.2",
+          "protocol": "1"
+        },
+        "preserved": [
+          "page order and text",
+          "page sizes",
+          "form value",
+          "note and position",
+          "outline"
+        ],
+        "review": [],
+        "identical_bytes": true,
+        "engines": {
+          "pdfcraft-ocr-worker-d9a7ea5f70977e3a_bg.wasm": "2ef9ce98b4d3a5d577dd1c547c3eb265ee82aa77823a16280a262db822e7d995",
+          "pdfcraft-web-4f567adfec4b02d7_bg.wasm": "afafa037be170ff5f83e6906ff16339e5dff5d9d3082fb8b7cfbe757059da5e7"
+        }
+      }
+    },
+    "archive-edit": {
+      "docx": {
+        "edited": true,
+        "ready": {
+          "appVersion": "0.21.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "bold text",
+          "header",
+          "footer",
+          "table",
+          "image",
+          "comment",
+          "tracked insertion",
+          "inserted text"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "wordcraft-web-b872e7deba1bf0a8_bg.wasm": "0aea7e186647be4c0e2153a29ac12c7e289f2227225f59cd9701861d680d8c86"
+        }
+      },
+      "xlsx": {
+        "edited": true,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "inputs",
+          "formula",
+          "date",
+          "fill",
+          "comment",
+          "freeze panes",
+          "filter",
+          "data validation",
+          "chart range",
+          "calculated result"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "gridcraft-web-1e8d4f6cb124dea7_bg.wasm": "d2fe24de45ef4dce9456d297593ab9f7594a6690af83f500d282a93f64277247"
+        }
+      },
+      "pptx": {
+        "edited": true,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "slide count",
+          "text and location",
+          "notes",
+          "image",
+          "master and layout",
+          "fade markup",
+          "inserted shape"
+        ],
+        "review": [],
+        "absent_pptx_paths": [
+          "docProps/thumbnail.jpeg",
+          "ppt/printerSettings/printerSettings1.bin"
+        ],
+        "identical_bytes": false,
+        "engines": {
+          "deckcraft-web-27935687ad1ad1bb_bg.wasm": "8ad4353a4d6aa110bc903b684d7c2ba7ae1d37db865604c47faf70cc0bed88cf"
+        }
+      },
+      "pdf": {
+        "edited": true,
+        "ready": {
+          "appVersion": "0.23.2",
+          "protocol": "1"
+        },
+        "preserved": [
+          "page order and text",
+          "page sizes",
+          "form value",
+          "note and position",
+          "outline",
+          "page rotation"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "pdfcraft-ocr-worker-d9a7ea5f70977e3a_bg.wasm": "2ef9ce98b4d3a5d577dd1c547c3eb265ee82aa77823a16280a262db822e7d995",
+          "pdfcraft-web-4f567adfec4b02d7_bg.wasm": "afafa037be170ff5f83e6906ff16339e5dff5d9d3082fb8b7cfbe757059da5e7"
+        }
+      }
+    },
+    "phone-edit": {
+      "docx": {
+        "edited": true,
+        "portrait": true,
+        "ready": {
+          "appVersion": "0.21.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "bold text",
+          "header",
+          "footer",
+          "table",
+          "image",
+          "comment",
+          "tracked insertion",
+          "inserted text"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "wordcraft-web-b872e7deba1bf0a8_bg.wasm": "e450385e65e45678ad2e4243677810949f8d6b754d918a2d65d1f941417e4994"
+        }
+      },
+      "xlsx": {
+        "edited": true,
+        "portrait": true,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "inputs",
+          "formula",
+          "date",
+          "fill",
+          "comment",
+          "freeze panes",
+          "filter",
+          "data validation",
+          "chart range",
+          "calculated result"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "gridcraft-web-1e8d4f6cb124dea7_bg.wasm": "ddb5aa5df722e6392317ca96bc7f973e826340ea411689fd7431112533b9e1f9"
+        }
+      },
+      "pptx": {
+        "edited": true,
+        "portrait": true,
+        "ready": {
+          "appVersion": "0.20.0",
+          "protocol": "1"
+        },
+        "preserved": [
+          "slide count",
+          "text and location",
+          "notes",
+          "image",
+          "master and layout",
+          "fade markup",
+          "inserted shape"
+        ],
+        "review": [],
+        "absent_pptx_paths": [
+          "docProps/thumbnail.jpeg",
+          "ppt/printerSettings/printerSettings1.bin"
+        ],
+        "identical_bytes": false,
+        "engines": {
+          "deckcraft-web-27935687ad1ad1bb_bg.wasm": "0e7a6db7905659fad6a0cd58992e83ba0bcbc91e014043555e3b5e184e72ddff"
+        }
+      },
+      "pdf": {
+        "edited": true,
+        "portrait": true,
+        "ready": {
+          "appVersion": "0.23.2",
+          "protocol": "1"
+        },
+        "preserved": [
+          "page order and text",
+          "page sizes",
+          "form value",
+          "note and position",
+          "outline",
+          "page rotation"
+        ],
+        "review": [],
+        "identical_bytes": false,
+        "engines": {
+          "pdfcraft-ocr-worker-d9a7ea5f70977e3a_bg.wasm": "2ef9ce98b4d3a5d577dd1c547c3eb265ee82aa77823a16280a262db822e7d995",
+          "pdfcraft-web-4f567adfec4b02d7_bg.wasm": "c60eca81ee66b02e5b0d7d590360565fea31d776996e5e9bacc9340621f9547d"
+        }
+      }
+    }
+  }
+}

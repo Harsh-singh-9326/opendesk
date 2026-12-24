@@ -109,9 +109,21 @@ def check_reader(browser, url):
         }""", arg=width)
     page.locator('[data-plus]').tap()
     page.wait_for_function("document.querySelector('.pdf-scroll').scrollWidth > innerWidth")
+    cdp = page.context.new_cdp_session(page)
+    # Zoomed pan near left edge must NOT steal the touch to open left drawer.
+    for action, x in [('touchStart', 24), ('touchMove', 105), ('touchMove', 160), ('touchEnd', None)]:
+        points = [] if x is None else [{'x': x, 'y': 200}]
+        cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': points})
+    assert page.locator('#mob-drawer-left.open').count() == 0
+    # Top-right Tools button must be visible in Reader and open the searchable sheet.
+    assert page.locator('#btn-mob-right-drawer').is_visible()
+    page.locator('.pdf-controls [data-tools]').tap()
+    page.locator('#mob-drawer-right.open #pdf-tool-search').fill('rotate')
+    assert page.locator('#pdf-cmd-list [data-pdf-cmd="page.rotate"]').is_visible()
+    page.locator('#mob-drawer-right.open .mob-drawer-hd button').tap()
+    page.locator('#mob-drawer-right.open').wait_for(state='detached')
     page.locator('[data-fit]').tap()
     page.wait_for_function("document.querySelector('.pdf-scroll').scrollWidth === innerWidth")
-    cdp = page.context.new_cdp_session(page)
     for action, x in [('touchStart', 24), ('touchMove', 105), ('touchMove', 160), ('touchEnd', None)]:
         points = [] if x is None else [{'x': x, 'y': 200}]
         cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': points})
@@ -119,6 +131,60 @@ def check_reader(browser, url):
     page.wait_for_function('state.tabs.length === 0')
     assert not errors, errors
     page.close()
+
+
+def check_pdf_workflow(browser, url):
+    fixture_page = browser.new_page()
+    fixture_page.set_content('<h1>First PDF sheet</h1><p>Alpha paragraph</p><h1 style="break-before:page">Second PDF sheet</h1><p>Beta paragraph</p>')
+    fixture = base64.b64encode(fixture_page.pdf()).decode()
+    fixture_page.close()
+    page, errors = phone(browser, url, 2)
+    assert page.evaluate("b => __opendeskOpenAndroidIntent('Flow.pdf', b)", fixture) == 'ok'
+    page.locator('.pdf-sheet canvas').first.wait_for()
+    page.locator('.pdf-controls [data-next]').tap()
+    page.wait_for_function("document.querySelector('.pdf-controls output').value === '2 / 2'")
+    # Launching a markup tool directly from Reader transitions to Studio on the same page.
+    page.locator('#btn-mob-right-drawer').tap()
+    page.locator('#mob-drawer-right.open #pdf-tool-search').fill('draw')
+    page.locator('#pdf-cmd-list [data-pdf-cmd="comment.ink"]').tap()
+    frame = next(f for f in page.frames if '/modules/pdf/' in f.url) if False else None
+    page.wait_for_function("""() => {
+        const t = state.tabs[0];
+        return t?.key === 'pdf' && t.iframe && t.ready && t.pdfInfo?.page === 2 && t.pdfTool === 'ink';
+    }""", timeout=60000)
+    frame = next(f for f in page.frames if '/modules/pdf/' in f.url)
+    # Tapping Hand restores 1-finger panning in PDF Studio.
+    page.locator('.studio-controls [data-pdf-action="hand"]').tap()
+    page.wait_for_function("state.tabs[0]?.pdfTool === 'hand'")
+    rect_before = page.evaluate("""async () => {
+        const tab = state.tabs[0];
+        await window.pdfStudioExec(tab, 'view.zoom.in', {});
+        const d = await window.pdfStudioExec(tab, 'view.zoom.in', {});
+        return d.active.pages_on_screen;
+    }""")
+    cdp = page.context.new_cdp_session(page)
+    for action, x, y in [('touchStart', 200, 440), ('touchMove', 140, 320), ('touchMove', 100, 220), ('touchEnd', None, None)]:
+        pts = [] if x is None else [{'x': x, 'y': y}]
+        cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': pts})
+    rect_after = frame.evaluate("""async () => {
+        document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keyup', {key:'Shift', code:'ShiftLeft', bubbles:true}));
+        await new Promise(r => setTimeout(r, 120));
+        document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keyup', {key:'Shift', code:'ShiftLeft', bubbles:true}));
+        return (await pdfcraft.docInspect()).active.pages_on_screen;
+    }""")
+    assert rect_before != rect_after, (rect_before, rect_after)
+    page.locator('#mob-fit').tap()
+    page.wait_for_function("state.tabs[0]?.pdfTool === 'hand'")
+    # Landscape collapses the bottom controls into a vertical edge rail without shrinking view width.
+    page.set_viewport_size({'width': 844, 'height': 390})
+    page.wait_for_function("""() => {
+        const wrap = document.querySelector('.doc-frame-wrap');
+        const rail = document.querySelector('.pdf-controls');
+        return wrap.clientWidth === 844 && rail && getComputedStyle(rail).flexDirection === 'column';
+    }""")
+    assert not errors, errors
+    page.close()
+    print('pdf workflow passed')
 
 
 def check_editor(browser, url, key):
@@ -183,6 +249,7 @@ if __name__ == '__main__':
                 check_scale(browser, url)
                 check_reader(browser, url)
                 if args.editors:
+                    check_pdf_workflow(browser, url)
                     for editor in ('grid', 'deck', 'pdf', 'word'):
                         check_editor(browser, url, editor)
         finally:

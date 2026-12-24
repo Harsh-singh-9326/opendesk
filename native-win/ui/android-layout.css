@@ -98,16 +98,116 @@
 }
 
 .studio-controls button[data-panel] {
-  flex: 1 1 72px;
+  flex: 1 1 56px;
   max-width: 120px;
   min-height: 44px;
-  font-size: clamp(14px, 1rem, 19px);
+  font-size: clamp(12.5px, .95rem, 16px);
   font-weight: 600;
+}
+.pdf-controls {
+  gap: 4px; padding: 4px 6px; min-height: 52px;
+}
+.pdf-controls .pdf-page-btn {
+  flex: 0 1 76px; font-size: 13px; font-weight: 600;
+  border-radius: 8px; padding: 0 6px; min-height: 44px;
+  background: var(--sidebar); border: 1px solid var(--border);
+}
+.pdf-controls [data-tools],
+.studio-controls [data-pdf-action],
+.studio-controls [data-pdf-sheet] {
+  flex: 1 1 54px; max-width: 96px; min-height: 44px;
+  font-size: clamp(12.5px, .95rem, 15px); font-weight: 600;
+}
+.studio-controls button.active,
+.pdf-controls button.active {
+  background: var(--brand-s); color: var(--brand);
+  box-shadow: inset 0 0 0 1.5px var(--brand);
+}
+#btn-mob-right-drawer { min-width: 60px; padding-inline: 10px; }
+
+/* Portrait PDF bottom sheet & sleek lightweight utility strip */
+@media (max-width: 579px) {
+  body[data-mob-app="pdf"] #mob-editor-tools {
+    background: var(--sidebar); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 1px 4px;
+  }
+  body[data-mob-app="pdf"] .mob-doc-header { padding-bottom: 3px; }
+  body[data-mob-app="pdf"] #mob-editor-tools button {
+    min-height: 34px; font-size: 18px; color: var(--text);
+  }
+  body[data-mob-app="pdf"] #mob-editor-tools #mob-ribbon {
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  body[data-mob-app="pdf"] #mob-editor-tools #mob-ribbon.moving {
+    background: var(--brand); color: #fff; border-color: var(--brand);
+  }
+  body[data-mob-app="pdf"] #mob-editor-tools :is(#mob-ribbon, #mob-fit) { font-size: 12px; }
+}
+@media (max-width: 768px) and (min-height: 460px) {
+  body[data-mob-app="pdf"] #mob-drawer-right.mob-drawer.right {
+    left: 0; right: 0; top: auto; bottom: 0;
+    width: 100%; max-width: 100%; max-height: 76dvh;
+    border-left: none; border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    transform: translateY(105%);
+  }
+  body[data-mob-app="pdf"] #mob-drawer-right.mob-drawer.right.open {
+    transform: translateY(0);
+  }
+}
+
+/* Landscape floating edge rail maximizes document height without shrinking view width */
+@media (min-width: 580px) and (max-height: 480px) {
+  body[data-mob-app="pdf"] .tab-pane.active { position: relative; }
+  body[data-mob-app="pdf"] .pdf-controls {
+    position: absolute; right: calc(8px + env(safe-area-inset-right, 0px));
+    top: 50%; transform: translateY(-50%);
+    flex-direction: column; width: 64px; padding: 6px 4px; gap: 4px;
+    border: 1px solid var(--border); border-radius: 14px;
+    background: rgba(255,255,255,.94); box-shadow: 0 6px 20px rgba(0,0,0,.18);
+    z-index: 20;
+  }
+  [data-theme="dark"] body[data-mob-app="pdf"] .pdf-controls { background: rgba(24,24,28,.94); }
+  body[data-mob-app="pdf"] .pdf-controls button,
+  body[data-mob-app="pdf"] .pdf-controls .pdf-page-btn {
+    width: 56px; flex: 0 0 42px; min-height: 42px; font-size: 11.5px;
+  }
+  body[data-mob-app="pdf"] .pdf-controls [data-prev],
+  body[data-mob-app="pdf"] .pdf-controls [data-next] { font-size: 20px; }
+}
+
+.pdf-sheet-search {
+  width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--sidebar); color: var(--text); font-size: 15px;
+}
+.pdf-cat-bar {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+}
+.pdf-cat-pill {
+  flex: none; min-height: 38px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--sidebar);
+  color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.pdf-cat-pill.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.pdf-cmd-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; min-height: 48px; padding: 9px 12px; text-align: left;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--sidebar); color: var(--text); cursor: pointer;
+}
+.pdf-cmd-row:active { background: var(--hover); }
+.pdf-cmd-row strong { display: block; font-size: 14px; font-weight: 600; }
+.pdf-cmd-row span { display: block; font-size: 11.5px; color: var(--muted); }
+.pdf-cmd-tag {
+  flex-shrink: 0; font-size: 11px; font-weight: 700; padding: 3px 8px;
+  border-radius: 999px; background: var(--brand-s); color: var(--brand);
 }
 
 /* Let edge gestures reach the drawer before Chromium begins horizontal panning. */
 .pdf-scroll { touch-action: pan-y; }
-#btn-mob-left-drawer, #btn-mob-home-menu, #mob-hdr-title-tap {
+.pdf-scroll.zoomed { touch-action: pan-x pan-y; }
+#btn-mob-left-drawer, #btn-mob-right-drawer, #btn-mob-home-menu, #mob-hdr-title-tap {
   touch-action: manipulation;
   position: relative;
   z-index: 1;
