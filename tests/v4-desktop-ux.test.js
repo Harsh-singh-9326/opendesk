@@ -10,7 +10,7 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   const rc = fs.readFileSync(path.join(root, 'native-win/resource.rc'), 'utf8');
   const manifest = fs.readFileSync(path.join(root, 'native-win/app.manifest'), 'utf8');
 
-  assert.match(cpp, /APP_VERSION_A\s*=\s*"4\.4\.9"/);
+  assert.match(cpp, /APP_VERSION_A\s*=\s*"4\.5\.0"/);
   assert.match(cpp, /CSIDL_COMMON_APPDATA/);
   assert.match(cpp, /GetModuleInstallRootDirW/);
   assert.match(cpp, /\.opendesk-version/);
@@ -77,7 +77,7 @@ test('v4.0 Native Win32 + WebView2 host: taskbar identity, WM_CLOSE, maximized s
   assert.match(cpp, /WebView2Loader\.dll/);
 
   assert.match(rc, /1 24 "app\.manifest"/);
-  assert.match(rc, /FILEVERSION\s+4,4,9,0/);
+  assert.match(rc, /FILEVERSION\s+4,5,0,0/);
   assert.match(manifest, /Microsoft\.Windows\.Common-Controls/);
   assert.match(manifest, /PerMonitorV2/);
   assert.match(manifest, /8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a/);
@@ -150,12 +150,12 @@ test('v4.0 UI: zero-blink setup patching, Terms I-Agree screen, 22 languages + R
 test('v4.0 Installers bundle WebView2Loader.dll and embed Windows VERSIONINFO metadata', () => {
   for (const nsi of ['installer/windows/ArtOfficeOnlineSetup.nsi', 'installer/windows/OpenDeskOfflineSetup.nsi']) {
     const src = fs.readFileSync(path.join(root, nsi), 'utf8');
-    assert.match(src, /!define PRODUCT_VERSION "4\.4\.9"/, `${nsi} version mismatch`);
+    assert.match(src, /!define PRODUCT_VERSION "4\.5\.0"/, `${nsi} version mismatch`);
     assert.match(src, /File "\.\.\/\.\.\/native-win\/webview2\/WebView2Loader\.dll"/, `${nsi} missing WebView2Loader.dll`);
     assert.match(src, /File "\.\.\/\.\.\/dist\/OpenDesk Word\.exe"/, `${nsi} missing per-app redirector`);
     assert.match(src, /Applications\\OpenDesk Word\.exe/, `${nsi} missing Open with Applications registration`);
     assert.match(src, /\$SENDTO\\OpenDesk Word\.lnk/, `${nsi} missing SendTo shortcut`);
-    assert.match(src, /VIProductVersion "4\.4\.9\.0"/, `${nsi} missing VIProductVersion`);
+    assert.match(src, /VIProductVersion "4\.5\.0\.0"/, `${nsi} missing VIProductVersion`);
     assert.match(src, /VIAddVersionKey "CompanyName"/, `${nsi} missing CompanyName`);
   }
 

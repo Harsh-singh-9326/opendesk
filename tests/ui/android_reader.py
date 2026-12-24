@@ -25,6 +25,11 @@ class ShellFiles(SimpleHTTPRequestHandler):
             if rel.suffix == '.js':
                 rel = 'legacy/build' / rel.with_suffix('.mjs')
             return str(ROOT / 'node_modules/pdfjs-dist' / rel)
+        if '/vendor/pdf-lib/' in path.as_posix():
+            rel = path.relative_to(ROOT / 'native-win/ui/vendor/pdf-lib')
+            if rel.name == 'pdf-lib.esm.js':
+                return str(ROOT / 'node_modules/pdf-lib/dist/pdf-lib.esm.min.js')
+            return str(ROOT / 'node_modules/pdf-lib' / rel)
         return str(path)
 
 
@@ -139,48 +144,43 @@ def check_pdf_workflow(browser, url):
     fixture = base64.b64encode(fixture_page.pdf()).decode()
     fixture_page.close()
     page, errors = phone(browser, url, 2)
+    # Verify redesigned M3 Home screen & search/filter controls
+    assert page.locator('#md-home-search').is_visible()
+    assert page.locator('#md-cta-open').is_visible()
+    assert 'discord' not in page.evaluate("() => document.body.innerText.toLowerCase()")
     assert page.evaluate("b => __opendeskOpenAndroidIntent('Flow.pdf', b)", fixture) == 'ok'
-    page.locator('.pdf-sheet canvas').first.wait_for()
+    page.locator('.pdf-sheet canvas.pdf-canvas').first.wait_for()
+    assert page.evaluate("() => state.tabs[0]?.iframe === null && !!state.tabs[0]?.pdfController")
     page.locator('.pdf-controls [data-next]').tap()
     page.wait_for_function("document.querySelector('.pdf-controls output').value === '2 / 2'")
-    # Launching a markup tool directly from Reader transitions to Studio on the same page.
+    # Launching Draw directly via Tools sheet activates Ink without opening any desktop iframe.
     page.locator('#btn-mob-right-drawer').tap()
     page.locator('#mob-drawer-right.open #pdf-tool-search').fill('draw')
-    page.locator('#pdf-cmd-list [data-pdf-cmd="comment.ink"]').tap()
-    frame = next(f for f in page.frames if '/modules/pdf/' in f.url) if False else None
-    page.wait_for_function("""() => {
-        const t = state.tabs[0];
-        return t?.key === 'pdf' && t.iframe && t.ready && t.pdfInfo?.page === 2 && t.pdfTool === 'ink';
-    }""", timeout=60000)
-    frame = next(f for f in page.frames if '/modules/pdf/' in f.url)
-    # Tapping Hand restores 1-finger panning in PDF Studio.
-    page.locator('.studio-controls [data-pdf-action="hand"]').tap()
+    page.locator('#pdf-cmd-list [data-pdf-cmd="tool:ink"]').tap()
+    page.wait_for_function("state.tabs[0]?.pdfTool === 'ink' && !document.querySelector('[data-context-bar]').hidden")
+    # Draw an ink stroke with touch on page 2 SVG overlay
+    svg_box = page.locator('[data-page="2"] .pdf-annot-svg').bounding_box()
+    assert svg_box and svg_box['width'] > 200
+    page.mouse.move(svg_box['x'] + 40, svg_box['y'] + 40)
+    page.mouse.down()
+    page.mouse.move(svg_box['x'] + 120, svg_box['y'] + 90, steps=4)
+    page.mouse.up()
+    page.wait_for_function("state.tabs[0]?.dirty && state.tabs[0]?.pdfController.getSummary().undoCount >= 1")
+    assert page.locator('#btn-mob-undo').is_visible()
+    # Save genuine PDF bytes via pdf-lib -> IndexedDB write
+    page.locator('#btn-mob-save').tap()
+    page.wait_for_function("state.tabs[0]?.dirty === false", timeout=15000)
+    # Tapping Hand returns cleanly to 1-finger panning.
+    page.locator('[data-pdf-tool="hand"]').tap()
     page.wait_for_function("state.tabs[0]?.pdfTool === 'hand'")
-    rect_before = page.evaluate("""async () => {
-        const tab = state.tabs[0];
-        await window.pdfStudioExec(tab, 'view.zoom.in', {});
-        const d = await window.pdfStudioExec(tab, 'view.zoom.in', {});
-        return d.active.pages_on_screen;
-    }""")
-    cdp = page.context.new_cdp_session(page)
-    for action, x, y in [('touchStart', 200, 440), ('touchMove', 140, 320), ('touchMove', 100, 220), ('touchEnd', None, None)]:
-        pts = [] if x is None else [{'x': x, 'y': y}]
-        cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': pts})
-    rect_after = frame.evaluate("""async () => {
-        document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keyup', {key:'Shift', code:'ShiftLeft', bubbles:true}));
-        await new Promise(r => setTimeout(r, 120));
-        document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keyup', {key:'Shift', code:'ShiftLeft', bubbles:true}));
-        return (await pdfcraft.docInspect()).active.pages_on_screen;
-    }""")
-    assert rect_before != rect_after, (rect_before, rect_after)
-    page.locator('#mob-fit').tap()
-    page.wait_for_function("state.tabs[0]?.pdfTool === 'hand'")
-    # Landscape collapses the bottom controls into a vertical edge rail without shrinking view width.
+    # Also verify creating a Blank PDF via pdf-lib works completely offline with zero iframe
+    page.evaluate("openAppTab('pdf')")
+    page.wait_for_function("state.tabs[1]?.pdfController?.getSummary().pages === 1 && !state.tabs[1]?.iframe")
+    # Landscape switches PDF controls cleanly into floating edge rail without overflowing.
     page.set_viewport_size({'width': 844, 'height': 390})
     page.wait_for_function("""() => {
-        const wrap = document.querySelector('.doc-frame-wrap');
-        const rail = document.querySelector('.pdf-controls');
-        return wrap.clientWidth === 844 && rail && getComputedStyle(rail).flexDirection === 'column';
+        const rail = document.querySelector('.tab-pane.active .pdf-controls');
+        return rail && getComputedStyle(rail).flexDirection === 'column';
     }""")
     assert not errors, errors
     page.close()
@@ -248,9 +248,9 @@ if __name__ == '__main__':
                 url = f'http://127.0.0.1:{server.server_port}'
                 check_scale(browser, url)
                 check_reader(browser, url)
+                check_pdf_workflow(browser, url)
                 if args.editors:
-                    check_pdf_workflow(browser, url)
-                    for editor in ('grid', 'deck', 'pdf', 'word'):
+                    for editor in ('grid', 'deck', 'word'):
                         check_editor(browser, url, editor)
         finally:
             server.shutdown()

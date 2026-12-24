@@ -4,7 +4,7 @@ node_modules/
 # Build outputs & large compiled installers / WASM artifacts (>100 MB exceeds GitHub file limit)
 dist/
 bundled-modules/
-native-win/ui/vendor/pdfjs/
+native-win/ui/vendor/
 craft-web/
 *.exe
 *.deb

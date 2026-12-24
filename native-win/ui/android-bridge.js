@@ -85,6 +85,18 @@
       db.close();
     });
   }
+  async function idbDelete(key) {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(FILE_STORE, 'readwrite');
+      const store = tx.objectStore(FILE_STORE);
+      store.delete(key);
+      if (key.startsWith('android://')) store.delete('info://' + key);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    });
+  }
 
   // Recent is a capped history. Browse must also find older and unpinned
   // documents, without loading every document body into WebView memory.
@@ -179,7 +191,7 @@
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.4.9', installedVersion: bundled ? '4.4.9' : '',
+        key, name, version: '4.5.0', installedVersion: bundled ? '4.5.0' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
@@ -188,7 +200,7 @@
     }));
 
     return {
-      version: '4.4.9',
+      version: '4.5.0',
       engine: 'OpenDesk Android Shell (Tauri v2 + Full Offline Rust Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
@@ -279,7 +291,7 @@
     }
 
     if (p === '/health' || p === '/api/heartbeat') {
-      return jsonResp({ ok: true, version: '4.4.9', hasPending: false });
+      return jsonResp({ ok: true, version: '4.5.0', hasPending: false });
     }
     if (p === '/api/status') {
       return jsonResp(await buildStatus());
@@ -386,6 +398,41 @@
       }
       return jsonResp(result);
     }
+    if (p === '/api/file/rename') {
+      const oldPath = body.path || '';
+      const rawName = String(body.newName || '').replace(/[\\/:*?"<>|]/g, '').trim();
+      if (!oldPath || !rawName) return jsonResp({ renamed: false, error: 'Enter a valid filename.' });
+      const data = await idbGet(oldPath);
+      if (!data) return jsonResp({ renamed: false, error: 'Document not found in storage.' }, 404);
+      const parts = oldPath.split('/');
+      parts[parts.length - 1] = rawName;
+      const newPath = parts.join('/');
+      await idbPut(newPath, data);
+      if (newPath !== oldPath) await idbDelete(oldPath);
+      const items = readJson(LS_RECENT, []).map(it => it.path === oldPath ? { ...it, path: newPath, name: rawName, appKey: detectAppKey(rawName) || it.appKey } : it);
+      writeJson(LS_RECENT, items);
+      return jsonResp({ renamed: true, path: newPath, name: rawName });
+    }
+    if (p === '/api/file/duplicate') {
+      const srcPath = body.path || '';
+      const data = await idbGet(srcPath);
+      if (!data) return jsonResp({ duplicated: false, error: 'Source document not found.' }, 404);
+      const origName = srcPath.split('/').pop() || 'Document';
+      const dot = origName.lastIndexOf('.');
+      const copyName = dot > 0 ? `${origName.slice(0, dot)} (Copy)${origName.slice(dot)}` : `${origName} (Copy)`;
+      const copyPath = 'android://documents/' + newId() + '/' + copyName;
+      await idbPut(copyPath, data);
+      recordRecent(copyPath, copyName, data.length);
+      return jsonResp({ duplicated: true, path: copyPath, name: copyName });
+    }
+    if (p === '/api/file/delete') {
+      const targetPath = body.path || '';
+      if (!targetPath) return jsonResp({ ok: false, deleted: false, error: 'No file path provided.' }, 400);
+      await idbDelete(targetPath);
+      const items = readJson(LS_RECENT, []).filter(it => it.path !== targetPath);
+      writeJson(LS_RECENT, items);
+      return jsonResp({ ok: true, deleted: true });
+    }
     if (p === '/api/backups/run') {
       const paths = body.path ? [body.path] : readJson(LS_RECENT, []).map(item => item.path);
       let backedUp = 0;
@@ -461,7 +508,7 @@
       return jsonResp({ path: 'android://documents', parent: '', entries: await listDocuments(body.showAll) });
     }
     if (p === '/api/self-update/check') {
-      return jsonResp({ reachable: true, currentVersion: '4.4.9', availableVersion: '4.4.9', updateAvailable: false });
+      return jsonResp({ reachable: true, currentVersion: '4.5.0', availableVersion: '4.5.0', updateAvailable: false });
     }
     if (p === '/api/app/dirty') return jsonResp({ ok: true });
     return jsonResp({ ok: false, error: 'This action is unavailable on this device.' }, 501);
@@ -592,22 +639,37 @@ window.layoutMobilePdf = async function (tab, panel, pageNumber) {
         return;
       }
       const compact = panel === 'fit' || panel === 'scroll';
-      const changes = ['tools', 'side'].map(name =>
-        api.request('ui.panel', { panel: name, open: panel === name }));
-      if (compact !== !!view.hidden_interface?.window_ui) {
-        changes.push(api.execute('view.toggle_interface', {}));
-      }
       if (compact) {
-        changes.push(api.request('ui.set', { key: 'layout', value: panel === 'scroll' ? 'continuous' : 'single' }));
-        changes.push(api.execute('view.zoom.fit_width', {}));
+        // Sequentially close desktop sidebars so Scroll / Fit never leave Create-a-PDF or All Tools open.
+        await run(api.request('ui.panel', { panel: 'tools', open: false }));
+        await run(api.request('ui.panel', { panel: 'side', open: false }));
+        await pause(40);
+        const cur = await run(api.docInspect());
+        if (!current() || !cur?.active) return;
+        if (!cur.hidden_interface?.window_ui) {
+          await run(api.execute('view.toggle_interface', {}));
+          await pause(40);
+        }
+        const afterUi = await run(api.docInspect());
+        if (current() && afterUi?.hidden_interface?.window_ui && !afterUi.hidden_interface?.menubar) {
+          // Enter clean Read Mode only after interface chrome is hidden so floating rails disappear too.
+          await run(api.execute('view.read_mode', {}));
+          await pause(40);
+        }
+        await run(api.request('ui.set', { key: 'layout', value: panel === 'scroll' ? 'continuous' : 'single' }));
+        await run(api.execute('view.zoom.fit_width', {}));
         if (!tab.pendingPdfTool && (!tab.pdfTool || tab.pdfTool === 'select')) {
           // Default Android PDF Studio to one-finger Hand panning instead of desktop Select.
-          changes.push(api.execute('view.hand_tool', {}));
+          await run(api.execute('view.hand_tool', {}));
         }
+        if (pageNumber > 1) await run(api.request('ui.set', { key: 'page', value: String(pageNumber) }));
+        if (panel === 'fit') await centerPage();
+      } else {
+        await run(Promise.all(['tools', 'side'].map(name =>
+          api.request('ui.panel', { panel: name, open: panel === name }))));
+        if (view.hidden_interface?.window_ui) await run(api.execute('view.toggle_interface', {}));
+        if (pageNumber > 1) await run(api.request('ui.set', { key: 'page', value: String(pageNumber) }));
       }
-      if (pageNumber > 1) changes.push(api.request('ui.set', { key: 'page', value: String(pageNumber) }));
-      await run(Promise.all(changes));
-      if (panel === 'fit') await centerPage();
       if (tab.pendingPdfTool) {
         const queued = tab.pendingPdfTool;
         tab.pendingPdfTool = null;

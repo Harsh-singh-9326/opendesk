@@ -1072,6 +1072,8 @@ if (window.__OD_ANDROID__) {
       <span class="dirty-dot" id="mob-hdr-dirty" style="display:none;"></span>
       <span class="mob-hdr-mode" id="mob-hdr-mode">90%</span>
     </div>
+    <button class="mob-hdr-btn" id="btn-mob-undo" title="Undo" aria-label="Undo" style="display:none;">↶</button>
+    <button class="mob-hdr-btn" id="btn-mob-redo" title="Redo" aria-label="Redo" style="display:none;">↷</button>
     <button class="mob-hdr-btn save" id="btn-mob-save" title="Save document">Save</button>
     <button class="mob-hdr-btn" id="btn-mob-right-drawer" aria-controls="mob-drawer-right" aria-expanded="false" title="Open view &amp; editing tools" aria-label="Open tools drawer">Tools</button>
     <div id="mob-editor-tools" role="toolbar" aria-label="Editor controls" hidden>
@@ -1595,6 +1597,7 @@ const state = {
   pluginsDir: '',
   pluginCommands: [],
   homeListMode: 'recent', // recent | starred
+  mobileLayout: 'list', // list | grid (Android home)
   backupTab: 'local',   // local | cloud
   cloudAuthMode: 'signup', // signup | login
   filterApp: 'all',     // all | word | grid | deck | pdf
@@ -1731,6 +1734,7 @@ function applyAccessibilityAndLocale() {
   document.documentElement.dir = meta.dir || 'ltr';
   document.documentElement.setAttribute('data-contrast', s.highContrast ? 'high' : 'normal');
   document.documentElement.setAttribute('data-motion', s.reduceMotion ? 'reduced' : 'normal');
+  document.documentElement.dataset.reduceMotion = s.reduceMotion ? '1' : '0';
   const zoom = Number(s.uiZoom || 100);
   document.documentElement.style.fontSize = (13 * zoom / 100).toFixed(2) + 'px';
   if (window.__OD_ANDROID__) document.documentElement.style.setProperty('--ui-scale', zoom / 100);
@@ -2264,8 +2268,14 @@ function updateMobileDocHeader() {
   if (badge) badge.innerHTML = appBadge(tab.key, 'app-badge-xs');
   ttl.textContent = tab.title || 'Document';
   if (dot) dot.style.display = tab.dirty ? 'inline-block' : 'none';
+  const ctrl = tab.pdfController;
+  const pdfSummary = ctrl?.getSummary?.();
   if (modeEl) {
-    if (tab.pdfReader) {
+    if (ctrl && pdfSummary) {
+      const toolMap = { hand: 'Hand', select: 'Select', ink: 'Draw', highlight: 'Highlight', underline: 'Underline', text: 'Text', note: 'Note', sign: 'Sign', eraser: 'Eraser', search: 'Find' };
+      const tLbl = toolMap[pdfSummary.tool] || 'Hand';
+      modeEl.textContent = pdfSummary.tool === 'hand' ? `${pdfSummary.page}/${pdfSummary.pages}` : `${tLbl} · ${pdfSummary.page}/${pdfSummary.pages}`;
+    } else if (tab.pdfReader) {
       modeEl.textContent = tab.readerPage ? `${tab.readerPage}/${tab.readerPages || tab.readerPage}` : 'Reader';
     } else if (tab.key === 'pdf' && window.__OD_ANDROID__ && tab.pdfInfo) {
       const toolMap = { hand: 'Hand', select: 'Select', ink: 'Draw', highlight: 'Highlight', underline: 'Underline', note: 'Note', freetext: 'Text', eraser: 'Eraser' };
@@ -2275,20 +2285,28 @@ function updateMobileDocHeader() {
       modeEl.textContent = getMobileModeLabel(tab);
     }
   }
+  const undoBtn = document.getElementById('btn-mob-undo');
+  const redoBtn = document.getElementById('btn-mob-redo');
+  if (undoBtn && redoBtn) {
+    const showHist = !!(ctrl && pdfSummary && (pdfSummary.undoCount > 0 || pdfSummary.redoCount > 0));
+    undoBtn.style.display = showHist ? 'inline-flex' : 'none';
+    redoBtn.style.display = showHist ? 'inline-flex' : 'none';
+    if (showHist) {
+      undoBtn.disabled = pdfSummary.undoCount === 0;
+      redoBtn.disabled = pdfSummary.redoCount === 0;
+    }
+  }
   const save = document.getElementById('btn-mob-save');
-  save.textContent = tab.pdfReader ? 'Edit PDF' : 'Save';
-  save.title = tab.pdfReader ? 'Open in PDF Studio' : 'Save document';
+  save.textContent = 'Save';
+  save.classList.toggle('dirty', !!tab.dirty);
+  save.title = tab.dirty ? 'Save changes locally' : 'Saved locally';
   const rightBtn = document.getElementById('btn-mob-right-drawer');
   if (rightBtn) {
     rightBtn.style.display = '';
     rightBtn.textContent = tab.key === 'pdf' ? 'Tools' : '🛠';
   }
-  const handBtn = tab.pane?.querySelector('.studio-controls [data-pdf-action="hand"]');
-  if (handBtn) handBtn.classList.toggle('active', !tab.pdfTool || tab.pdfTool === 'hand');
-  const scrollBtn = tab.pane?.querySelector('.studio-controls [data-panel="scroll"]');
-  if (scrollBtn) scrollBtn.classList.toggle('active', !!tab.pdfInfo?.continuous);
   const tools = document.getElementById('mob-editor-tools');
-  tools.hidden = !window.__OD_ANDROID__ || !tab.iframe;
+  tools.hidden = !window.__OD_ANDROID__ || !tab.iframe || tab.key === 'pdf';
   if (tools.hidden) return;
   const ribbon = document.getElementById('mob-ribbon');
   ribbon.classList.toggle('moving', !!tab.moving);
@@ -2365,7 +2383,8 @@ function applyResponsiveEngineViewport(tab, opts = {}) {
 
   const mode = tab.mobView || 'fit';
   const fit = mode === 'fit';
-  const crop = mode === 'clean' ? 92 : 0;
+  // Clip PDF Studio's dead 38px desktop tab/Discord strip off the top edge on Android.
+  const crop = mode === 'clean' ? 92 : (window.__OD_ANDROID__ && tab.key === 'pdf' && fit ? 38 : 0);
   // Keep desktop widths native and fit narrow touch layouts before enabling manual pan.
   const minimum = engineFitScale(wrapW, wrapH, fit ? tab.key : null);
   const scale = fit ? minimum
@@ -2475,9 +2494,8 @@ function renderMobileLeftDrawer() {
       <div>
         <div class="mob-drawer-sec-lbl">File Actions</div>
         <div class="mob-drawer-list">
-          ${active ? `<button class="mob-drawer-item" id="mdl-save">${active.pdfReader ? 'Edit PDF' : 'Save document'}</button>` : ''}
-          ${active?.key === 'pdf' && active.filePath && !active.pdfReader && window.__OD_ANDROID__ ? '<button class="mob-drawer-item" id="mdl-read">Read PDF</button>' : ''}
-          ${window.__OD_ANDROID__ && active?.filePath ? `<button class="mob-drawer-item" id="mdl-copy" ${active.dirty ? 'disabled' : ''}>${I.download} <span>${active.dirty ? 'Save changes before copying' : 'Save a copy to device…'}</span></button>` : ''}
+          ${active ? `<button class="mob-drawer-item" id="mdl-save">${I.save} <span>Save Document</span></button>` : ''}
+          ${window.__OD_ANDROID__ && active?.filePath ? `<button class="mob-drawer-item" id="mdl-copy">${I.download} <span>Export / Save a copy to device…</span></button>` : ''}
           <button class="mob-drawer-item" id="mdl-new">${I.plus} <span>New Document…</span></button>
           <button class="mob-drawer-item" id="mdl-open">${I.folder} <span>Open Local File…</span></button>
           <button class="mob-drawer-item" id="mdl-home">${I.home} <span>Home</span></button>
@@ -2536,36 +2554,151 @@ function renderMobileLeftDrawer() {
 }
 
 const PDF_MOBILE_ACTIONS = [
-  { cat: 'navigate', id: 'view.hand_tool', label: 'Hand / Pan', desc: 'Move and scroll PDF smoothly with one finger', tag: 'Move' },
-  { cat: 'navigate', id: 'view.select_tool', label: 'Select Text', desc: 'Highlight or copy selectable text on page', tag: 'Text' },
-  { cat: 'navigate', id: 'edit.find', label: 'Find in PDF…', desc: 'Search words or phrases across pages', tag: 'Search' },
-  { cat: 'navigate', id: 'view.zoom.fit_width', label: 'Fit Page Width', desc: 'Center full page width cleanly on screen', tag: 'View' },
-  { cat: 'navigate', id: 'view.fit_one_page', label: 'Fit Whole Page', desc: 'Show entire page edges inside screen', tag: 'View' },
-  { cat: 'navigate', id: 'view.zoom.in', label: 'Zoom In (+)', desc: 'Magnify PDF inside Studio without blurring text', tag: 'Zoom' },
-  { cat: 'navigate', id: 'view.zoom.out', label: 'Zoom Out (−)', desc: 'Reduce PDF magnification inside Studio', tag: 'Zoom' },
-  { cat: 'navigate', id: 'view.continuous', label: 'Toggle Continuous Scroll', desc: 'Switch between continuous scroll and single page', tag: 'Layout' },
-  { cat: 'annotate', id: 'comment.highlight', label: 'Highlight Text', desc: 'Mark text passages in PDF Studio', tag: 'Mark' },
-  { cat: 'annotate', id: 'comment.note', label: 'Add Sticky Note', desc: 'Place a movable comment note on the page', tag: 'Mark' },
-  { cat: 'annotate', id: 'comment.ink', label: 'Freehand Draw (Ink)', desc: 'Draw with finger or stylus; tap Hand when done', tag: 'Draw' },
-  { cat: 'annotate', id: 'comment.freetext', label: 'Add Text Box', desc: 'Type text directly onto a PDF page', tag: 'Mark' },
-  { cat: 'annotate', id: 'comment.underline', label: 'Underline Text', desc: 'Underline selected PDF text', tag: 'Mark' },
-  { cat: 'annotate', id: 'comment.eraser', label: 'Eraser', desc: 'Erase freehand ink strokes', tag: 'Draw' },
-  { cat: 'annotate', id: 'comment.list', label: 'Comments Panel', desc: 'Review and reply to all annotations', tag: 'Panel' },
-  { cat: 'annotate', id: 'edit.undo', label: 'Undo Last Change', desc: 'Revert the latest PDF edit', tag: 'Undo' },
-  { cat: 'annotate', id: 'edit.redo', label: 'Redo Change', desc: 'Reapply an undone PDF edit', tag: 'Redo' },
-  { cat: 'pages', id: 'page.rotate', label: 'Rotate Page 90° CW', desc: 'Rotate the active page clockwise', tag: 'Rotate' },
-  { cat: 'pages', id: 'page.rotate_ccw', label: 'Rotate Page 90° CCW', desc: 'Rotate the active page counterclockwise', tag: 'Rotate' },
-  { cat: 'pages', id: 'bookmark.add', label: 'Add Bookmark', desc: 'Bookmark the current page for quick return', tag: 'Bookmark' },
-  { cat: 'pages', id: 'view.side_panel', label: 'Pages / Outlines Sidebar', desc: 'Show thumbnails, bookmarks & side panel', tag: 'Panel' },
-  { cat: 'forms', id: 'form.fields', label: 'Form Fields Panel', desc: 'Inspect and jump through interactive form fields', tag: 'Forms' },
-  { cat: 'forms', id: 'sign.fill.text', label: 'Fill & Sign: Add Text', desc: 'Type flat text onto any form line', tag: 'Sign' },
-  { cat: 'forms', id: 'sign.fill.signature', label: 'Fill & Sign: Signature', desc: 'Place a visual signature mark on page', tag: 'Sign' },
-  { cat: 'forms', id: 'ocr.recognize_batch', label: 'Recognize Text (OCR)', desc: 'Run offline OCR on scanned PDF pages', tag: 'OCR' },
-  { cat: 'forms', id: 'protect.password', label: 'Password Protection…', desc: 'Encrypt PDF or change permissions password', tag: 'Security' },
-  { cat: 'forms', id: 'file.properties', label: 'Document Properties…', desc: 'Inspect metadata, page count & security', tag: 'Info' },
-  { cat: 'navigate', id: 'panel.tools', label: 'Studio Tools Sidebar', desc: 'Open the full PDF Studio desktop Tools pane', tag: 'Desktop' },
-  { cat: 'navigate', id: 'view.palette', label: 'All 238 PDF Commands…', desc: 'Open PDF Studio command palette (all features)', tag: 'All' }
+  { cat: 'navigate', id: 'tool:hand', label: 'Hand / Pan', desc: 'Move and scroll PDF smoothly with one finger', tag: 'Move' },
+  { cat: 'navigate', id: 'tool:select', label: 'Select Text', desc: 'Select and copy text from PDF pages', tag: 'Text' },
+  { cat: 'navigate', id: 'edit.find', label: 'Find in PDF…', desc: 'Search words or phrases across all pages', tag: 'Search' },
+  { cat: 'navigate', id: 'outline', label: 'Book Outline / Chapters', desc: 'Jump to sections and headings in PDF', tag: 'Jump' },
+  { cat: 'navigate', id: 'view.fit_width', label: 'Fit Full Page Width', desc: 'Show complete page edges cleanly', tag: 'View' },
+  { cat: 'navigate', id: 'view.toggle_trim', label: 'Toggle Margin Trim', desc: 'Trim extra white border margins automatically', tag: 'View' },
+  { cat: 'navigate', id: 'view.zoom_in', label: 'Zoom In (+)', desc: 'Magnify PDF cleanly', tag: 'Zoom' },
+  { cat: 'navigate', id: 'view.zoom_out', label: 'Zoom Out (−)', desc: 'Reduce PDF magnification', tag: 'Zoom' },
+  { cat: 'annotate', id: 'tool:highlight', label: 'Highlight Text', desc: 'Drag across text or area to highlight', tag: 'Mark' },
+  { cat: 'annotate', id: 'tool:underline', label: 'Underline Text', desc: 'Draw crisp underlines under lines of text', tag: 'Mark' },
+  { cat: 'annotate', id: 'tool:ink', label: 'Freehand Draw (Ink)', desc: 'Draw with color swatches and brush widths', tag: 'Draw' },
+  { cat: 'annotate', id: 'tool:text', label: 'Add Text Box', desc: 'Tap anywhere on a page to write text', tag: 'Text' },
+  { cat: 'annotate', id: 'tool:note', label: 'Add Sticky Note', desc: 'Place or edit clickable comment notes', tag: 'Note' },
+  { cat: 'annotate', id: 'tool:sign', label: 'Draw & Place Signature', desc: 'Sign with your finger and stamp onto PDF', tag: 'Sign' },
+  { cat: 'annotate', id: 'tool:eraser', label: 'Eraser', desc: 'Tap any highlight, mark, note, or ink stroke to erase', tag: 'Erase' },
+  { cat: 'annotate', id: 'edit.undo', label: 'Undo Last Edit', desc: 'Revert the latest PDF annotation or change', tag: 'Undo' },
+  { cat: 'annotate', id: 'edit.redo', label: 'Redo Edit', desc: 'Reapply an undone PDF edit', tag: 'Redo' },
+  { cat: 'pages', id: 'pages.organize', label: 'Organize Pages (Rotate / Add / Merge)', desc: 'View thumbnails, reorder, delete, insert blank, or merge PDFs', tag: 'Pages' },
+  { cat: 'pages', id: 'page.rotate', label: 'Rotate Current Page 90° CW', desc: 'Rotate the active page clockwise', tag: 'Rotate' },
+  { cat: 'pages', id: 'page.insert_blank', label: 'Insert Blank Page', desc: 'Add a clean blank page after the current page', tag: 'Add' },
+  { cat: 'pages', id: 'page.merge', label: 'Merge Another PDF…', desc: 'Append pages from another PDF into this document', tag: 'Merge' }
 ];
+
+async function saveAndroidPdfTab(tab) {
+  const ctrl = tab?.pdfController;
+  if (!ctrl) return false;
+  try {
+    let targetPath = tab.filePath;
+    if (!targetPath) {
+      const suggested = (tab.title && tab.title !== 'OpenDesk PDF') ? tab.title.replace(/\.pdf$/i, '') + '.pdf' : 'Study Notes.pdf';
+      const chosenName = await new Promise(resolve => {
+        showModal('Save PDF', `
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <label style="font-size:13px;font-weight:600;" for="od-pdf-savename">File name</label>
+            <input id="od-pdf-savename" class="field-input" value="${esc(suggested)}" style="width:100%;">
+          </div>`, [
+          { label: 'Cancel', onClick: () => resolve(null) },
+          { label: 'Save PDF', primary: true, onClick: bg => {
+            let nm = (bg.querySelector('#od-pdf-savename')?.value || '').trim();
+            if (!nm) nm = suggested;
+            if (!nm.toLowerCase().endsWith('.pdf')) nm += '.pdf';
+            resolve(nm);
+          }}
+        ], true);
+      });
+      if (!chosenName) return false;
+      const dlg = await api('/api/dialog/save', { suggestedName: chosenName });
+      if (!dlg || dlg.cancelled || !dlg.path) return false;
+      targetPath = dlg.path;
+      tab.filePath = targetPath;
+      tab.title = dlg.name || chosenName;
+    }
+
+    const bytes = await ctrl.exportPdfBytes();
+    const res = await fetch(`/api/file/write?path=${encodeURIComponent(targetPath)}`, {
+      method: 'POST',
+      headers: apiHeaders({ 'Content-Type': 'application/octet-stream' }),
+      body: bytes
+    });
+    const out = await res.json();
+    if (!res.ok || !out.saved) throw new Error(out.error || 'Could not save PDF.');
+    tab.dirty = false;
+    syncHostDirtyFlag();
+    updateMobileDocHeader();
+    renderTabs();
+    await loadAllData().catch(() => {});
+    toast(`Saved: ${out.name}`, [
+      { label: 'Export to Files…', onClick: () => window.saveDeviceCopy(out.path) }
+    ]);
+    return true;
+  } catch (err) {
+    toast(err.message || 'Could not save PDF. Try again.');
+    return false;
+  }
+}
+
+async function openPdfPageOrganizer(tab) {
+  const ctrl = tab?.pdfController;
+  if (!ctrl) return;
+  const info = ctrl.getSummary();
+  const cardsHtml = Array.from({ length: info.pages }, (_, i) => {
+    const p = i + 1;
+    return `
+      <div class="pdf-pg-card ${p === info.page ? 'active' : ''}" data-pg-card="${p}">
+        <div class="pdf-pg-thumb" data-pg-jump="${p}" title="Jump to page ${p}">
+          <canvas data-pg-canvas="${p}"></canvas>
+        </div>
+        <strong style="font-size:12.5px;">Page ${p}</strong>
+        <div class="pdf-pg-acts">
+          <button data-pg-up="${i}" ${i === 0 ? 'disabled' : ''} title="Move Earlier">↑</button>
+          <button data-pg-rot="${i}" title="Rotate 90°">↻</button>
+          <button data-pg-dn="${i}" ${i === info.pages - 1 ? 'disabled' : ''} title="Move Later">↓</button>
+          <button data-pg-del="${i}" ${info.pages <= 1 ? 'disabled' : ''} title="Delete Page" style="color:var(--err);">✕</button>
+        </div>
+      </div>`;
+  }).join('');
+
+  showModal(`Pages (${info.pages})`, `
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm btn-p" id="pg-org-add">+ Blank Page</button>
+        <button class="btn btn-sm" id="pg-org-merge">Merge PDF…</button>
+      </div>
+      <div class="pdf-page-grid">${cardsHtml}</div>
+    </div>`, [{ label: 'Done', primary: true }], true);
+
+  const modal = document.querySelector('.modal-bg:last-of-type');
+  if (!modal) return;
+  for (let p = 1; p <= info.pages; p++) {
+    const canvas = modal.querySelector(`[data-pg-canvas="${p}"]`);
+    if (canvas) ctrl.renderThumb(p, canvas).catch(() => {});
+  }
+  const closeAndReopen = async fn => {
+    modal._closeFn?.();
+    await fn();
+    updateMobileDocHeader();
+    openPdfPageOrganizer(tab);
+  };
+  modal.querySelectorAll('[data-pg-jump]').forEach(el => el.onclick = () => {
+    ctrl.goToPage(Number(el.dataset.pgJump));
+    modal._closeFn?.();
+  });
+  modal.querySelectorAll('[data-pg-rot]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.rotatePage(Number(b.dataset.pgRot))));
+  modal.querySelectorAll('[data-pg-up]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.movePage(Number(b.dataset.pgUp), -1)));
+  modal.querySelectorAll('[data-pg-dn]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.movePage(Number(b.dataset.pgDn), 1)));
+  modal.querySelectorAll('[data-pg-del]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.deletePage(Number(b.dataset.pgDel)).catch(e => toast(e.message))));
+  modal.querySelector('#pg-org-add')?.addEventListener('click', () => closeAndReopen(() => ctrl.insertBlankPage()));
+  modal.querySelector('#pg-org-merge')?.addEventListener('click', () => {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.pdf,application/pdf';
+    picker.onchange = async () => {
+      const f = picker.files?.[0];
+      if (!f) return;
+      try {
+        const buf = await f.arrayBuffer();
+        await closeAndReopen(() => ctrl.mergeBytes(buf));
+        toast(`Merged ${f.name}`);
+      } catch {
+        toast('Could not merge this PDF. Check if it is password-protected or corrupted.');
+      }
+    };
+    picker.click();
+  });
+}
 
 function renderMobileRightDrawer(initialCat = 'all') {
   const el = document.getElementById('mob-drawer-right');
@@ -2576,48 +2709,34 @@ function renderMobileRightDrawer(initialCat = 'all') {
   const isFs = document.body.classList.contains('od-mobile-fs');
 
   if (window.__OD_ANDROID__ && tab?.key === 'pdf') {
+    const ctrl = tab.pdfController;
+    const summary = ctrl?.getSummary?.() || { page: tab.readerPage || 1, pages: tab.readerPages || 1, tool: 'hand', outline: [] };
     const activeCat = tab._pdfSheetCat || initialCat || 'all';
-    const inReader = !!tab.pdfReader;
-    const curPage = inReader ? (tab.readerPage || 1) : (tab.pdfInfo?.page || 1);
-    const totalPages = inReader ? (tab.readerPages || 1) : (tab.pdfInfo?.pages || 1);
     el.innerHTML = `
+      <div class="md-sheet-handle"></div>
       <div class="mob-drawer-hd">
-        <strong>PDF Tools &amp; Actions · Page ${curPage}/${totalPages}</strong>
+        <strong>PDF Tools · Page ${summary.page}/${summary.pages}</strong>
         <button class="btn btn-sm btn-ghost" aria-label="Close menu" onclick="closeMobileDrawers()">✕</button>
       </div>
       <div class="mob-drawer-body">
-        <input class="pdf-sheet-search" id="pdf-tool-search" type="search" placeholder="Search PDF tools (highlight, draw, rotate, find, form…)" aria-label="Search PDF tools">
+        <input class="pdf-sheet-search" id="pdf-tool-search" type="search" placeholder="Search PDF tools (highlight, draw, sign, rotate, find…)" aria-label="Search PDF tools">
         <div class="pdf-cat-bar" role="tablist" aria-label="Tool categories">
           ${[
             ['all', 'All'],
             ['annotate', 'Annotate'],
             ['navigate', 'View & Find'],
-            ['pages', 'Pages'],
-            ['forms', 'Forms & Sign']
+            ['pages', 'Pages']
           ].map(([k, lbl]) => `<button class="pdf-cat-pill ${activeCat === k ? 'active' : ''}" data-pdf-cat="${k}">${lbl}</button>`).join('')}
         </div>
 
         <div class="mob-tool-grid">
-          ${inReader
-            ? `<button class="mob-tool-btn active" id="pdf-sheet-edit">✏ Edit PDF (Studio)</button>`
-            : `<button class="mob-tool-btn ${(!tab.pdfTool || tab.pdfTool === 'hand') ? 'active' : ''}" data-pdf-cmd="view.hand_tool">✋ Hand / Pan</button>`}
-          <button class="mob-tool-btn" id="pdf-sheet-jump">🔢 Go to Page…</button>
+          <button class="mob-tool-btn ${summary.tool === 'hand' ? 'active' : ''}" data-pdf-cmd="tool:hand">✋ Hand / Pan</button>
+          <button class="mob-tool-btn" id="pdf-sheet-jump">📄 Pages…</button>
           <button class="mob-tool-btn" id="pdf-sheet-copy">📤 Export Copy</button>
           <button class="mob-tool-btn ${isFs ? 'active' : ''}" id="mr-fs">⛶ ${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
         </div>
 
         <div class="mob-drawer-list" id="pdf-cmd-list"></div>
-
-        ${!inReader ? `
-          <div>
-            <div class="mob-drawer-sec-lbl">Desktop Panels &amp; Zoom</div>
-            <div class="mob-tool-grid">
-              <button class="mob-tool-btn" data-pdf-panel="tools">Studio Tools Pane</button>
-              <button class="mob-tool-btn" data-pdf-panel="side">Side Panel</button>
-              <button class="mob-tool-btn" id="mr-top">Full Ribbon Mode</button>
-              <button class="mob-tool-btn" id="mr-zreset">Reset Screen Fit</button>
-            </div>
-          </div>` : ''}
       </div>
     `;
 
@@ -2644,22 +2763,38 @@ function renderMobileRightDrawer(initialCat = 'all') {
       });
     };
 
-    const runAction = async (cmd) => {
+    const runAction = async cmd => {
       closeMobileDrawers();
-      if (tab.pdfReader) {
-        tab.pendingPdfTool = { cmd, params: {} };
-        toast('Opening PDF Studio…');
-        editPdf(tab);
+      if (!ctrl) return toast('PDF is still loading…');
+      if (cmd.startsWith('tool:')) {
+        ctrl.setTool(cmd.slice(5));
         return;
       }
-      const res = await window.pdfStudioExec?.(tab, cmd, {});
-      if (res) {
-        const label = PDF_MOBILE_ACTIONS.find(a => a.id === cmd)?.label || cmd;
-        if (cmd === 'comment.ink' || cmd === 'comment.highlight' || cmd === 'comment.note' || cmd === 'comment.freetext') {
-          toast(`${label} active — tap Hand when done to pan`);
-        } else {
-          toast(label);
-        }
+      if (cmd === 'edit.find') return ctrl.openSearch();
+      if (cmd === 'view.fit_width') return ctrl.fitWidth();
+      if (cmd === 'view.toggle_trim') return ctrl.toggleTrim();
+      if (cmd === 'view.zoom_in') return ctrl.zoomIn();
+      if (cmd === 'view.zoom_out') return ctrl.zoomOut();
+      if (cmd === 'edit.undo') { ctrl.undo(); updateMobileDocHeader(); return; }
+      if (cmd === 'edit.redo') { ctrl.redo(); updateMobileDocHeader(); return; }
+      if (cmd === 'pages.organize') return openPdfPageOrganizer(tab);
+      if (cmd === 'page.rotate') { await ctrl.rotatePage(); updateMobileDocHeader(); toast('Page rotated 90°'); return; }
+      if (cmd === 'page.insert_blank') { await ctrl.insertBlankPage(); updateMobileDocHeader(); toast('Added blank page'); return; }
+      if (cmd === 'page.merge') { await openPdfPageOrganizer(tab); document.getElementById('pg-org-merge')?.click(); return; }
+      if (cmd === 'outline') {
+        const items = summary.outline || [];
+        if (!items.length) return toast('This PDF does not include an outline / bookmarks.');
+        showModal('Book Outline', `
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:55dvh;overflow-y:auto;">
+            ${items.slice(0, 80).map((it, idx) => `<button class="mob-drawer-item" data-ol-idx="${idx}">${esc(it.title || 'Section')}</button>`).join('')}
+          </div>`, [{ label: 'Close' }], true);
+        const modal = document.querySelector('.modal-bg:last-of-type');
+        modal?.querySelectorAll('[data-ol-idx]').forEach(b => b.onclick = () => {
+          const item = items[Number(b.dataset.olIdx)];
+          modal._closeFn?.();
+          if (item?.pageNumber) ctrl.goToPage(item.pageNumber);
+          else toast(item?.title || 'Section selected');
+        });
       }
     };
 
@@ -2675,37 +2810,21 @@ function renderMobileRightDrawer(initialCat = 'all') {
       btn.onclick = () => runAction(btn.dataset.pdfCmd);
     });
     searchEl.oninput = renderList;
-    el.querySelector('#pdf-sheet-edit')?.addEventListener('click', () => { closeMobileDrawers(); editPdf(tab); });
     el.querySelector('#pdf-sheet-jump')?.addEventListener('click', () => {
       closeMobileDrawers();
-      if (inReader) {
-        tab.pane.querySelector('[data-jump]')?.click();
-      } else {
-        const val = window.prompt(`Go to page (1–${totalPages}):`, String(curPage));
-        const num = Number(val);
-        if (Number.isFinite(num) && num >= 1) window.pdfStudioExec?.(tab, 'page.goto', { page: Math.min(totalPages, Math.round(num)) });
+      openPdfPageOrganizer(tab);
+    });
+    el.querySelector('#pdf-sheet-copy')?.addEventListener('click', async () => {
+      closeMobileDrawers();
+      if (tab.dirty || !tab.filePath) {
+        const ok = await saveAndroidPdfTab(tab);
+        if (!ok) return;
       }
-    });
-    el.querySelector('#pdf-sheet-copy')?.addEventListener('click', () => {
-      closeMobileDrawers();
       if (tab.filePath) window.saveDeviceCopy?.(tab.filePath);
-      else sendEngineShortcut('s', { ctrlKey: true });
-    });
-    el.querySelectorAll('[data-pdf-panel]').forEach(btn => {
-      btn.onclick = () => { closeMobileDrawers(); window.layoutMobilePdf?.(tab, btn.dataset.pdfPanel); };
-    });
-    el.querySelector('#mr-top')?.addEventListener('click', () => {
-      closeMobileDrawers();
-      zoomEngine(tab, 1.25 * (state.status.uiZoom || 100) / 100, true);
-    });
-    el.querySelector('#mr-zreset')?.addEventListener('click', () => {
-      closeMobileDrawers();
-      zoomEngine(tab, 0);
     });
     el.querySelector('#mr-fs')?.addEventListener('click', () => {
       closeMobileDrawers();
       document.body.classList.toggle('od-mobile-fs');
-      if (tab.iframe) setTimeout(() => applyResponsiveEngineViewport(tab), 60);
     });
     renderList();
     return;
@@ -2840,7 +2959,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
   const extra = (window.__OD_ANDROID__ && tab.key === 'pdf' ? '&control' : '') + (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.9')}`;
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.5.0')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">
@@ -2873,11 +2992,12 @@ function mountRealRustIframe(tab, forceWebgl = false) {
       <button data-pdf-action="hand" class="active" aria-label="One-finger pan and scroll">Hand</button>
       <button data-pdf-sheet="annotate" aria-label="Annotations and drawing">Mark</button>
       <button data-panel="scroll" aria-label="Toggle continuous scroll">Scroll</button>
-      <button data-panel="tools" aria-label="Toggle Studio panel">Panel</button>
+      <button data-pdf-action="fit" aria-label="Fit PDF page width">Fit</button>
       <button data-next aria-label="Next PDF page">›</button>`;
     bar.querySelector('[data-prev]').onclick = () => window.layoutMobilePdf(tab, 'previous');
     bar.querySelector('[data-next]').onclick = () => window.layoutMobilePdf(tab, 'next');
     bar.querySelector('[data-pdf-action="hand"]').onclick = () => window.pdfStudioExec?.(tab, 'view.hand_tool', {});
+    bar.querySelector('[data-pdf-action="fit"]').onclick = () => window.layoutMobilePdf(tab, 'fit');
     bar.querySelector('[data-pdf-sheet="annotate"]').onclick = () => {
       tab._pdfSheetCat = 'annotate';
       openMobileDrawer('right');
@@ -2899,6 +3019,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
       win.dispatchEvent(new Event('resize'));
     }
     watchMenuSwipe(doc, tab);
+    if (window.__OD_ANDROID__ && tab.key === 'pdf') attachPdfTouchGestures(doc, tab);
   });
   const wrap = tab.pane.querySelector('.doc-frame-wrap');
   if (wrap && typeof ResizeObserver !== 'undefined') {
@@ -2996,9 +3117,8 @@ async function openPdfReader(tab) {
   try {
     const { showPdf } = await import('./android-pdf.js');
     if (reader.signal.aborted) return;
-    // PDF.js transfers its buffer to a worker. Keep in-memory originals for Edit.
-    let bytes = tab.memoryBytes?.slice(0);
-    if (!bytes) {
+    let bytes = tab.memoryBytes?.slice(0) || null;
+    if (!bytes && tab.filePath) {
       const pending = tab.prefetchPromise;
       tab.prefetchPromise = null;
       const response = await (pending || fetch('/api/file/read', {
@@ -3009,20 +3129,44 @@ async function openPdfReader(tab) {
       bytes = await response.arrayBuffer();
     }
     if (reader.signal.aborted) return;
-    await showPdf(tab.pane, bytes, reader.signal, {
+    const ctrl = await showPdf(tab.pane, bytes, reader.signal, {
       initialPage: tab.readerPage || 1,
       onPageChange: (page, total) => {
         tab.readerPage = page;
         tab.readerPages = total;
         if (state.activeTab === tab.id) updateMobileDocHeader();
       },
-      onOpenTools: () => openMobileDrawer('right')
+      onDirtyChange: dirty => {
+        tab.dirty = !!dirty;
+        syncHostDirtyFlag();
+        renderTabs();
+        if (state.activeTab === tab.id) updateMobileDocHeader();
+      },
+      onToolChange: tool => {
+        tab.pdfTool = tool;
+        if (state.activeTab === tab.id) updateMobileDocHeader();
+      },
+      onOpenTools: () => openMobileDrawer('right'),
+      onOpenPages: () => openPdfPageOrganizer(tab)
     });
-    if (!reader.signal.aborted) tab.ready = true;
+    if (!reader.signal.aborted) {
+      tab.pdfController = ctrl;
+      tab.ready = true;
+      updateMobileDocHeader();
+    }
   } catch (error) {
     if (reader.signal.aborted) return;
-    toast('Opening this file in PDF Studio.');
-    editPdf(tab);
+    tab.pane.innerHTML = `
+      <div class="pdf-workspace" style="justify-content:center;padding:24px;">
+        <div class="md-empty-card">
+          <strong>Could not open this PDF</strong>
+          <p>The document may be damaged or inaccessible. Choose another file or return Home.</p>
+          <div class="md-empty-btns">
+            <button class="btn btn-p" onclick="openLocalFileDialog()">Choose Another File</button>
+            <button class="btn" onclick="activateTab(null)">Back to Home</button>
+          </div>
+        </div>
+      </div>`;
   }
 }
 
@@ -3082,8 +3226,7 @@ function openAppTab(key, opts = {}) {
   state.tabs.push(tab);
   try { localStorage.setItem('opendesk_last_app', key); } catch {}
 
-  if (key === 'pdf' && window.__OD_ANDROID__ && (opts.filePath || opts.memoryBytes)
-      && (matchMedia('(pointer: coarse)').matches || innerWidth <= 768)) {
+  if (key === 'pdf' && window.__OD_ANDROID__) {
     openPdfReader(tab);
   } else if (mod.installed) {
     mountRealRustIframe(tab);
@@ -3539,20 +3682,21 @@ async function duplicateLocalFile(filePath) {
 function deleteLocalFile(filePath) {
   if (!filePath) return;
   const fname = baseName(filePath);
-  showModal('Move File to Recycle Bin', `
+  const isMob = !!window.__OD_ANDROID__;
+  showModal(isMob ? 'Delete Local Copy' : 'Move File to Recycle Bin', `
     <div style="display:flex;flex-direction:column;gap:10px;">
-      <div>Move <strong>${esc(fname)}</strong> to the Windows Recycle Bin?</div>
-      <div style="font-size:12px;color:var(--muted);">Path: <span class="code-pill">${esc(filePath)}</span></div>
-      <div style="font-size:12px;color:var(--muted);">This safely uses the Windows Recycle Bin so you can restore the file later if needed.</div>
+      <div>${isMob ? 'Delete' : 'Move'} <strong>${esc(fname)}</strong> ${isMob ? 'from OpenDesk local storage' : 'to the Windows Recycle Bin'}?</div>
+      ${isMob ? '' : `<div style="font-size:12px;color:var(--muted);">Path: <span class="code-pill">${esc(filePath)}</span></div>`}
+      <div style="font-size:12px;color:var(--muted);">${isMob ? 'Your original copy outside OpenDesk (in Android Downloads / Drive) will remain untouched.' : 'This safely uses the Windows Recycle Bin so you can restore the file later if needed.'}</div>
     </div>
   `, [
     { label: 'Cancel' },
-    { label: 'Move to Recycle Bin', primary: true, onClick: async () => {
+    { label: isMob ? 'Delete Copy' : 'Move to Recycle Bin', primary: true, onClick: async () => {
       const r = await api('/api/file/delete', { path: filePath });
       if (!r.deleted) { toast(r.error || 'Could not delete file'); return; }
       const openTab = state.tabs.find(tb => tb.filePath && tb.filePath.toLowerCase() === filePath.toLowerCase());
       if (openTab) { openTab.dirty = false; closeTab(openTab.id); }
-      toast(`Moved "${fname}" to Recycle Bin`);
+      toast(isMob ? `Deleted "${fname}"` : `Moved "${fname}" to Recycle Bin`);
       await loadAllData();
       if (state.sec === 'browse' && state.browser.currentDir) await browseDirectory(state.browser.currentDir);
     }}
@@ -3569,18 +3713,18 @@ function showFileRowContextMenu(ev, filePath, appKey, isRecent = false) {
     { windowsOnly: true, label: 'Open with Default App', onClick: () => api('/api/file/open-default', { path: filePath }) },
     'sep',
     { label: pinned ? 'Unpin from Starred' : 'Pin to Starred', onClick: () => togglePin(filePath) },
-    { windowsOnly: true, label: 'Rename…', onClick: () => renameLocalFile(filePath) },
-    { windowsOnly: true, label: 'Duplicate Copy', onClick: () => duplicateLocalFile(filePath) },
+    { label: 'Rename…', onClick: () => renameLocalFile(filePath) },
+    { label: 'Duplicate Copy', onClick: () => duplicateLocalFile(filePath) },
     { windowsOnly: true, label: 'Show in File Explorer', onClick: () => api('/api/file/reveal', { path: filePath }) },
     'sep'
   ];
   if (window.__OD_ANDROID__) {
-    items.push({ label: 'Save a copy…', onClick: () => window.saveDeviceCopy(filePath) });
+    items.push({ label: 'Export / Save a copy…', onClick: () => window.saveDeviceCopy(filePath) });
   }
   if (isRecent) {
     items.push({ label: 'Remove from Recent List', onClick: () => removeRecent(filePath) });
   }
-  items.push({ windowsOnly: true, label: 'Move File to Recycle Bin…', danger: true, onClick: () => deleteLocalFile(filePath) });
+  items.push({ label: window.__OD_ANDROID__ ? 'Delete Local Copy…' : 'Move File to Recycle Bin…', danger: true, onClick: () => deleteLocalFile(filePath) });
   showContextMenu(ev.clientX, ev.clientY, items);
 }
 
@@ -3672,11 +3816,16 @@ function updateSidebarAndChrome() {
   // Mobile Bottom Toolbar icons & active state
   document.getElementById('mob-home').innerHTML = `${I.home}<span>${t('home')}</span>`;
   document.getElementById('mob-new').innerHTML = `${I.plus}<span>${t('newBtn')}</span>`;
-  document.getElementById('mob-open').innerHTML = `${I.folder}<span>${t('openBtn')}</span>`;
-  document.getElementById('mob-backups').innerHTML = `${I.puzzle}<span>Plugins</span>`;
+  document.getElementById('mob-open').innerHTML = window.__OD_ANDROID__ ? `${I.folder}<span>Files</span>` : `${I.folder}<span>${t('openBtn')}</span>`;
+  const mobBackups = document.getElementById('mob-backups');
+  if (mobBackups) {
+    mobBackups.innerHTML = `${I.puzzle}<span>Plugins</span>`;
+    mobBackups.hidden = !!window.__OD_ANDROID__;
+  }
   document.getElementById('mob-settings').innerHTML = `${I.settings}<span>${t('settings')}</span>`;
   document.getElementById('mob-home').classList.toggle('active', state.activeTab === null && state.sec === 'home');
-  document.getElementById('mob-backups').classList.toggle('active', state.activeTab === null && state.sec === 'extensions');
+  document.getElementById('mob-open').classList.toggle('active', state.activeTab === null && state.sec === 'browse');
+  document.getElementById('mob-backups')?.classList.toggle('active', state.activeTab === null && state.sec === 'extensions');
   document.getElementById('mob-settings').classList.toggle('active', state.activeTab === null && state.sec === 'settings');
 
   document.querySelectorAll('.nav-item[data-sec]').forEach(n => n.classList.toggle('active', n.dataset.sec === state.sec));
@@ -4093,6 +4242,196 @@ async function exportStarterExtension() {
   }
 }
 
+function renderAndroidHome(c, s, missing) {
+  const q = state.search.trim().toLowerCase();
+  const baseRows = state.recent.filter(r => {
+    if (state.homeListMode === 'starred' && !r.pinned) return false;
+    if (state.filterApp !== 'all' && r.appKey !== state.filterApp) return false;
+    if (q && !r.name.toLowerCase().includes(q) && !r.dir.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const dirMul = state.sortDir === 'asc' ? 1 : -1;
+  baseRows.sort((a, b) => {
+    if (state.sortCol === 'size') return ((a.size || 0) - (b.size || 0)) * dirMul;
+    return String(a[state.sortCol] || '').toLowerCase().localeCompare(String(b[state.sortCol] || '').toLowerCase()) * dirMul;
+  });
+
+  const pinnedCount = state.recent.filter(r => r.pinned).length;
+  const emptyHtml = `
+    <div class="md-empty-card">
+      <div>${state.homeListMode === 'starred' ? I.star : I.folder}</div>
+      <strong>${q ? 'No matching files found' : (state.homeListMode === 'starred' ? 'No pinned files yet' : 'Ready for your study files')}</strong>
+      <p>${q
+        ? 'Try a different filename or clear your active filter.'
+        : (state.homeListMode === 'starred'
+          ? 'Tap the star icon on any lecture PDF, assignment, or sheet to keep it pinned here.'
+          : 'Open a PDF or document from your phone, or start fresh with a blank study note or PDF.')}</p>
+      <div class="md-empty-btns">
+        ${q ? `<button class="btn btn-p" id="md-clear-q">Clear Search</button>`
+          : `<button class="btn btn-p" onclick="openLocalFileDialog()">Open PDF / File</button>
+             <button class="btn" onclick="openAppTab('pdf')">New Blank PDF</button>`}
+      </div>
+    </div>`;
+
+  const filesHtml = !baseRows.length ? emptyHtml : `
+    <div class="md-file-stack ${state.mobileLayout === 'grid' ? 'grid' : ''}">
+      ${baseRows.map(r => {
+        const key = detectAppFromPath(r.name) || r.appKey;
+        const m = APP_META[key] || { short: 'File' };
+        const sub = `${m.short} · ${fmtBytes(r.size)}${r.modified ? ' · ' + r.modified : ''}`;
+        if (state.mobileLayout === 'grid') {
+          return `
+            <div class="md-file-card" role="button" tabindex="0" data-open-path="${esc(r.path)}" data-open-app="${esc(r.appKey)}" data-is-recent="1">
+              <div class="md-file-top">
+                ${appBadge(key, 'app-badge-sm')}
+                <div class="md-file-acts" onclick="event.stopPropagation()">
+                  <button class="md-icon-act ${r.pinned ? 'starred' : ''}" aria-label="${r.pinned ? 'Unpin' : 'Pin'}" data-act-pin="${esc(r.path)}">${r.pinned ? I.starFill : I.star}</button>
+                  <button class="md-icon-act" aria-label="More options" data-act-more="${esc(r.path)}" data-act-app="${esc(r.appKey)}">${I.more}</button>
+                </div>
+              </div>
+              <div class="md-file-meta">
+                <div class="md-file-name">${esc(r.name)}</div>
+                <div class="md-file-sub">${esc(sub)}</div>
+              </div>
+            </div>`;
+        }
+        return `
+          <div class="md-file-card" role="button" tabindex="0" data-open-path="${esc(r.path)}" data-open-app="${esc(r.appKey)}" data-is-recent="1">
+            ${appBadge(key, 'app-badge-sm')}
+            <div class="md-file-meta">
+              <div class="md-file-name">${esc(r.name)}</div>
+              <div class="md-file-sub">${esc(sub)}</div>
+            </div>
+            <div class="md-file-acts" onclick="event.stopPropagation()">
+              <button class="md-icon-act ${r.pinned ? 'starred' : ''}" aria-label="${r.pinned ? 'Unpin' : 'Pin'}" data-act-pin="${esc(r.path)}">${r.pinned ? I.starFill : I.star}</button>
+              <button class="md-icon-act" aria-label="More options" data-act-more="${esc(r.path)}" data-act-app="${esc(r.appKey)}">${I.more}</button>
+            </div>
+          </div>`;
+      }).join('')}
+    </div>`;
+
+  c.innerHTML = `
+    <div class="md-home">
+      ${state.recoverySession && state.recoverySession.length ? `
+        <div class="recovery-banner" id="od-recovery-banner">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${I.restore}
+            <div>
+              <strong>Continue previous session (${state.recoverySession.length})</strong>
+              <div style="font-size:12px;color:var(--text2);">${esc(state.recoverySession.map(x => x.title).join(', '))}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" id="btn-rec-dismiss">Dismiss</button>
+            <button class="btn btn-p btn-sm" id="btn-rec-restore">Restore</button>
+          </div>
+        </div>` : ''}
+
+      <div class="md-search-wrap" role="search">
+        ${I.search}
+        <input id="md-home-search" type="search" value="${esc(state.search)}" placeholder="Search notes, PDFs, assignments…" aria-label="Search documents">
+        ${state.search ? `<button class="md-search-clear" id="md-clear-search" aria-label="Clear search">✕</button>` : ''}
+      </div>
+
+      <div class="md-hero-actions">
+        <button class="md-cta-card primary" id="md-cta-open">
+          <span class="md-cta-ico">${I.folder}</span>
+          <div><strong>Open File</strong><span>PDF, Doc, Sheet, Slides</span></div>
+        </button>
+        <button class="md-cta-card" id="md-cta-new">
+          <span class="md-cta-ico">${I.plus}</span>
+          <div><strong>Create New</strong><span>Notes, Blank PDF, Deck</span></div>
+        </button>
+      </div>
+
+      <div>
+        <div class="md-section-hd" style="margin-bottom:8px;">
+          <h2 class="md-section-title">Quick Create</h2>
+          <button class="md-link-btn" onclick="state.sec='templates';renderHome();">Templates →</button>
+        </div>
+        <div class="md-quick-apps">
+          <button class="md-app-tile" onclick="openAppTab('pdf')">${appBadge('pdf', 'app-badge-sm')}<span>Blank PDF</span></button>
+          <button class="md-app-tile" onclick="openAppTab('word')">${appBadge('word', 'app-badge-sm')}<span>Word Doc</span></button>
+          <button class="md-app-tile" onclick="openAppTab('grid')">${appBadge('grid', 'app-badge-sm')}<span>Sheet</span></button>
+          <button class="md-app-tile" onclick="openAppTab('deck')">${appBadge('deck', 'app-badge-sm')}<span>Slides</span></button>
+        </div>
+      </div>
+
+      <div class="md-seg-bar">
+        <div class="md-seg" role="tablist" aria-label="File lists">
+          <button class="${state.homeListMode === 'recent' ? 'active' : ''}" data-md-list="recent">Recent (${state.recent.length})</button>
+          <button class="${state.homeListMode === 'starred' ? 'active' : ''}" data-md-list="starred">Pinned (${pinnedCount})</button>
+        </div>
+        <div class="md-sort-wrap">
+          <select id="md-sort-sel" class="field-select" aria-label="Sort files" style="height:36px;min-height:36px;font-size:12.5px;padding-inline:8px;">
+            <option value="modified" ${state.sortCol === 'modified' ? 'selected' : ''}>Latest</option>
+            <option value="name" ${state.sortCol === 'name' ? 'selected' : ''}>Name</option>
+            <option value="size" ${state.sortCol === 'size' ? 'selected' : ''}>Size</option>
+          </select>
+          <button class="btn btn-sm" id="md-layout-toggle" aria-label="Switch list or grid layout">${state.mobileLayout === 'grid' ? '☰' : '⊞'}</button>
+        </div>
+      </div>
+
+      <div class="md-chip-row">
+        ${[['all', 'All Types'], ['pdf', 'PDF'], ['word', 'Word'], ['grid', 'Excel'], ['deck', 'Slides']].map(([k, lbl]) =>
+          `<button class="md-chip ${state.filterApp === k ? 'active' : ''}" data-md-chip="${k}">${lbl}</button>`
+        ).join('')}
+      </div>
+
+      ${filesHtml}
+    </div>`;
+
+  wireTableActions(c);
+  c.querySelectorAll('[data-open-path]').forEach(card => {
+    card.onclick = () => openLocalFilePath(card.dataset.openPath, card.dataset.openApp);
+    card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); } };
+  });
+  c.querySelector('#md-cta-open')?.addEventListener('click', openLocalFileDialog);
+  c.querySelector('#md-cta-new')?.addEventListener('click', showCreateNewModal);
+  c.querySelectorAll('[data-md-list]').forEach(btn => {
+    btn.onclick = () => { state.homeListMode = btn.dataset.mdList; renderHome(); };
+  });
+  c.querySelectorAll('[data-md-chip]').forEach(btn => {
+    btn.onclick = () => { state.filterApp = btn.dataset.mdChip; renderHome(); };
+  });
+  c.querySelector('#md-sort-sel')?.addEventListener('change', e => {
+    state.sortCol = e.target.value;
+    state.sortDir = state.sortCol === 'name' ? 'asc' : 'desc';
+    renderHome();
+  });
+  c.querySelector('#md-layout-toggle')?.addEventListener('click', () => {
+    state.mobileLayout = state.mobileLayout === 'grid' ? 'list' : 'grid';
+    renderHome();
+  });
+  const sInp = c.querySelector('#md-home-search');
+  if (sInp) {
+    sInp.oninput = () => {
+      state.search = sInp.value;
+      const pos = sInp.selectionStart;
+      renderHome();
+      const again = document.getElementById('md-home-search');
+      if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    };
+  }
+  c.querySelector('#md-clear-search')?.addEventListener('click', () => { state.search = ''; renderHome(); });
+  c.querySelector('#md-clear-q')?.addEventListener('click', () => { state.search = ''; state.filterApp = 'all'; renderHome(); });
+  document.getElementById('btn-rec-dismiss')?.addEventListener('click', () => {
+    state.recoverySession = null;
+    try { localStorage.removeItem('opendesk_session_v1'); } catch {}
+    renderHome();
+  });
+  document.getElementById('btn-rec-restore')?.addEventListener('click', () => {
+    const items = state.recoverySession || [];
+    state.recoverySession = null;
+    try { localStorage.removeItem('opendesk_session_v1'); } catch {}
+    for (const it of items) {
+      if (it.filePath) openLocalFilePath(it.filePath, it.key);
+      else openAppTab(it.key, { forceNew: true });
+    }
+    renderHome();
+  });
+}
+
 // === Main Section Renderer ===
 function renderHome() {
   const s = state.status;
@@ -4103,6 +4442,10 @@ function renderHome() {
 
   const wsScroll = document.getElementById('ws-scroll');
   if (wsScroll) wsScroll.classList.toggle('home-edge', state.sec === 'home');
+
+  if (state.sec === 'home' && window.__OD_ANDROID__) {
+    return renderAndroidHome(c, s, missing);
+  }
 
   if (state.sec === 'home') {
     const quickTemplates = TEMPLATES.slice(0, 2);
@@ -5386,7 +5729,7 @@ document.getElementById('btn-zoom-reset').onclick = () => setUiZoom(100);
 // Mobile Bottom Toolbar & Slide-Over Drawer Events
 document.getElementById('mob-home').onclick = () => { state.sec = 'home'; activateTab(null); };
 document.getElementById('mob-new').onclick = showCreateNewModal;
-document.getElementById('mob-open').onclick = openLocalFileDialog;
+document.getElementById('mob-open').onclick = () => window.__OD_ANDROID__ ? openBrowseSection() : openLocalFileDialog();
 document.getElementById('mob-backups').onclick = () => { state.sec = 'extensions'; activateTab(null); };
 document.getElementById('mob-settings').onclick = () => { state.sec = 'settings'; activateTab(null); };
 document.getElementById('btn-mob-home-menu').addEventListener('click', () => openMobileDrawer('left'));
@@ -5395,6 +5738,14 @@ document.getElementById('btn-mob-right-drawer')?.addEventListener('click', () =>
   const tab = state.tabs.find(t => t.id === state.activeTab);
   if (tab) tab._pdfSheetCat = 'all';
   openMobileDrawer('right');
+});
+document.getElementById('btn-mob-undo')?.addEventListener('click', () => {
+  const active = state.tabs.find(t => t.id === state.activeTab);
+  if (active?.pdfController?.undo()) updateMobileDocHeader();
+});
+document.getElementById('btn-mob-redo')?.addEventListener('click', () => {
+  const active = state.tabs.find(t => t.id === state.activeTab);
+  if (active?.pdfController?.redo()) updateMobileDocHeader();
 });
 document.getElementById('mob-editor-tools').addEventListener('click', event => {
   const button = event.target.closest('button');
@@ -5411,13 +5762,97 @@ document.getElementById('mob-editor-tools').addEventListener('click', event => {
   zoomEngine(tab, button.id === 'mob-fit' ? 0 : tab.viewScale + (button.id === 'mob-plus' ? 0.2 : -0.2));
 });
 document.getElementById('mob-hdr-title-tap')?.addEventListener('click', () => openMobileDrawer('left'));
-document.getElementById('btn-mob-save')?.addEventListener('click', () => {
+document.getElementById('btn-mob-save')?.addEventListener('click', async () => {
   const active = state.tabs.find(t => t.id === state.activeTab);
-  if (active?.pdfReader) return editPdf(active);
+  if (active?.pdfController) { await saveAndroidPdfTab(active); return; }
   if (!sendEngineShortcut('s', { ctrlKey: true })) toast('Open a document first');
   else toast('Saving document locally…');
 });
+if (window.__OD_ANDROID__) {
+  window.addEventListener('popstate', () => {
+    const openModal = document.querySelector('.modal-bg[data-closeable="1"]');
+    if (openModal) { openModal._closeFn?.(); return; }
+    if (document.querySelector('.mob-drawer.open')) { closeMobileDrawers(); return; }
+    const active = state.tabs.find(t => t.id === state.activeTab);
+    if (active?.pdfController && active.pdfController.getSummary().tool !== 'hand') {
+      active.pdfController.setTool('hand');
+      return;
+    }
+    if (active) {
+      activateTab(null);
+      return;
+    }
+    if (state.sec !== 'home') {
+      state.sec = 'home';
+      renderHome();
+    }
+  });
+}
 document.getElementById('mob-drawer-backdrop')?.addEventListener('click', closeMobileDrawers);
+function attachPdfTouchGestures(doc, tab) {
+  const canvas = doc.querySelector('canvas');
+  if (!canvas || canvas.dataset.odPinch === '1') return;
+  canvas.dataset.odPinch = '1';
+  let startDist = 0;
+  let lastRatio = 1;
+  let midX = 0;
+  let midY = 0;
+  let lastTapAt = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+  const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+
+  doc.addEventListener('touchstart', event => {
+    if (event.touches.length === 2) {
+      startDist = dist(event.touches[0], event.touches[1]);
+      lastRatio = 1;
+      const rect = canvas.getBoundingClientRect();
+      midX = (event.touches[0].clientX + event.touches[1].clientX) / 2 - rect.left;
+      midY = (event.touches[0].clientY + event.touches[1].clientY) / 2 - rect.top;
+      canvas.style.transformOrigin = `${Math.round(midX)}px ${Math.round(midY)}px`;
+      if (event.cancelable) event.preventDefault();
+    } else if (event.touches.length === 1 && (!tab.pdfTool || tab.pdfTool === 'hand')) {
+      const p = event.touches[0];
+      const now = Date.now();
+      if (now - lastTapAt < 300 && Math.hypot(p.clientX - lastTapX, p.clientY - lastTapY) < 28) {
+        lastTapAt = 0;
+        const zoom = tab.pdfInfo?.zoom || 50;
+        if (zoom > 65) window.layoutMobilePdf?.(tab, tab.pdfInfo?.continuous ? 'scroll' : 'fit');
+        else window.pdfStudioExec?.(tab, 'view.zoom.in', {});
+      } else {
+        lastTapAt = now;
+        lastTapX = p.clientX;
+        lastTapY = p.clientY;
+      }
+    }
+  }, { passive: false, capture: true });
+
+  doc.addEventListener('touchmove', event => {
+    if (!startDist || event.touches.length !== 2) return;
+    if (event.cancelable) event.preventDefault();
+    lastRatio = Math.max(0.5, Math.min(3, dist(event.touches[0], event.touches[1]) / startDist));
+    canvas.style.transform = `scale(${lastRatio.toFixed(3)})`;
+  }, { passive: false, capture: true });
+
+  const endPinch = async event => {
+    if (!startDist || (event.touches && event.touches.length >= 2)) return;
+    const ratio = lastRatio;
+    startDist = 0;
+    lastRatio = 1;
+    canvas.style.transform = '';
+    canvas.style.transformOrigin = '';
+    if (ratio >= 1.15) {
+      await window.pdfStudioExec?.(tab, 'view.zoom.in', {});
+      if (ratio >= 1.55) await window.pdfStudioExec?.(tab, 'view.zoom.in', {});
+    } else if (ratio <= 0.85) {
+      await window.pdfStudioExec?.(tab, 'view.zoom.out', {});
+      if (ratio <= 0.65) await window.pdfStudioExec?.(tab, 'view.zoom.out', {});
+    }
+  };
+  doc.addEventListener('touchend', endPinch, { passive: true, capture: true });
+  doc.addEventListener('touchcancel', endPinch, { passive: true, capture: true });
+}
+
 function watchMenuSwipe(root, tab) {
   let start;
   root.addEventListener('touchstart', event => {

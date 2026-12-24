@@ -398,7 +398,7 @@ def patch_main_activity(main_dir: str) -> None:
 
 
 def stage_pdf_reader() -> None:
-    """Include the locked PDF.js dependency in Tauri's offline frontend."""
+    """Include locked PDF.js and pdf-lib dependencies in Tauri's offline frontend."""
     root = Path(__file__).resolve().parents[1]
     package = root / "node_modules/pdfjs-dist"
     target = root / "native-win/ui/vendor/pdfjs"
@@ -411,6 +411,15 @@ def stage_pdf_reader() -> None:
     for directory in ("cmaps", "standard_fonts"):
         shutil.copytree(package / directory, target / directory, dirs_exist_ok=True)
     shutil.copyfile(package / "LICENSE", target / "LICENSE")
+
+    pdflib = root / "node_modules/pdf-lib"
+    pdflib_target = root / "native-win/ui/vendor/pdf-lib"
+    if not (pdflib / "dist/pdf-lib.esm.min.js").is_file():
+        raise SystemExit("Missing pdf-lib in node_modules; run npm ci before packaging Android.")
+    pdflib_target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(pdflib / "dist/pdf-lib.esm.min.js", pdflib_target / "pdf-lib.esm.js")
+    if (pdflib / "LICENSE.md").is_file():
+        shutil.copyfile(pdflib / "LICENSE.md", pdflib_target / "LICENSE.md")
 
 
 def main() -> None:

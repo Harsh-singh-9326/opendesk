@@ -24,14 +24,14 @@
 
 ## Android display and editing
 
-Open **Settings → Appearance & Display → Workspace Interface Scale** to change the size of the interface. On a phone the editor controls use two rows. In a wide window they share one row so the document gets more space.
+Open **Settings → Appearance & Display → Workspace Interface Scale** to change the size of the interface. The Android shell uses a Material 3 inspired student-first layout (`Home`, `New`, `Files`, `Settings`) and a dedicated touch-native **PDF Viewer & Editor** built on `PDF.js` and `pdf-lib` (zero shrunken desktop menus on PDFs).
 
 - Tap **☰** or swipe inward from the left edge to open files, switch documents or save a copy.
-- Existing PDFs open at page width. Pinch to magnify and use **Fit** to reset. **Edit PDF** opens the same page in PDF Studio. Use the arrows to change pages, **Tools** for the tool panel and **Scroll** for continuous pages. **Fit** returns to the single-page view. The tools menu also opens the side panel.
-- The four editors adapt their fit scale to the usable screen and workspace preference. For the full desktop ribbon, tap **Ribbon**, then **Move**, drag the workspace and tap **Edit**. **Fit** restores the compact view. These controls leave the file contents and print size unchanged.
-- **Save** stores an editable local copy. Use **☰ → Save a copy to device** to select an Android destination. The original file stays unchanged.
+- **Touch PDF Reader & Editor:** Supports fast 1-finger panning, midpoint 2-finger pinch zoom, double-tap zoom, selectable text, Highlight, Underline, Freehand Draw, Text Box, Sticky Note, finger Signature, AcroForm filling, Search, Book Outline, and a Page Organizer (Rotate, Blank Page, Reorder, Delete, Merge PDFs) with real `.pdf` saves and Undo/Redo.
+- **Word, Excel & Slides on Mobile:** Still adapt their compact view scale cleanly to the usable screen; tap **Ribbon → Move → Edit → Fit** to pan desktop controls until their touch-native mobile revamps land.
+- **Save** stores an editable local copy. Use **Export / Save a copy to device…** to select an Android destination. The original file stays unchanged.
 
-See [Android preview verification](docs/ANDROID_QA.md) for tested workflows and device coverage. The [Windows emulator guide](tests/android/README.md) covers the x86_64 preview.
+See the [Android UI/UX Revamp Report](docs/UI_UX_REVAMP.md) and [Android preview verification](docs/ANDROID_QA.md) for architecture, screenshots, and tested workflows. The [Windows emulator guide](tests/android/README.md) covers the x86_64 preview.
 
 ## Continuing development
 

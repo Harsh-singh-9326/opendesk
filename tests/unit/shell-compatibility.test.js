@@ -391,19 +391,25 @@ test('save queue respects the chosen name and edits made during a pending write'
   assert.equal(dialogs,1);
 });
 
-test('Android PDF reader uses fast thumbnail margin probe, non-blinking refresh, and Studio defaults to Hand pan with searchable Tools', () => {
+test('Android PDF editor runs natively on PDF.js + pdf-lib without desktop iframe on phones, and Android bridge supports Rename/Duplicate/Delete', () => {
   const pdfJs = read('native-win/ui/android-pdf.js');
   const bridge = read('native-win/ui/android-bridge.js');
   const css = read('native-win/ui/android-layout.css');
   const html = read('native-win/ui/index.html');
+  const patcher = read('scripts/patch-android-project.py');
 
-  assert.match(pdfJs, /async function measureMargins/);
-  assert.match(pdfJs, /function release\(slot, keepDom = false\)/);
+  assert.match(pdfJs, /TextLayer/);
+  assert.match(pdfJs, /loadPdfLib/);
+  assert.match(pdfJs, /exportPdfBytes/);
   assert.match(pdfJs, /touchAction = zoomed \? 'pan-x pan-y' : 'pan-y'/);
-  assert.match(bridge, /view\.hand_tool/);
-  assert.match(bridge, /window\.pdfStudioExec\s*=/);
-  assert.match(html, /const PDF_MOBILE_ACTIONS\s*=/);
-  assert.match(html, /id="pdf-tool-search"/);
-  assert.match(html, /rightBtn\.style\.display = ''/);
-  assert.match(css, /\.pdf-controls\.studio-controls|body\[data-mob-app="pdf"\] \.pdf-controls/);
+  assert.match(bridge, /\/api\/file\/rename/);
+  assert.match(bridge, /\/api\/file\/duplicate/);
+  assert.match(bridge, /\/api\/file\/delete/);
+  assert.match(patcher, /pdf-lib\.esm\.min\.js/);
+  assert.match(html, /function renderAndroidHome/);
+  assert.match(html, /function saveAndroidPdfTab/);
+  assert.match(html, /function openPdfPageOrganizer/);
+  assert.match(html, /if \(key === 'pdf' && window\.__OD_ANDROID__\)/);
+  assert.match(css, /--md-primary:/);
+  assert.match(css, /\.pdf-annot-svg\.interactive/);
 });
