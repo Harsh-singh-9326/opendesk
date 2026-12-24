@@ -1917,6 +1917,9 @@ window.addEventListener('message', async (e) => {
     hideEngineLoader(tab);
     updateTabCtxBar(tab);
     await pushPayloadToTab(tab);
+    if (tab.key === 'pdf' && (tab.filePath || tab.readerPage) && window.__OD_ANDROID__) {
+      window.layoutMobilePdf(tab, 'fit', tab.readerPage);
+    }
   } else if (e.data.type === `${prefix}:dirty`) {
     if (e.data.dirty) tab.editVersion = (tab.editVersion || 0) + 1;
     // An engine receipt only confirms dispatch to this window. The host
@@ -2308,7 +2311,20 @@ function sendEngineShortcut(key, opts = {}) {
   }
 }
 
-function engineFitScale(width, height) {
+function engineFitScale(width, height, key) {
+  // Fit the editing surface separately from the full desktop ribbon.
+  // Short views still need room for the canvas below the engine's toolbars.
+  if (window.__OD_ANDROID__ && key) {
+    const base = { word: 540, deck: 600, pdf: 560 }[key] || 600;
+    const preference = Number(window.getComputedStyle?.(document.documentElement).getPropertyValue('--ui-scale')) || 1;
+    // Grid scrolls cells internally. Keep text at native size on phones and
+    // leave enough room for the formula bar when display scale is increased.
+    if (key === 'grid') {
+      return Math.min(Math.max(1, preference), Math.max(1, width / 320),
+        Math.max(width / 4096, height / 360));
+    }
+    return Math.min(1, width / base * preference, Math.max(width / 4096, height / 360));
+  }
   const horizontal = width >= 900 ? 1 : width / 960;
   // On short Android windows the ribbon and status bar can otherwise consume
   // all of the canvas. Base this on the usable pane after insets and keyboard.
@@ -2330,7 +2346,7 @@ function applyResponsiveEngineViewport(tab, opts = {}) {
   const fit = mode === 'fit';
   const crop = mode === 'clean' ? 92 : 0;
   // Keep desktop widths native and fit narrow touch layouts before enabling manual pan.
-  const minimum = engineFitScale(wrapW, wrapH);
+  const minimum = engineFitScale(wrapW, wrapH, fit ? tab.key : null);
   const scale = fit ? minimum
     : Math.max(minimum, tab.mobZoom || (wrapW >= 900 ? 1 : crop ? 0.95 : 0.90));
   // Let the engine fill tablets and shrink with the keyboard. Only pan
@@ -2368,12 +2384,13 @@ function applyResponsiveEngineViewport(tab, opts = {}) {
 function zoomEngine(tab, next, ribbon = false) {
   const wrap = tab?.pane.querySelector('.doc-frame-wrap');
   if (!wrap) return;
-  const minimum = engineFitScale(wrap.clientWidth, wrap.clientHeight);
+  const minimum = engineFitScale(wrap.clientWidth, wrap.clientHeight, tab.key);
   const anchor = {
     x: (wrap.scrollLeft + wrap.clientWidth / 2) / wrap.scrollWidth,
     y: (wrap.scrollTop + wrap.clientHeight / 2) / wrap.scrollHeight
   };
   if (next <= minimum) {
+    if (tab.key === 'pdf') window.layoutMobilePdf?.(tab, 'fit');
     tab.mobView = 'fit';
     tab.mobZoom = null;
   } else {
@@ -2512,6 +2529,12 @@ function renderMobileRightDrawer() {
     </div>
     <div class="mob-drawer-body">
       <div>
+        ${window.__OD_ANDROID__ && tab?.key === 'pdf' ? `
+          <div class="mob-drawer-sec-lbl">PDF Studio</div>
+          <div class="mob-tool-grid">
+            <button class="mob-tool-btn" data-pdf-panel="tools">All tools</button>
+            <button class="mob-tool-btn" data-pdf-panel="side">Side panel</button>
+          </div>` : ''}
         <div class="mob-drawer-sec-lbl">View</div>
         <div class="mob-drawer-list" style="gap:7px;">
           <button class="mob-preset-card ${mode === 'read' ? 'active' : ''}" data-mr-mode="read">
@@ -2524,7 +2547,7 @@ function renderMobileRightDrawer() {
           </button>
           <button class="mob-preset-card ${mode === 'fit' ? 'active' : ''}" data-mr-mode="fit">
             <strong>Fit to screen</strong>
-            <span>Zooms out to show all Ribbon tabs across the full width at once</span>
+            <span>Fit the editing surface to the available screen width</span>
           </button>
         </div>
       </div>
@@ -2568,10 +2591,17 @@ function renderMobileRightDrawer() {
     </div>
   `;
 
+  el.querySelectorAll('[data-pdf-panel]').forEach(btn => {
+    btn.onclick = () => {
+      closeMobileDrawers();
+      window.layoutMobilePdf(tab, btn.dataset.pdfPanel);
+    };
+  });
   el.querySelectorAll('[data-mr-mode]').forEach(btn => {
     btn.onclick = () => {
       if (!tab) return;
       tab.mobView = btn.dataset.mrMode;
+      if (tab.key === 'pdf' && tab.mobView === 'fit') window.layoutMobilePdf?.(tab, 'fit');
       tab.moving = false;
       tab.mobZoom = null;
       applyResponsiveEngineViewport(tab, { recenter: true });
@@ -2620,8 +2650,8 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   tab.usedWebgl = useWebgl;
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
-  const extra = (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.7')}`;
+  const extra = (window.__OD_ANDROID__ && tab.key === 'pdf' ? '&control' : '') + (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.4.8')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">
@@ -2646,6 +2676,21 @@ function mountRealRustIframe(tab, forceWebgl = false) {
     </div>
   `;
   tab.iframe = tab.pane.querySelector('iframe');
+  if (window.__OD_ANDROID__ && tab.key === 'pdf') {
+    const bar = document.createElement('div');
+    bar.className = 'pdf-controls studio-controls';
+    bar.innerHTML = `
+      <button data-prev aria-label="Previous PDF page">‹</button>
+      <button data-panel="tools">Tools</button>
+      <button data-panel="scroll">Scroll</button>
+      <button data-next aria-label="Next PDF page">›</button>`;
+    bar.querySelector('[data-prev]').onclick = () => window.layoutMobilePdf(tab, 'previous');
+    bar.querySelector('[data-next]').onclick = () => window.layoutMobilePdf(tab, 'next');
+    bar.querySelectorAll('[data-panel]').forEach(btn => {
+      btn.onclick = () => window.layoutMobilePdf(tab, btn.dataset.panel);
+    });
+    tab.pane.appendChild(bar);
+  }
   tab.iframe.addEventListener('load', () => {
     // Touch events inside the editor belong to its document, outside the shell.
     const doc = tab.iframe?.contentDocument;
@@ -2734,6 +2779,7 @@ function renderTabDownloader(tab, mod) {
 }
 
 function editPdf(tab) {
+  tab.readerPage = Number(tab.pane.querySelector('.pdf-controls output')?.dataset.page) || 1;
   tab.pdfReader.abort();
   tab.pdfReader = null;
   tab.ready = false;
@@ -5148,6 +5194,7 @@ document.getElementById('mob-editor-tools').addEventListener('click', event => {
   if (!tab?.iframe || !button) return;
   if (button.dataset.shortcut) return sendEngineShortcut(button.dataset.shortcut, { ctrlKey: true });
   if (button.id === 'mob-ribbon') {
+    if (!tab.canPan && tab.key === 'pdf') window.layoutMobilePdf?.(tab, 'ribbon');
     if (!tab.canPan) return zoomEngine(tab, 1.25 * (state.status.uiZoom || 100) / 100, true);
     tab.moving = !tab.moving;
     applyResponsiveEngineViewport(tab);
@@ -5172,7 +5219,7 @@ function watchMenuSwipe(root, tab) {
     const point = event.touches[0];
     const scale = tab?.viewScale || 1;
     const x = point.clientX * scale + (tab?.iframe?.getBoundingClientRect().left || 0);
-    if (x > 44 || event.target.closest('.move-viewport') || event.target.closest('.pdf-scroll')?.scrollLeft > 0) return;
+    if (x > 56 || event.target.closest('.move-viewport') || event.target.closest('.pdf-scroll')?.scrollLeft > 0) return;
     start = { x: point.clientX, y: point.clientY, scale };
   }, { passive: true, capture: true });
   root.addEventListener('touchcancel', () => { start = null; }, { passive: true, capture: true });
@@ -5183,7 +5230,7 @@ function watchMenuSwipe(root, tab) {
     const point = event.changedTouches[0];
     const dx = (point.clientX - start.x) * start.scale;
     const dy = Math.abs(point.clientY - start.y) * start.scale;
-    if (dx > 48 && dx > dy * 2) {
+    if (dx > 42 && dx > dy * 2) {
       start = null;
       openMobileDrawer('left');
     } else if (event.type === 'touchend' || dy > 24 || dx < -16) {

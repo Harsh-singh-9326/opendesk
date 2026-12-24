@@ -54,6 +54,19 @@ test('Windows and Tauri route the same 19 associations, with HTML available via 
   }
 });
 
+test('Android grid opens at native scale and respects larger text when space permits', () => {
+  let preference = '1';
+  const scale = vm.runInNewContext('(' + source('engineFitScale') + ')', {
+    window: {__OD_ANDROID__: true, getComputedStyle: () => ({getPropertyValue: () => preference})},
+    document: {documentElement: {}}
+  });
+  for (const width of [320, 360, 390, 412]) assert.equal(scale(width, 640, 'grid'), 1);
+  preference = '1.25';
+  assert.equal(scale(360, 640, 'grid'), 1.125);
+  assert.equal(scale(412, 640, 'grid'), 1.25);
+  assert.equal(scale(844, 180, 'grid'), 0.5);
+});
+
 test('rotation, fit, zoom, reader, keyboard and spreadsheet anchoring', () => {
   const layout = vm.runInNewContext(source('engineFitScale') + '\n(' + source('applyResponsiveEngineViewport') + ')',
     {window:{__OD_ANDROID__:true}, updateMobileDocHeader() {}});
@@ -88,7 +101,7 @@ test('rotation, fit, zoom, reader, keyboard and spreadsheet anchoring', () => {
   tab.mobView = 'fit';
   layout(tab);
   assert.equal(stage.style.width,'320px');
-  assert.equal(tab.viewScale,1/3);
+  assert.equal(tab.viewScale,320/540);
   tab.mobView = 'clean';
   tab.mobZoom = 1.25;
   tab.key = 'grid';

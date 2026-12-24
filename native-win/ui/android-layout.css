@@ -96,3 +96,21 @@
   .pdf-controls button { flex-shrink: 1; }
   .mobile-nav button { padding-inline: 1px; }
 }
+
+.studio-controls button[data-panel] {
+  flex: 1 1 72px;
+  max-width: 120px;
+  min-height: 44px;
+  font-size: clamp(14px, 1rem, 19px);
+  font-weight: 600;
+}
+
+/* Let edge gestures reach the drawer before Chromium begins horizontal panning. */
+.pdf-scroll { touch-action: pan-y; }
+#btn-mob-left-drawer, #btn-mob-home-menu, #mob-hdr-title-tap {
+  touch-action: manipulation;
+  position: relative;
+  z-index: 1;
+}
+.mob-drawer-body { overscroll-behavior: contain; }
+.mob-drawer-body > * { flex-shrink: 0; }

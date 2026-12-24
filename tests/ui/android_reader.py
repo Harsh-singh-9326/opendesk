@@ -12,11 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ShellFiles(SimpleHTTPRequestHandler):
+    modules_root = ROOT / 'bundled-modules'
+
     def translate_path(self, request):
         path = Path(super().translate_path(request))
         modules = ROOT / 'native-win/ui/modules'
         if path.is_relative_to(modules):
-            return str(ROOT / 'bundled-modules' / path.relative_to(modules))
+            return str(self.modules_root / path.relative_to(modules))
         # Use the same local dependency as the Android packaging step.
         if '/vendor/pdfjs/' in path.as_posix():
             rel = path.relative_to(ROOT / 'native-win/ui/vendor/pdfjs')
@@ -77,6 +79,21 @@ def check_reader(browser, url):
     page.locator('#mob-drawer-left.open .mob-drawer-hd button').tap()
     assert page.evaluate("bytes => __opendeskOpenAndroidIntent('Touch test.pdf', bytes)", fixture) == 'ok'
     page.locator('.pdf-sheet canvas').first.wait_for()
+    page.wait_for_function('''() => {
+        const sheet = document.querySelector('.pdf-sheet');
+        return sheet.querySelector('canvas')?.getBoundingClientRect().width > sheet.clientWidth * 1.5
+            && document.querySelector('.pdf-scroll').scrollWidth === innerWidth;
+    }''')
+    page.locator('[data-fit]').tap()
+    page.wait_for_function('''() => {
+        const sheet = document.querySelector('.pdf-sheet');
+        return sheet.querySelector('canvas')?.getBoundingClientRect().width === sheet.clientWidth;
+    }''')
+    # Two taps at the same point should magnify the content without zooming the shell.
+    for _ in range(2):
+        page.touchscreen.tap(170, 210)
+    page.wait_for_function("document.querySelector('.pdf-scroll').scrollWidth >= innerWidth * 1.9")
+    page.locator('[data-fit]').tap()
     page.locator('#btn-mob-left-drawer').tap()
     page.locator('#mob-drawer-left.open [data-md-tab]').tap()
     page.locator('[data-next]').tap()
@@ -110,6 +127,17 @@ def check_editor(browser, url, key):
     page.evaluate('setUiZoom(140)')
     page.evaluate('key => openAppTab(key)', key)
     page.wait_for_function('state.tabs[0]?.ready', timeout=60000)
+    if key == 'grid':
+        for scale in (100, 125, 140):
+            page.evaluate('scale => setUiZoom(scale)', scale)
+            page.wait_for_function("state.tabs[0].viewScale >= 1")
+    # Start inside the actual editor iframe, beyond the OS back-gesture edge.
+    cdp = page.context.new_cdp_session(page)
+    for action, x in [('touchStart', 50), ('touchMove', 106), ('touchMove', 154), ('touchEnd', None)]:
+        points = [] if x is None else [{'x': x, 'y': 380}]
+        cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': points})
+    page.locator('#mob-drawer-left.open [data-md-tab]').tap(timeout=5000)
+    page.locator('#mob-drawer-left.open').wait_for(state='detached')
     page.locator('#mob-ribbon').tap()
     page.wait_for_function("state.tabs[0].canPan && !state.tabs[0].moving")
     assert page.locator('.doc-frame-wrap').evaluate('el => !el.scrollLeft && !el.scrollTop')
@@ -119,7 +147,6 @@ def check_editor(browser, url, key):
         document.querySelector('.doc-frame-wrap').addEventListener('scrollend',
             () => window.panFinished = true, {once: true});
     }""")
-    cdp = page.context.new_cdp_session(page)
     for action, x in [('touchStart', 300), ('touchMove', 210), ('touchMove', 75), ('touchEnd', None)]:
         points = [] if x is None else [{'x': x, 'y': 255}]
         cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': points})

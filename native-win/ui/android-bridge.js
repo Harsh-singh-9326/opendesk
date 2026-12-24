@@ -179,7 +179,7 @@
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.4.7', installedVersion: bundled ? '4.4.7' : '',
+        key, name, version: '4.4.8', installedVersion: bundled ? '4.4.8' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
@@ -188,7 +188,7 @@
     }));
 
     return {
-      version: '4.4.7',
+      version: '4.4.8',
       engine: 'OpenDesk Android Shell (Tauri v2 + Full Offline Rust Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
@@ -279,7 +279,7 @@
     }
 
     if (p === '/health' || p === '/api/heartbeat') {
-      return jsonResp({ ok: true, version: '4.4.7', hasPending: false });
+      return jsonResp({ ok: true, version: '4.4.8', hasPending: false });
     }
     if (p === '/api/status') {
       return jsonResp(await buildStatus());
@@ -461,7 +461,7 @@
       return jsonResp({ path: 'android://documents', parent: '', entries: await listDocuments(body.showAll) });
     }
     if (p === '/api/self-update/check') {
-      return jsonResp({ reachable: true, currentVersion: '4.4.7', availableVersion: '4.4.7', updateAvailable: false });
+      return jsonResp({ reachable: true, currentVersion: '4.4.8', availableVersion: '4.4.8', updateAvailable: false });
     }
     if (p === '/api/app/dirty') return jsonResp({ ok: true });
     return jsonResp({ ok: false, error: 'This action is unavailable on this device.' }, 501);
@@ -492,3 +492,61 @@
     }
   };
 })();
+
+// Keep the original PDF open in Studio. Only change its view, never its bytes.
+window.layoutMobilePdf = async function (tab, panel, pageNumber) {
+  const frame = tab.iframe;
+  const request = tab.pdfLayoutRequest = (tab.pdfLayoutRequest || 0) + 1;
+  const current = () => frame?.isConnected && tab.iframe === frame && tab.pdfLayoutRequest === request;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  try {
+    // The engine posts ready before it installs its UI API or parses the PDF.
+    for (let i = 0; i < 30; i++) {
+      if (i || pageNumber) await pause(i ? 200 : 80);
+      if (!current()) return;
+      const win = frame.contentWindow;
+      const api = win.pdfcraft;
+      if (!api?.docInspect) continue;
+      const canvas = win.document.querySelector('canvas');
+      // A resting WebGL canvas processes queued view requests on an input frame.
+      const wake = () => canvas.dispatchEvent(new win.KeyboardEvent('keyup', {key:'Shift', code:'ShiftLeft', bubbles:true}));
+      const run = async promise => {
+        wake();
+        return await promise;
+      };
+      const view = await run(api.docInspect());
+      if (!current()) return;
+      if (!view.active) continue;
+      // Mixed-size pages can inherit the previous page's horizontal offset.
+      // Let Studio finish the page change, reset its origin, then fit width.
+      const centerPage = async () => {
+        await pause(60);
+        if (!current()) return;
+        await run(api.execute('view.fit_one_page', {}));
+        await pause(60);
+        if (current()) await run(api.execute('view.zoom.fit_width', {}));
+      };
+      if (panel === 'previous' || panel === 'next') {
+        await run(api.execute('view.' + panel + '_page', {}));
+        if (!view.active.continuous && view.active.fit === 'Width') await centerPage();
+        return;
+      }
+      const compact = panel === 'fit' || panel === 'scroll';
+      const changes = ['tools', 'side'].map(name =>
+        api.request('ui.panel', { panel: name, open: panel === name }));
+      if (compact !== !!view.hidden_interface?.window_ui) {
+        changes.push(api.execute('view.toggle_interface', {}));
+      }
+      if (compact) {
+        changes.push(api.request('ui.set', {key:'layout', value: panel === 'scroll' ? 'continuous' : 'single'}));
+        changes.push(api.execute('view.zoom.fit_width', {}));
+      }
+      if (pageNumber > 1) changes.push(api.request('ui.set', {key:'page', value:String(pageNumber)}));
+      await run(Promise.all(changes));
+      if (panel === 'fit') await centerPage();
+      return;
+    }
+  } catch (error) {
+    if (current()) console.warn('PDF layout unavailable', error);
+  }
+};

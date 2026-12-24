@@ -36,6 +36,30 @@ export async function showPdf(pane, bytes, signal) {
   const minus = pane.querySelector('[data-minus]');
   const fit = pane.querySelector('[data-fit]');
   let zoom = 1;
+  let fitContent = true;
+  // Inspect the rendered page, including scans and annotations. Never infer
+  // empty margins from the text layer alone. Fit restores the paper edges.
+  function contentBounds(canvas) {
+    const { width, height } = canvas;
+    const ctx = canvas.getContext('2d');
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    let left = width, right = 0;
+    for (let y = 0; y < height; y++) {
+      const row = y * width;
+      for (let x = 0; x < width; x++) {
+        const i = (row + x) * 4;
+        if (pixels[i] === 255 && pixels[i+1] === 255 && pixels[i+2] === 255) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x + 1);
+        if (left === 0 && right === width) return null;
+      }
+    }
+    if (left >= right) return null;
+    const span = Math.max(0.5, (right - left) / width + 0.04);
+    if (span >= 0.96) return null;
+    return { span, start: Math.max(0, Math.min(1 - span, (left + right) / (2 * width) - span / 2)) };
+  }
+  const bounds = new WeakMap();
   let current = 0;
 
   // Size pages independently so landscape sheets and rotated scans also fit.
@@ -58,9 +82,11 @@ export async function showPdf(pane, bytes, signal) {
       if (active.get(slot) !== entry) return;
       entry.page = page;
       const base = page.getViewport({ scale: 1 });
-      slot.style.aspectRatio = base.width + ' / ' + base.height;
+      const crop = fitContent && bounds.get(slot);
+      const span = crop ? crop.span : 1;
+      slot.style.aspectRatio = span * base.width + ' / ' + base.height;
       const scale = Math.min(
-        slot.clientWidth * devicePixelRatio / base.width,
+        slot.clientWidth * devicePixelRatio / (span * base.width),
         Math.sqrt(4000000 / (base.width * base.height)),
         4096 / Math.max(base.width, base.height)
       );
@@ -70,7 +96,21 @@ export async function showPdf(pane, bytes, signal) {
       canvas.height = Math.ceil(viewport.height);
       entry.task = page.render({ canvasContext: canvas.getContext('2d'), viewport });
       await entry.task.promise;
-      if (active.get(slot) === entry) slot.replaceChildren(canvas);
+      if (active.get(slot) !== entry) return;
+      if (fitContent && !bounds.has(slot)) {
+        let margins = null;
+        try { margins = contentBounds(canvas); } catch { /* retain the full page */ }
+        bounds.set(slot, margins);
+        if (margins) {
+          release(slot);
+          return paint(slot);
+        }
+      }
+      if (crop) {
+        canvas.style.width = 100 / span + '%';
+        canvas.style.marginLeft = -100 * crop.start / span + '%';
+      }
+      slot.replaceChildren(canvas);
     } catch (error) {
       if (active.get(slot) === entry) slot.textContent = 'Could not display page ' + slot.dataset.page + '. Try Edit PDF.';
     }
@@ -94,11 +134,12 @@ export async function showPdf(pane, bytes, signal) {
   }
 
   function updatePage() {
-    const line = view.scrollTop + view.clientHeight * 0.35;
+    const line = view.scrollTop + Math.min(96, view.clientHeight * 0.35);
     const slots = pages.children;
     while (current > 0 && slots[current].offsetTop > line) current--;
     while (current + 1 < slots.length && slots[current + 1].offsetTop <= line) current++;
     const label = (current + 1) + ' / ' + pdf.numPages;
+    count.dataset.page = String(current + 1);
     if (count.value !== label) count.value = label;
     prev.disabled = current === 0;
     next.disabled = current === pdf.numPages - 1;
@@ -126,6 +167,10 @@ export async function showPdf(pane, bytes, signal) {
   }
   const resize = new ResizeObserver(() => {
     if (!view.clientWidth) return;
+    // A short final landscape page must be able to reach the top on a tall phone.
+    if (pdf.numPages > 1) {
+      pages.style.paddingBottom = Math.max(8, view.clientHeight - pages.lastElementChild.offsetHeight - 8) + 'px';
+    }
     if (lastWidth && lastWidth !== view.clientWidth) {
       view.scrollTop = pages.children[current].offsetTop - 8;
       refresh();
@@ -134,6 +179,7 @@ export async function showPdf(pane, bytes, signal) {
     updatePage();
   });
   resize.observe(view);
+  resize.observe(pages.lastElementChild);
 
   function setZoom(value, x = view.clientWidth / 2, y = view.clientHeight / 2) {
     const before = zoom;
@@ -151,7 +197,15 @@ export async function showPdf(pane, bytes, signal) {
   }
   minus.onclick = () => setZoom(zoom - 0.25);
   plus.onclick = () => setZoom(zoom + 0.25);
-  fit.onclick = () => setZoom(1);
+  fit.onclick = () => {
+    fitContent = false;
+    setZoom(1);
+    refresh();
+  };
+  view.addEventListener('dblclick', event => {
+    const rect = view.getBoundingClientRect();
+    setZoom(zoom > 1 ? 1 : 2, event.clientX - rect.left, event.clientY - rect.top);
+  });
   const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   let pinchStart;
   view.addEventListener('touchstart', event => {

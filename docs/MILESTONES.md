@@ -126,3 +126,31 @@ On Linux, `python3 tests/ui/android_reader.py --editors` passed at 85%, 100%, 11
 The delivered local build is `dist/OpenDesk-Preview-4.4.6-Android-arm64.apk` (153773825 bytes, SHA-256 `4304237e5b5b21ee77a083d72e328f267cbf8d399a66f92a130e4e5db488ff6f`). Rebuilt the native library against AGY's v4.4.6 sources and reassembled the debug APK with the preview suffix in an isolated Gradle project after Tauri regeneration removed it. Verified `org.opendesk.suite.preview`, version code 4004006, ARM64, launch activity, v2 signature and matching signer certificate with the earlier preview. Checked the ZIP, library, responsive stylesheet, shell, bridge, four WASM editors, OCR worker and offline PDF reader assets. The delivered hash matches the checked APK. No publishing action by Codex.
 
 The 41 Node tests, manifest generator, license checks, Chromium touch suite with all four engines and Git whitespace checks passed on Linux. A follow-up fast entry of 231 after waiting for the spreadsheet cell to receive focus saved all digits. Updated the README controls guide and roadmap. Screenshots from emulation are in `dist/Android-4.4.6/`. AGY can use `python3 tests/ui/android_reader.py --editors` for future shell changes. Codex retains Android ownership. Next device checks cover rapid input during focus changes, Android display size and IME, system back gestures, native Files intents and provider export. No Android device or hardware-accelerated emulator was available.
+
+### 2026-12-24 01:22 UTC — Codex — Android opening scale follow-up
+
+User reports small PDF and spreadsheet content. Checking opening scale and touch zoom, then rebuilding both previews. No desktop changes.
+
+### 2026-12-24 01:23 UTC — Codex — Native Android test blocked
+
+The unaccelerated Linux Android 15 guest reported boot completion but its watchdog killed system_server during startup. Both streamed and staged installation failed because the package service was down. Stopped the guest to free memory. Native launch is unverified. Retest on accelerated Windows or an ARM phone. The next previews are under dist/Readability-2 to distinguish them from the first kit.
+
+### 2026-12-24 01:24 UTC — Codex — Opening scale and touch tests
+
+Changed native-win/ui/index.html to remove automatic portrait spreadsheet shrinkage and android-pdf.js to fit rendered PDF content within white side margins, with double-tap zoom and full paper Fit. Updated docs/ANDROID_QA.md and tests/android/README.md. All 15 shell tests passed, Android reader and editor browser tests passed for all four engines, and a separate double-tap run passed. Next check edited files and both rebuilt packages.
+
+### 2026-12-24 01:29 UTC — Codex — ARM64 second preview
+
+Built dist/Readability-2/OpenDesk-Preview-4.4.7-Android-arm64.apk. Removed unused ZIP space left by incremental packaging, verified the payload hashes, alignment and preview signature. SHA-256 7af428671fc7003827201db43605be6f354cbb389827e0619f76ee44e37b996a. The first loaded browser test reported a PDF page mismatch during the editor transition. A repeat found an intermediate page offset. Changed tests/ui/office_fidelity.py to wait for page and geometry with the original assertions intact. The PDF rerun preserved all six checks after editing. Word, Grid and Deck passed the first run. Next verify x86_64 and update the kit. Keep Android native launch open.
+
+### 2026-12-24 01:32 UTC — Codex — Android second preview packaged
+
+Verified x86_64 ABI, matching preview signature, native library, bundled modules and CRC. OpenDesk-Preview-4.4.7-Android-x86_64.apk 153459150 SHA-256 fc18dc0378de22ff07b011b55856ebe36c955672960895c29272f38d7648be20. Rebuilt and verified all eight entries in dist/Readability-2/OpenDesk-4.4.7-Windows-Emulator.zip. The full Chromium retest passed all 31 checks (8 Word, 10 Grid, 7 Slides, 6 PDF). Screenshots, generated files and results are in dist/Readability-2/Android-browser-QA.zip. Windows launcher execution, actual WebView gestures and provider export remain open. Neither preview was pushed.
+
+### 2026-12-24 10:31 UTC — Codex — Site release v4.4.8
+
+Publishing Android responsiveness fixes through the existing tagged release workflow at user request. Site selects the newest stable suite release with a Windows installer. Only version metadata changes outside the mobile work. Next confirm the public download and package.
+
+### 2026-12-24 10:31 UTC — Codex — Release checks
+
+Local tests passed for 28 core and 14 desktop and security checks plus the Android manifest. Publishing v4.4.8 with the mobile shell, reader and test updates. Verify the site APK and release checksums after GitHub Actions finishes.
