@@ -24,11 +24,13 @@
 
 ## Android display and editing
 
-Open **Settings → Appearance & Display → Workspace Interface Scale** to change the size of the interface. The Android shell uses a Material 3 inspired student-first layout (`Home`, `New`, `Files`, `Settings`) and a dedicated touch-native **PDF Viewer & Editor** built on `PDF.js` and `pdf-lib` (zero shrunken desktop menus on PDFs).
+Open **Settings → Appearance & Display → Workspace Interface Scale** to change the size of the interface. On Android (`v4.6.0+`), all 4 productivity modules run **touch-native Material 3 workspaces** powered by crisp **Lucide SVG iconography** (zero emoji buttons) and open-source OOXML/PDF engines, while Windows/Linux desktop preserves the native Rust/WebGL desktop editors:
 
-- Tap **☰** or swipe inward from the left edge to open files, switch documents or save a copy.
-- **Touch PDF Reader & Editor:** Supports fast 1-finger panning, midpoint 2-finger pinch zoom, double-tap zoom, selectable text, Highlight, Underline, Freehand Draw, Text Box, Sticky Note, finger Signature, AcroForm filling, Search, Book Outline, and a Page Organizer (Rotate, Blank Page, Reorder, Delete, Merge PDFs) with real `.pdf` saves and Undo/Redo.
-- **Word, Excel & Slides on Mobile:** Still adapt their compact view scale cleanly to the usable screen; tap **Ribbon → Move → Edit → Fit** to pan desktop controls until their touch-native mobile revamps land.
+- Tap the menu button or swipe inward from the left edge to open files, switch documents, or export a copy.
+- **PDF Pro (`PDF.js` + `pdf-lib`):** Vertical continuous or paged horizontal swipe, Fit/Full zoom, pinch-to-zoom, Light/Sepia/Night reading themes, clickable links, selectable text popup (Copy/Highlight/Underline/Strike), Squiggly, smooth Ink & translucent Marker, Shapes (Box/Oval/Line/Arrow), Text Box, Sticky Notes, Vector Stamps, Reusable Signature Library, Search, Outline, Comments list, Undo/Redo, and Page Organizer (Rotate CW/CCW, Duplicate, Insert Blank/Image page, Watermark & Page Numbers, Extract Selected, Merge PDFs).
+- **Spreadsheet Pro (`fflate` + Excel engine):** Native Android Gboard formula bar (`50+` formulas, `SUM`/`AVERAGE`/`XLOOKUP`/`IF`/`PMT`), multi-cell range selection with floating `Sum / Avg / Count` pill, multi-sheet tabs, currency/percent/number formats, Merge, Freeze Row 1, Sort A–Z/Z–A, Filter, Chart generator, PivotTable builder, and real `.xlsx` / `.csv` saves.
+- **Word Writer (`docx-preview` + `docx` + `marked`/`turndown`):** Native Android typing/selection, Reflow vs Print Page toggle, Sepia/Night paper modes, Paragraph styles, Headings outline, Lists, Tables (`+Row`/`+Col`), Image picker, Find & Replace, Page Setup headers/footers, and `.docx` / `.md` exports.
+- **Slides Studio (`fflate` + `PptxGenJS`):** Full-width 16:9 touch stage, direct drag & resize handles, Text/Shape/Image/Table/Chart insertion, Color Themes, Speaker Notes, Slide filmstrip, Fullscreen Theater Present mode with swipe & laser pointer, and `.pptx` / `.svg` exports.
 - **Save** stores an editable local copy. Use **Export / Save a copy to device…** to select an Android destination. The original file stays unchanged.
 
 See the [Android UI/UX Revamp Report](docs/UI_UX_REVAMP.md) and [Android preview verification](docs/ANDROID_QA.md) for architecture, screenshots, and tested workflows. The [Windows emulator guide](tests/android/README.md) covers the x86_64 preview.

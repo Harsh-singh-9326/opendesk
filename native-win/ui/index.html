@@ -6,7 +6,7 @@
 <title>OpenDesk Suite</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/opendesk-logo.png">
-<script>if(window.__TAURI_INTERNALS__||location.protocol==='tauri:'||location.hostname==='tauri.localhost'){document.write('<script src="/android-bridge.js"><\/script>');}</script>
+<script>if(window.__TAURI_INTERNALS__||location.protocol==='tauri:'||location.hostname==='tauri.localhost'){document.write('<script src="/android-bridge.js"><\/script><script src="/android-icons.js"><\/script>');}</script>
 <style>
 :root, [data-theme="light"] {
   --bg: #f3f3f3;
@@ -2271,42 +2271,54 @@ function updateMobileDocHeader() {
   const ctrl = tab.pdfController;
   const pdfSummary = ctrl?.getSummary?.();
   if (modeEl) {
+    const edCtrl = tab.editorController;
     if (ctrl && pdfSummary) {
-      const toolMap = { hand: 'Hand', select: 'Select', ink: 'Draw', highlight: 'Highlight', underline: 'Underline', text: 'Text', note: 'Note', sign: 'Sign', eraser: 'Eraser', search: 'Find' };
+      const toolMap = { hand: 'Hand', select: 'Select', ink: 'Draw', highlight: 'Highlight', underline: 'Underline', strike: 'Strike', squiggly: 'Wave', shape: 'Shapes', text: 'Text', note: 'Note', stamp: 'Stamp', sign: 'Sign', eraser: 'Erase', search: 'Find' };
       const tLbl = toolMap[pdfSummary.tool] || 'Hand';
       modeEl.textContent = pdfSummary.tool === 'hand' ? `${pdfSummary.page}/${pdfSummary.pages}` : `${tLbl} · ${pdfSummary.page}/${pdfSummary.pages}`;
+    } else if (edCtrl) {
+      const es = edCtrl.getSummary?.();
+      modeEl.textContent = tab._statusText || (tab.key === 'grid' && es ? `${es.sheetNames?.[0] || 'Sheet'} · ${es.activeCell || 'A1'}`
+        : tab.key === 'word' && es ? `${es.words || 0} words`
+        : tab.key === 'deck' && es ? `Slide ${es.slide || 1}/${es.slides || 1}`
+        : 'Ready');
     } else if (tab.pdfReader) {
       modeEl.textContent = tab.readerPage ? `${tab.readerPage}/${tab.readerPages || tab.readerPage}` : 'Reader';
-    } else if (tab.key === 'pdf' && window.__OD_ANDROID__ && tab.pdfInfo) {
-      const toolMap = { hand: 'Hand', select: 'Select', ink: 'Draw', highlight: 'Highlight', underline: 'Underline', note: 'Note', freetext: 'Text', eraser: 'Eraser' };
-      const toolLabel = toolMap[tab.pdfTool] || 'Hand';
-      modeEl.textContent = `${toolLabel} · p.${tab.pdfInfo.page || 1}`;
     } else {
       modeEl.textContent = getMobileModeLabel(tab);
     }
   }
+  const activeCtrl = ctrl || tab.editorController;
+  const activeSum = activeCtrl?.getSummary?.();
   const undoBtn = document.getElementById('btn-mob-undo');
   const redoBtn = document.getElementById('btn-mob-redo');
   if (undoBtn && redoBtn) {
-    const showHist = !!(ctrl && pdfSummary && (pdfSummary.undoCount > 0 || pdfSummary.redoCount > 0));
+    if (window.ODIcons?.svg) {
+      undoBtn.innerHTML = window.ODIcons.svg('undo', 17);
+      redoBtn.innerHTML = window.ODIcons.svg('redo', 17);
+    }
+    const showHist = !!(activeCtrl && activeSum && (activeSum.undoCount > 0 || activeSum.redoCount > 0));
     undoBtn.style.display = showHist ? 'inline-flex' : 'none';
     redoBtn.style.display = showHist ? 'inline-flex' : 'none';
     if (showHist) {
-      undoBtn.disabled = pdfSummary.undoCount === 0;
-      redoBtn.disabled = pdfSummary.redoCount === 0;
+      undoBtn.disabled = activeSum.undoCount === 0;
+      redoBtn.disabled = activeSum.redoCount === 0;
     }
   }
   const save = document.getElementById('btn-mob-save');
   save.textContent = 'Save';
   save.classList.toggle('dirty', !!tab.dirty);
   save.title = tab.dirty ? 'Save changes locally' : 'Saved locally';
+  const leftBtn = document.getElementById('btn-mob-left-drawer');
+  if (leftBtn && window.ODIcons?.svg) leftBtn.innerHTML = window.ODIcons.svg('menu', 18);
   const rightBtn = document.getElementById('btn-mob-right-drawer');
   if (rightBtn) {
     rightBtn.style.display = '';
-    rightBtn.textContent = tab.key === 'pdf' ? 'Tools' : '🛠';
+    if (window.ODIcons?.svg) rightBtn.innerHTML = window.ODIcons.svg('sliders', 17);
+    else rightBtn.textContent = 'Tools';
   }
   const tools = document.getElementById('mob-editor-tools');
-  tools.hidden = !window.__OD_ANDROID__ || !tab.iframe || tab.key === 'pdf';
+  tools.hidden = !window.__OD_ANDROID__ || !tab.iframe || !!activeCtrl;
   if (tools.hidden) return;
   const ribbon = document.getElementById('mob-ribbon');
   ribbon.classList.toggle('moving', !!tab.moving);
@@ -2555,46 +2567,107 @@ function renderMobileLeftDrawer() {
 
 const PDF_MOBILE_ACTIONS = [
   { cat: 'navigate', id: 'tool:hand', label: 'Hand / Pan', desc: 'Move and scroll PDF smoothly with one finger', tag: 'Move' },
-  { cat: 'navigate', id: 'tool:select', label: 'Select Text', desc: 'Select and copy text from PDF pages', tag: 'Text' },
+  { cat: 'navigate', id: 'tool:select', label: 'Select Text', desc: 'Select, copy, highlight, or underline text', tag: 'Text' },
   { cat: 'navigate', id: 'edit.find', label: 'Find in PDF…', desc: 'Search words or phrases across all pages', tag: 'Search' },
+  { cat: 'navigate', id: 'comments.list', label: 'All Annotations & Comments', desc: 'Inspect, jump to, or delete highlights and notes', tag: 'List' },
   { cat: 'navigate', id: 'outline', label: 'Book Outline / Chapters', desc: 'Jump to sections and headings in PDF', tag: 'Jump' },
+  { cat: 'navigate', id: 'view.paged_toggle', label: 'Toggle Vertical / Page Swipe', desc: 'Switch between continuous scroll and paged horizontal swipe', tag: 'Layout' },
+  { cat: 'navigate', id: 'view.theme_cycle', label: 'Reading Theme (Paper / Sepia / Night)', desc: 'Switch comfortable eye-care reading contrast', tag: 'Theme' },
   { cat: 'navigate', id: 'view.fit_width', label: 'Fit Full Page Width', desc: 'Show complete page edges cleanly', tag: 'View' },
   { cat: 'navigate', id: 'view.toggle_trim', label: 'Toggle Margin Trim', desc: 'Trim extra white border margins automatically', tag: 'View' },
-  { cat: 'navigate', id: 'view.zoom_in', label: 'Zoom In (+)', desc: 'Magnify PDF cleanly', tag: 'Zoom' },
-  { cat: 'navigate', id: 'view.zoom_out', label: 'Zoom Out (−)', desc: 'Reduce PDF magnification', tag: 'Zoom' },
-  { cat: 'annotate', id: 'tool:highlight', label: 'Highlight Text', desc: 'Drag across text or area to highlight', tag: 'Mark' },
-  { cat: 'annotate', id: 'tool:underline', label: 'Underline Text', desc: 'Draw crisp underlines under lines of text', tag: 'Mark' },
-  { cat: 'annotate', id: 'tool:ink', label: 'Freehand Draw (Ink)', desc: 'Draw with color swatches and brush widths', tag: 'Draw' },
+  { cat: 'annotate', id: 'tool:highlight', label: 'Highlight', desc: 'Drag across text or area to highlight', tag: 'Mark' },
+  { cat: 'annotate', id: 'tool:underline', label: 'Underline', desc: 'Draw crisp underlines under lines of text', tag: 'Mark' },
+  { cat: 'annotate', id: 'tool:strike', label: 'Strikethrough', desc: 'Cross out text or phrases cleanly', tag: 'Mark' },
+  { cat: 'annotate', id: 'tool:squiggly', label: 'Squiggly Wave', desc: 'Wavy underline emphasis on key lines', tag: 'Mark' },
+  { cat: 'annotate', id: 'tool:ink', label: 'Freehand Pen / Marker', desc: 'Smooth ink with swatches, widths & translucent marker', tag: 'Draw' },
+  { cat: 'annotate', id: 'tool:shape', label: 'Shapes (Box, Oval, Line, Arrow)', desc: 'Draw crisp vector geometry over pages', tag: 'Shape' },
   { cat: 'annotate', id: 'tool:text', label: 'Add Text Box', desc: 'Tap anywhere on a page to write text', tag: 'Text' },
   { cat: 'annotate', id: 'tool:note', label: 'Add Sticky Note', desc: 'Place or edit clickable comment notes', tag: 'Note' },
-  { cat: 'annotate', id: 'tool:sign', label: 'Draw & Place Signature', desc: 'Sign with your finger and stamp onto PDF', tag: 'Sign' },
-  { cat: 'annotate', id: 'tool:eraser', label: 'Eraser', desc: 'Tap any highlight, mark, note, or ink stroke to erase', tag: 'Erase' },
-  { cat: 'annotate', id: 'edit.undo', label: 'Undo Last Edit', desc: 'Revert the latest PDF annotation or change', tag: 'Undo' },
-  { cat: 'annotate', id: 'edit.redo', label: 'Redo Edit', desc: 'Reapply an undone PDF edit', tag: 'Redo' },
-  { cat: 'pages', id: 'pages.organize', label: 'Organize Pages (Rotate / Add / Merge)', desc: 'View thumbnails, reorder, delete, insert blank, or merge PDFs', tag: 'Pages' },
-  { cat: 'pages', id: 'page.rotate', label: 'Rotate Current Page 90° CW', desc: 'Rotate the active page clockwise', tag: 'Rotate' },
+  { cat: 'annotate', id: 'tool:stamp', label: 'Apply Vector Stamp', desc: 'APPROVED, REVIEWED, CONFIDENTIAL, DRAFT, PASSED', tag: 'Stamp' },
+  { cat: 'annotate', id: 'tool:sign', label: 'Saved Signature Library', desc: 'Draw and store reusable signatures', tag: 'Sign' },
+  { cat: 'annotate', id: 'tool:eraser', label: 'Eraser', desc: 'Tap any highlight, shape, stamp, note, or stroke to erase', tag: 'Erase' },
+  { cat: 'pages', id: 'pages.organize', label: 'Organize Pages (Rotate / Extract / Merge)', desc: 'Thumbnails, reorder, duplicate, blank page, extract & merge', tag: 'Pages' },
+  { cat: 'pages', id: 'page.rotate', label: 'Rotate Clockwise 90°', desc: 'Rotate the active page 90° CW', tag: 'Rotate' },
+  { cat: 'pages', id: 'page.rotate_ccw', label: 'Rotate Counter-Clockwise 90°', desc: 'Rotate the active page 90° CCW', tag: 'Rotate' },
+  { cat: 'pages', id: 'page.duplicate', label: 'Duplicate Current Page', desc: 'Create an exact copy of this page right after it', tag: 'Copy' },
   { cat: 'pages', id: 'page.insert_blank', label: 'Insert Blank Page', desc: 'Add a clean blank page after the current page', tag: 'Add' },
+  { cat: 'pages', id: 'page.add_image', label: 'Insert Image as Page…', desc: 'Turn a photo or scan (PNG/JPG) into a new PDF page', tag: 'Scan' },
+  { cat: 'pages', id: 'page.watermark', label: 'Watermark & Page Numbers…', desc: 'Stamp diagonal text watermark or footer page numbers', tag: 'Stamp' },
   { cat: 'pages', id: 'page.merge', label: 'Merge Another PDF…', desc: 'Append pages from another PDF into this document', tag: 'Merge' }
 ];
 
-async function saveAndroidPdfTab(tab) {
-  const ctrl = tab?.pdfController;
+const EDITOR_MOBILE_TOOLS = {
+  grid: [
+    { cat: 'formula', id: 'autosum', label: 'AutoSum (=SUM)', desc: 'Sum cells directly above the selected cell', tag: 'fx' },
+    { cat: 'formula', id: 'fnGallery', label: 'Function Catalog (50+ Formulas)', desc: 'Insert SUM, AVERAGE, IF, XLOOKUP, PMT, and more', tag: 'fx' },
+    { cat: 'format', id: 'bold', label: 'Bold', desc: 'Toggle bold text weight on selection', tag: 'Style' },
+    { cat: 'format', id: 'italic', label: 'Italic', desc: 'Toggle italic style on selection', tag: 'Style' },
+    { cat: 'format', id: 'currency', label: 'Cycle Number Format ($ / ₹ / %)', desc: 'Format numbers as Currency, Percent, or 2 Decimals', tag: 'Format' },
+    { cat: 'format', id: 'fillColor', label: 'Cell Fill Color…', desc: 'Highlight selected cells with background color', tag: 'Color' },
+    { cat: 'format', id: 'textColor', label: 'Text Color…', desc: 'Change text ink color in selected cells', tag: 'Color' },
+    { cat: 'format', id: 'merge', label: 'Merge Range', desc: 'Merge active multi-cell selection', tag: 'Cells' },
+    { cat: 'data', id: 'freeze', label: 'Toggle Freeze Row 1', desc: 'Keep header row pinned while scrolling', tag: 'View' },
+    { cat: 'data', id: 'sortAsc', label: 'Sort Column A → Z', desc: 'Sort rows ascending by current column', tag: 'Sort' },
+    { cat: 'data', id: 'sortDesc', label: 'Sort Column Z → A', desc: 'Sort rows descending by current column', tag: 'Sort' },
+    { cat: 'data', id: 'filter', label: 'Filter Rows…', desc: 'Show only rows matching search text', tag: 'Filter' },
+    { cat: 'data', id: 'insertRow', label: 'Insert Row Here', desc: 'Shift rows down below active cell', tag: 'Row' },
+    { cat: 'data', id: 'deleteRow', label: 'Delete Current Row', desc: 'Remove active row from sheet', tag: 'Row' },
+    { cat: 'data', id: 'chart', label: 'Chart (Col A vs B)', desc: 'Visualize numeric data as interactive SVG bar chart', tag: 'Chart' },
+    { cat: 'data', id: 'pivot', label: 'Generate PivotTable', desc: 'Summarize rows into a new Pivot worksheet', tag: 'Pivot' },
+    { cat: 'data', id: 'exportCsv', label: 'Export as CSV…', desc: 'Download current sheet as CSV copy', tag: 'Export' }
+  ],
+  word: [
+    { cat: 'write', id: 'style', label: 'Paragraph Style (H1 / H2 / Quote)', desc: 'Apply clean document hierarchy', tag: 'Style' },
+    { cat: 'write', id: 'highlight', label: 'Text Highlight Marker', desc: 'Highlight selected passage in yellow', tag: 'Mark' },
+    { cat: 'write', id: 'align', label: 'Cycle Alignment (L / C / R / Justify)', desc: 'Change paragraph text alignment', tag: 'Align' },
+    { cat: 'insert', id: 'table', label: 'Insert Table (3×2)', desc: 'Add editable structured table', tag: 'Table' },
+    { cat: 'insert', id: 'image', label: 'Insert Image…', desc: 'Embed picture from phone storage into DOCX', tag: 'Image' },
+    { cat: 'insert', id: 'link', label: 'Insert Hyperlink…', desc: 'Attach web URL to selected text', tag: 'Link' },
+    { cat: 'insert', id: 'pageBreak', label: 'Insert Page Break', desc: 'Start a fresh page in DOCX export', tag: 'Break' },
+    { cat: 'view', id: 'viewMode', label: 'Toggle Mobile Reflow / Print Page', desc: 'Switch between comfortable width and A4/Letter page', tag: 'View' },
+    { cat: 'view', id: 'theme', label: 'Paper Theme (Light / Sepia / Night)', desc: 'Comfortable reading & night writing', tag: 'Theme' },
+    { cat: 'view', id: 'find', label: 'Find & Replace…', desc: 'Locate and replace text across the document', tag: 'Find' },
+    { cat: 'view', id: 'outline', label: 'Document Outline (Headings)', desc: 'Jump directly to H1–H3 sections', tag: 'Nav' },
+    { cat: 'view', id: 'pageSetup', label: 'Headers & Footers…', desc: 'Configure document running header and footer', tag: 'Page' },
+    { cat: 'view', id: 'exportMd', label: 'Export Markdown (.md)', desc: 'Convert rich document cleanly to Markdown', tag: 'Export' }
+  ],
+  deck: [
+    { cat: 'slide', id: 'present', label: 'Start Fullscreen Presentation', desc: 'Swipe slides with live laser pointer & speaker notes', tag: 'Show' },
+    { cat: 'slide', id: 'addSlide', label: 'Insert New Slide', desc: 'Add a content slide with matching theme', tag: 'Slide' },
+    { cat: 'slide', id: 'dupSlide', label: 'Duplicate Current Slide', desc: 'Clone layout and all objects on this slide', tag: 'Slide' },
+    { cat: 'slide', id: 'delSlide', label: 'Delete Current Slide', desc: 'Remove slide from presentation', tag: 'Slide' },
+    { cat: 'slide', id: 'theme', label: 'Switch Color Theme', desc: 'Cycle Corporate Blue, Slate Dark, Forest, Editorial', tag: 'Theme' },
+    { cat: 'insert', id: 'addText', label: 'Insert Text Box', desc: 'Add draggable editable text block', tag: 'Text' },
+    { cat: 'insert', id: 'addShape', label: 'Insert Shape', desc: 'Add resizable rounded rectangle card', tag: 'Shape' },
+    { cat: 'insert', id: 'addImage', label: 'Insert Image…', desc: 'Embed picture from phone storage', tag: 'Image' },
+    { cat: 'insert', id: 'addTable', label: 'Insert Table', desc: 'Add clean 3×3 slide data table', tag: 'Table' },
+    { cat: 'insert', id: 'addChart', label: 'Insert Column Chart', desc: 'Add crisp visual bar chart', tag: 'Chart' },
+    { cat: 'edit', id: 'notes', label: 'Edit Speaker Notes…', desc: 'Attach presenter talking points to slide', tag: 'Notes' },
+    { cat: 'edit', id: 'delEl', label: 'Delete Selected Element', desc: 'Remove currently selected box, shape, or chart', tag: 'Edit' },
+    { cat: 'edit', id: 'exportSvg', label: 'Export Slide as Vector SVG', desc: 'Save crisp scalable SVG of active slide', tag: 'SVG' }
+  ]
+};
+
+async function saveAndroidNativeTab(tab) {
+  const ctrl = tab?.pdfController || tab?.editorController;
   if (!ctrl) return false;
+  const extMap = { pdf: '.pdf', grid: '.xlsx', word: '.docx', deck: '.pptx' };
+  const defExt = extMap[tab.key] || '.pdf';
+  const defNames = { pdf: 'Study Notes.pdf', grid: 'Workbook.xlsx', word: 'Document.docx', deck: 'Presentation.pptx' };
   try {
     let targetPath = tab.filePath;
     if (!targetPath) {
-      const suggested = (tab.title && tab.title !== 'OpenDesk PDF') ? tab.title.replace(/\.pdf$/i, '') + '.pdf' : 'Study Notes.pdf';
+      const baseTitle = (tab.title && !/^OpenDesk /i.test(tab.title)) ? tab.title.replace(/\.[a-z0-9]+$/i, '') + defExt : defNames[tab.key];
       const chosenName = await new Promise(resolve => {
-        showModal('Save PDF', `
+        showModal(`Save ${APP_META[tab.key]?.short || 'Document'}`, `
           <div style="display:flex;flex-direction:column;gap:8px;">
-            <label style="font-size:13px;font-weight:600;" for="od-pdf-savename">File name</label>
-            <input id="od-pdf-savename" class="field-input" value="${esc(suggested)}" style="width:100%;">
+            <label style="font-size:13px;font-weight:600;" for="od-nat-savename">File name</label>
+            <input id="od-nat-savename" class="field-input" value="${esc(baseTitle)}" style="width:100%;">
           </div>`, [
           { label: 'Cancel', onClick: () => resolve(null) },
-          { label: 'Save PDF', primary: true, onClick: bg => {
-            let nm = (bg.querySelector('#od-pdf-savename')?.value || '').trim();
-            if (!nm) nm = suggested;
-            if (!nm.toLowerCase().endsWith('.pdf')) nm += '.pdf';
+          { label: 'Save', primary: true, onClick: bg => {
+            let nm = (bg.querySelector('#od-nat-savename')?.value || '').trim() || baseTitle;
+            if (!nm.toLowerCase().endsWith(defExt)) nm += defExt;
             resolve(nm);
           }}
         ], true);
@@ -2607,14 +2680,14 @@ async function saveAndroidPdfTab(tab) {
       tab.title = dlg.name || chosenName;
     }
 
-    const bytes = await ctrl.exportPdfBytes();
+    const bytes = tab.pdfController ? await tab.pdfController.exportPdfBytes() : await tab.editorController.exportBytes();
     const res = await fetch(`/api/file/write?path=${encodeURIComponent(targetPath)}`, {
       method: 'POST',
       headers: apiHeaders({ 'Content-Type': 'application/octet-stream' }),
       body: bytes
     });
     const out = await res.json();
-    if (!res.ok || !out.saved) throw new Error(out.error || 'Could not save PDF.');
+    if (!res.ok || !out.saved) throw new Error(out.error || 'Could not save document.');
     tab.dirty = false;
     syncHostDirtyFlag();
     updateMobileDocHeader();
@@ -2625,15 +2698,21 @@ async function saveAndroidPdfTab(tab) {
     ]);
     return true;
   } catch (err) {
-    toast(err.message || 'Could not save PDF. Try again.');
+    toast(err.message || 'Could not save document. Try again.');
     return false;
   }
+}
+
+async function saveAndroidPdfTab(tab) {
+  return await saveAndroidNativeTab(tab);
 }
 
 async function openPdfPageOrganizer(tab) {
   const ctrl = tab?.pdfController;
   if (!ctrl) return;
   const info = ctrl.getSummary();
+  const s = (n, sz = 14) => window.ODIcons?.svg ? window.ODIcons.svg(n, sz) : '';
+  const selectedPages = new Set([info.page - 1]);
   const cardsHtml = Array.from({ length: info.pages }, (_, i) => {
     const p = i + 1;
     return `
@@ -2641,21 +2720,27 @@ async function openPdfPageOrganizer(tab) {
         <div class="pdf-pg-thumb" data-pg-jump="${p}" title="Jump to page ${p}">
           <canvas data-pg-canvas="${p}"></canvas>
         </div>
-        <strong style="font-size:12.5px;">Page ${p}</strong>
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;padding-inline:2px;">
+          <strong style="font-size:12px;">Page ${p}</strong>
+          <input type="checkbox" data-pg-sel="${i}" ${selectedPages.has(i) ? 'checked' : ''} aria-label="Select page ${p}" style="width:18px;height:18px;">
+        </div>
         <div class="pdf-pg-acts">
-          <button data-pg-up="${i}" ${i === 0 ? 'disabled' : ''} title="Move Earlier">↑</button>
-          <button data-pg-rot="${i}" title="Rotate 90°">↻</button>
-          <button data-pg-dn="${i}" ${i === info.pages - 1 ? 'disabled' : ''} title="Move Later">↓</button>
-          <button data-pg-del="${i}" ${info.pages <= 1 ? 'disabled' : ''} title="Delete Page" style="color:var(--err);">✕</button>
+          <button data-pg-up="${i}" ${i === 0 ? 'disabled' : ''} title="Move Earlier">${s('arrowUp', 13)}</button>
+          <button data-pg-rot="${i}" title="Rotate 90°">${s('rotateCw', 13)}</button>
+          <button data-pg-dup="${i}" title="Duplicate">${s('copy', 13)}</button>
+          <button data-pg-del="${i}" ${info.pages <= 1 ? 'disabled' : ''} title="Delete Page" style="color:var(--err);">${s('trash', 13)}</button>
         </div>
       </div>`;
   }).join('');
 
-  showModal(`Pages (${info.pages})`, `
+  showModal(`Organize Pages (${info.pages})`, `
     <div style="display:flex;flex-direction:column;gap:12px;">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-sm btn-p" id="pg-org-add">+ Blank Page</button>
-        <button class="btn btn-sm" id="pg-org-merge">Merge PDF…</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-sm btn-p" id="pg-org-add">${s('plus', 14)} Blank Page</button>
+        <button class="btn btn-sm" id="pg-org-img">${s('image', 14)} Image Page</button>
+        <button class="btn btn-sm" id="pg-org-merge">${s('merge', 14)} Merge PDF</button>
+        <button class="btn btn-sm" id="pg-org-extract">${s('split', 14)} Extract Selected</button>
+        <button class="btn btn-sm" id="pg-org-mark">${s('droplet', 14)} Watermark</button>
       </div>
       <div class="pdf-page-grid">${cardsHtml}</div>
     </div>`, [{ label: 'Done', primary: true }], true);
@@ -2672,15 +2757,43 @@ async function openPdfPageOrganizer(tab) {
     updateMobileDocHeader();
     openPdfPageOrganizer(tab);
   };
-  modal.querySelectorAll('[data-pg-jump]').forEach(el => el.onclick = () => {
-    ctrl.goToPage(Number(el.dataset.pgJump));
-    modal._closeFn?.();
+  modal.querySelectorAll('[data-pg-sel]').forEach(cb => cb.onchange = () => {
+    const idx = Number(cb.dataset.pgSel);
+    if (cb.checked) selectedPages.add(idx); else selectedPages.delete(idx);
   });
+  modal.querySelectorAll('[data-pg-jump]').forEach(el => el.onclick = () => { ctrl.goToPage(Number(el.dataset.pgJump)); modal._closeFn?.(); });
   modal.querySelectorAll('[data-pg-rot]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.rotatePage(Number(b.dataset.pgRot))));
+  modal.querySelectorAll('[data-pg-dup]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.duplicatePage(Number(b.dataset.pgDup))));
   modal.querySelectorAll('[data-pg-up]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.movePage(Number(b.dataset.pgUp), -1)));
-  modal.querySelectorAll('[data-pg-dn]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.movePage(Number(b.dataset.pgDn), 1)));
   modal.querySelectorAll('[data-pg-del]').forEach(b => b.onclick = () => closeAndReopen(() => ctrl.deletePage(Number(b.dataset.pgDel)).catch(e => toast(e.message))));
   modal.querySelector('#pg-org-add')?.addEventListener('click', () => closeAndReopen(() => ctrl.insertBlankPage()));
+  modal.querySelector('#pg-org-img')?.addEventListener('click', () => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/png,image/jpeg';
+    inp.onchange = async () => {
+      const f = inp.files?.[0]; if (!f) return;
+      const buf = f.arrayBuffer ? await f.arrayBuffer() : new ArrayBuffer(0);
+      await closeAndReopen(() => ctrl.appendImagePage(new Uint8Array(buf), f.type));
+      toast(`Added ${f.name} as new PDF page`);
+    };
+    inp.click();
+  });
+  modal.querySelector('#pg-org-extract')?.addEventListener('click', async () => {
+    const indices = [...selectedPages].sort((a, b) => a - b);
+    if (!indices.length) return toast('Select at least one page checkbox first');
+    try {
+      const outBytes = await ctrl.extractPages(indices);
+      openAppTab('pdf', { memoryBytes: outBytes, memoryName: `Extracted (${indices.length}p).pdf`, forceNew: true });
+      modal._closeFn?.();
+      toast(`Opened ${indices.length} extracted page(s) as new PDF`);
+    } catch (e) { toast(e.message || 'Extract failed'); }
+  });
+  modal.querySelector('#pg-org-mark')?.addEventListener('click', async () => {
+    const wm = window.prompt('Watermark text (optional, e.g. CONFIDENTIAL):', 'DRAFT');
+    if (wm === null) return;
+    await closeAndReopen(() => ctrl.addWatermarkAndNumbers({ watermark: wm, pageNumbers: true }));
+    toast('Applied page numbers and watermark');
+  });
   modal.querySelector('#pg-org-merge')?.addEventListener('click', () => {
     const picker = document.createElement('input');
     picker.type = 'file';
@@ -2707,33 +2820,47 @@ function renderMobileRightDrawer(initialCat = 'all') {
   const mode = tab?.mobView || 'fit';
   const zoomPct = Math.round((tab?.viewScale || 0.90) * 100);
   const isFs = document.body.classList.contains('od-mobile-fs');
+  const svg = (n, sz = 16) => window.ODIcons?.svg ? window.ODIcons.svg(n, sz) : '';
 
-  if (window.__OD_ANDROID__ && tab?.key === 'pdf') {
-    const ctrl = tab.pdfController;
-    const summary = ctrl?.getSummary?.() || { page: tab.readerPage || 1, pages: tab.readerPages || 1, tool: 'hand', outline: [] };
+  if (window.__OD_ANDROID__ && (tab?.key === 'pdf' || tab?.editorController)) {
+    const isPdf = tab.key === 'pdf';
+    const ctrl = isPdf ? tab.pdfController : tab.editorController;
+    const summary = ctrl?.getSummary?.() || { page: 1, pages: 1, tool: 'hand', outline: [] };
+    const actionsList = isPdf ? PDF_MOBILE_ACTIONS : (EDITOR_MOBILE_TOOLS[tab.key] || []);
+    const cats = isPdf
+      ? [['all', 'All'], ['annotate', 'Annotate'], ['navigate', 'View & Find'], ['pages', 'Pages']]
+      : (tab.key === 'grid'
+        ? [['all', 'All'], ['formula', 'Formulas'], ['format', 'Format'], ['data', 'Data & Charts']]
+        : tab.key === 'word'
+          ? [['all', 'All'], ['write', 'Format'], ['insert', 'Insert'], ['view', 'View & Export']]
+          : [['all', 'All'], ['slide', 'Slides'], ['insert', 'Insert'], ['edit', 'Edit & Notes']]);
     const activeCat = tab._pdfSheetCat || initialCat || 'all';
+    const titleLabel = isPdf
+      ? `PDF Tools · Page ${summary.page}/${summary.pages}`
+      : `${APP_META[tab.key]?.name || 'Editor'} Tools`;
+
     el.innerHTML = `
       <div class="md-sheet-handle"></div>
       <div class="mob-drawer-hd">
-        <strong>PDF Tools · Page ${summary.page}/${summary.pages}</strong>
-        <button class="btn btn-sm btn-ghost" aria-label="Close menu" onclick="closeMobileDrawers()">✕</button>
+        <strong>${esc(titleLabel)}</strong>
+        <button class="btn btn-sm btn-ghost" aria-label="Close menu" onclick="closeMobileDrawers()">${svg('close', 18) || '✕'}</button>
       </div>
       <div class="mob-drawer-body">
-        <input class="pdf-sheet-search" id="pdf-tool-search" type="search" placeholder="Search PDF tools (highlight, draw, sign, rotate, find…)" aria-label="Search PDF tools">
+        <input class="pdf-sheet-search" id="pdf-tool-search" type="search" placeholder="Search tools &amp; actions…" aria-label="Search tools">
         <div class="pdf-cat-bar" role="tablist" aria-label="Tool categories">
-          ${[
-            ['all', 'All'],
-            ['annotate', 'Annotate'],
-            ['navigate', 'View & Find'],
-            ['pages', 'Pages']
-          ].map(([k, lbl]) => `<button class="pdf-cat-pill ${activeCat === k ? 'active' : ''}" data-pdf-cat="${k}">${lbl}</button>`).join('')}
+          ${cats.map(([k, lbl]) => `<button class="pdf-cat-pill ${activeCat === k ? 'active' : ''}" data-pdf-cat="${k}">${lbl}</button>`).join('')}
         </div>
 
         <div class="mob-tool-grid">
-          <button class="mob-tool-btn ${summary.tool === 'hand' ? 'active' : ''}" data-pdf-cmd="tool:hand">✋ Hand / Pan</button>
-          <button class="mob-tool-btn" id="pdf-sheet-jump">📄 Pages…</button>
-          <button class="mob-tool-btn" id="pdf-sheet-copy">📤 Export Copy</button>
-          <button class="mob-tool-btn ${isFs ? 'active' : ''}" id="mr-fs">⛶ ${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
+          ${isPdf ? `
+            <button class="mob-tool-btn ${summary.tool === 'hand' ? 'active' : ''}" data-pdf-cmd="tool:hand">${svg('hand', 16)} Hand / Pan</button>
+            <button class="mob-tool-btn" id="pdf-sheet-jump">${svg('pages', 16)} Pages…</button>
+          ` : `
+            <button class="mob-tool-btn" data-pdf-cmd="edit.undo">${svg('undo', 16)} Undo</button>
+            <button class="mob-tool-btn" data-pdf-cmd="edit.redo">${svg('redo', 16)} Redo</button>
+          `}
+          <button class="mob-tool-btn" id="pdf-sheet-copy">${svg('upload', 16)} Export Copy</button>
+          <button class="mob-tool-btn ${isFs ? 'active' : ''}" id="mr-fs">${svg(isFs ? 'minimize' : 'maximize', 16)} ${isFs ? 'Exit Full' : 'Fullscreen'}</button>
         </div>
 
         <div class="mob-drawer-list" id="pdf-cmd-list"></div>
@@ -2746,7 +2873,7 @@ function renderMobileRightDrawer(initialCat = 'all') {
 
     const renderList = () => {
       const q = (searchEl.value || '').trim().toLowerCase();
-      const filtered = PDF_MOBILE_ACTIONS.filter(a => {
+      const filtered = actionsList.filter(a => {
         if (!q && curCat !== 'all' && a.cat !== curCat) return false;
         if (!q) return true;
         return a.label.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q);
@@ -2757,7 +2884,7 @@ function renderMobileRightDrawer(initialCat = 'all') {
               <div><strong>${esc(a.label)}</strong><span>${esc(a.desc)}</span></div>
               <span class="pdf-cmd-tag">${esc(a.tag)}</span>
             </button>`).join('')
-        : '<div style="font-size:13px;color:var(--muted);padding:10px;">No matching PDF tool found.</div>';
+        : '<div style="font-size:13px;color:var(--muted);padding:10px;">No matching tool found.</div>';
       listEl.querySelectorAll('[data-pdf-cmd]').forEach(btn => {
         btn.onclick = () => runAction(btn.dataset.pdfCmd);
       });
@@ -2765,22 +2892,77 @@ function renderMobileRightDrawer(initialCat = 'all') {
 
     const runAction = async cmd => {
       closeMobileDrawers();
-      if (!ctrl) return toast('PDF is still loading…');
-      if (cmd.startsWith('tool:')) {
-        ctrl.setTool(cmd.slice(5));
+      if (!ctrl) return toast('Editor is still loading…');
+      if (cmd === 'edit.undo') { ctrl.undo(); updateMobileDocHeader(); return; }
+      if (cmd === 'edit.redo') { ctrl.redo(); updateMobileDocHeader(); return; }
+      if (!isPdf) {
+        if (cmd === 'exportCsv' && ctrl.exportCsv) {
+          const csv = ctrl.exportCsv();
+          const b = new Blob([csv], { type: 'text/csv' });
+          const u = URL.createObjectURL(b);
+          const a = document.createElement('a'); a.href = u; a.download = (tab.title || 'sheet').replace(/\.[^.]+$/, '') + '.csv'; a.click();
+          URL.revokeObjectURL(u);
+          toast('Exported CSV'); return;
+        }
+        if (cmd === 'exportMd' && ctrl.exportMarkdown) {
+          const md = await ctrl.exportMarkdown();
+          const b = new Blob([md], { type: 'text/markdown' });
+          const u = URL.createObjectURL(b);
+          const a = document.createElement('a'); a.href = u; a.download = (tab.title || 'doc').replace(/\.[^.]+$/, '') + '.md'; a.click();
+          URL.revokeObjectURL(u);
+          toast('Exported Markdown'); return;
+        }
+        if (cmd === 'exportSvg' && ctrl.exportCurrentSvg) {
+          const s = ctrl.exportCurrentSvg();
+          const b = new Blob([s], { type: 'image/svg+xml' });
+          const u = URL.createObjectURL(b);
+          const a = document.createElement('a'); a.href = u; a.download = (tab.title || 'slide').replace(/\.[^.]+$/, '') + '.svg'; a.click();
+          URL.revokeObjectURL(u);
+          toast('Exported Vector SVG'); return;
+        }
+        ctrl.runCommand?.(cmd);
+        updateMobileDocHeader();
         return;
       }
+      if (cmd.startsWith('tool:')) { ctrl.setTool(cmd.slice(5)); return; }
       if (cmd === 'edit.find') return ctrl.openSearch();
       if (cmd === 'view.fit_width') return ctrl.fitWidth();
       if (cmd === 'view.toggle_trim') return ctrl.toggleTrim();
       if (cmd === 'view.zoom_in') return ctrl.zoomIn();
       if (cmd === 'view.zoom_out') return ctrl.zoomOut();
-      if (cmd === 'edit.undo') { ctrl.undo(); updateMobileDocHeader(); return; }
-      if (cmd === 'edit.redo') { ctrl.redo(); updateMobileDocHeader(); return; }
+      if (cmd === 'view.paged_toggle') { ctrl.setPagedMode(!summary.pagedMode); toast(summary.pagedMode ? 'Continuous scroll' : 'Horizontal page swipe'); return; }
+      if (cmd === 'view.theme_cycle') {
+        const ord = ['light', 'sepia', 'night'];
+        const nxt = ord[(ord.indexOf(summary.readingTheme || 'light') + 1) % ord.length];
+        ctrl.setReadingTheme(nxt);
+        toast(`Reading theme: ${nxt}`); return;
+      }
       if (cmd === 'pages.organize') return openPdfPageOrganizer(tab);
-      if (cmd === 'page.rotate') { await ctrl.rotatePage(); updateMobileDocHeader(); toast('Page rotated 90°'); return; }
+      if (cmd === 'page.rotate') { await ctrl.rotatePage(undefined, 90); updateMobileDocHeader(); toast('Page rotated 90° CW'); return; }
+      if (cmd === 'page.rotate_ccw') { await ctrl.rotatePage(undefined, -90); updateMobileDocHeader(); toast('Page rotated 90° CCW'); return; }
+      if (cmd === 'page.duplicate') { await ctrl.duplicatePage(); updateMobileDocHeader(); toast('Page duplicated'); return; }
       if (cmd === 'page.insert_blank') { await ctrl.insertBlankPage(); updateMobileDocHeader(); toast('Added blank page'); return; }
+      if (cmd === 'page.add_image') { await openPdfPageOrganizer(tab); document.getElementById('pg-org-img')?.click(); return; }
+      if (cmd === 'page.watermark') { await openPdfPageOrganizer(tab); document.getElementById('pg-org-mark')?.click(); return; }
       if (cmd === 'page.merge') { await openPdfPageOrganizer(tab); document.getElementById('pg-org-merge')?.click(); return; }
+      if (cmd === 'comments.list') {
+        const list = ctrl.getAnnotations?.() || [];
+        showModal(`Annotations (${list.length})`, list.length ? `
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:55dvh;overflow-y:auto;">
+            ${list.map(a => `
+              <div class="pdf-cmd-row" style="align-items:center;">
+                <div style="flex:1;cursor:pointer;" data-jump-pg="${a.pageNum}">
+                  <strong>Page ${a.pageNum} · ${esc(a.type.toUpperCase())}</strong>
+                  <span>${esc(a.text || 'Vector mark')}</span>
+                </div>
+                <button class="btn btn-sm" data-del-aid="${esc(a.id)}">${svg('trash', 14)}</button>
+              </div>`).join('')}
+          </div>` : '<p style="color:var(--muted);">No annotations yet on this PDF.</p>', [{ label: 'Close' }], true);
+        const modal = document.querySelector('.modal-bg:last-of-type');
+        modal?.querySelectorAll('[data-jump-pg]').forEach(x => x.onclick = () => { ctrl.goToPage(Number(x.dataset.jumpPg)); modal._closeFn?.(); });
+        modal?.querySelectorAll('[data-del-aid]').forEach(b => b.onclick = () => { ctrl.deleteAnnotation(b.dataset.delAid); modal._closeFn?.(); runAction('comments.list'); });
+        return;
+      }
       if (cmd === 'outline') {
         const items = summary.outline || [];
         if (!items.length) return toast('This PDF does not include an outline / bookmarks.');
@@ -2817,7 +2999,7 @@ function renderMobileRightDrawer(initialCat = 'all') {
     el.querySelector('#pdf-sheet-copy')?.addEventListener('click', async () => {
       closeMobileDrawers();
       if (tab.dirty || !tab.filePath) {
-        const ok = await saveAndroidPdfTab(tab);
+        const ok = await saveAndroidNativeTab(tab);
         if (!ok) return;
       }
       if (tab.filePath) window.saveDeviceCopy?.(tab.filePath);
@@ -2959,7 +3141,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
   const extra = (window.__OD_ANDROID__ && tab.key === 'pdf' ? '&control' : '') + (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.5.0')}`;
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.6.0')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">
@@ -3170,6 +3352,57 @@ async function openPdfReader(tab) {
   }
 }
 
+async function openAndroidNativeEditor(tab) {
+  tab._ro?.disconnect();
+  tab.iframe = null;
+  tab.loadedIframe = false;
+  tab.ready = false;
+  const ac = new AbortController();
+  tab.pdfReader = ac;
+  tab.pane.innerHTML = `<div class="dl-center" role="status">Opening ${esc(APP_META[tab.key]?.name || 'Document')}…</div>`;
+  updateMobileDocHeader();
+  try {
+    const modPath = tab.key === 'grid' ? './android-grid.js' : (tab.key === 'word' ? './android-word.js' : './android-deck.js');
+    const mod = await import(modPath);
+    if (ac.signal.aborted) return;
+    let bytes = tab.memoryBytes?.slice(0) || null;
+    if (!bytes && tab.filePath) {
+      const pending = tab.prefetchPromise;
+      tab.prefetchPromise = null;
+      const response = await (pending || fetch('/api/file/read', {
+        method: 'POST', headers: apiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ path: tab.filePath })
+      }));
+      if (!response?.ok) throw new Error('File unavailable');
+      bytes = await response.arrayBuffer();
+    }
+    if (ac.signal.aborted) return;
+    const mountFn = tab.key === 'grid' ? mod.mountAndroidGrid : (tab.key === 'word' ? mod.mountAndroidWord : mod.mountAndroidDeck);
+    const ctrl = await mountFn(tab.pane, bytes, ac.signal, {
+      fileName: tab.title,
+      onDirtyChange: dirty => {
+        tab.dirty = !!dirty;
+        syncHostDirtyFlag();
+        renderTabs();
+        if (state.activeTab === tab.id) updateMobileDocHeader();
+      },
+      onStatusChange: statusText => {
+        tab._statusText = statusText;
+        if (state.activeTab === tab.id) updateMobileDocHeader();
+      },
+      onOpenTools: () => openMobileDrawer('right')
+    });
+    if (!ac.signal.aborted) {
+      tab.editorController = ctrl;
+      tab.ready = true;
+      updateMobileDocHeader();
+    }
+  } catch (err) {
+    if (ac.signal.aborted) return;
+    tab.pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card"><strong>Could not open file</strong><p>Try another document or return Home.</p><button class="btn btn-p" onclick="activateTab(null)">Back to Home</button></div></div>`;
+  }
+}
+
 function openAppTab(key, opts = {}) {
   // Recheck paths from Recent, session restore and external launch requests.
   if (opts.filePath || opts.memoryBytes) {
@@ -3228,6 +3461,8 @@ function openAppTab(key, opts = {}) {
 
   if (key === 'pdf' && window.__OD_ANDROID__) {
     openPdfReader(tab);
+  } else if (window.__OD_ANDROID__ && ['grid', 'word', 'deck'].includes(key)) {
+    openAndroidNativeEditor(tab);
   } else if (mod.installed) {
     mountRealRustIframe(tab);
   } else {
@@ -4330,7 +4565,7 @@ function renderAndroidHome(c, s, missing) {
       <div class="md-search-wrap" role="search">
         ${I.search}
         <input id="md-home-search" type="search" value="${esc(state.search)}" placeholder="Search notes, PDFs, assignments…" aria-label="Search documents">
-        ${state.search ? `<button class="md-search-clear" id="md-clear-search" aria-label="Clear search">✕</button>` : ''}
+        ${state.search ? `<button class="md-search-clear" id="md-clear-search" aria-label="Clear search">${window.ODIcons?.svg ? window.ODIcons.svg('close', 16) : I.close}</button>` : ''}
       </div>
 
       <div class="md-hero-actions">
@@ -4347,7 +4582,7 @@ function renderAndroidHome(c, s, missing) {
       <div>
         <div class="md-section-hd" style="margin-bottom:8px;">
           <h2 class="md-section-title">Quick Create</h2>
-          <button class="md-link-btn" onclick="state.sec='templates';renderHome();">Templates →</button>
+          <button class="md-link-btn" onclick="state.sec='templates';renderHome();">Templates ${window.ODIcons?.svg ? window.ODIcons.svg('chevRight', 14) : ''}</button>
         </div>
         <div class="md-quick-apps">
           <button class="md-app-tile" onclick="openAppTab('pdf')">${appBadge('pdf', 'app-badge-sm')}<span>Blank PDF</span></button>
@@ -4368,7 +4603,7 @@ function renderAndroidHome(c, s, missing) {
             <option value="name" ${state.sortCol === 'name' ? 'selected' : ''}>Name</option>
             <option value="size" ${state.sortCol === 'size' ? 'selected' : ''}>Size</option>
           </select>
-          <button class="btn btn-sm" id="md-layout-toggle" aria-label="Switch list or grid layout">${state.mobileLayout === 'grid' ? '☰' : '⊞'}</button>
+          <button class="btn btn-sm" id="md-layout-toggle" aria-label="Switch list or grid layout">${window.ODIcons?.svg ? window.ODIcons.svg(state.mobileLayout === 'grid' ? 'listView' : 'grid', 16) : (state.mobileLayout === 'grid' ? 'List' : 'Grid')}</button>
         </div>
       </div>
 
@@ -5739,13 +5974,23 @@ document.getElementById('btn-mob-right-drawer')?.addEventListener('click', () =>
   if (tab) tab._pdfSheetCat = 'all';
   openMobileDrawer('right');
 });
+if (window.__OD_ANDROID__ && window.ODIcons?.svg) {
+  const hm = document.getElementById('btn-mob-home-menu');
+  if (hm) hm.innerHTML = window.ODIcons.svg('menu', 18);
+  const lm = document.getElementById('btn-mob-left-drawer');
+  if (lm) lm.innerHTML = window.ODIcons.svg('menu', 18);
+  const rm = document.getElementById('btn-mob-right-drawer');
+  if (rm) rm.innerHTML = window.ODIcons.svg('sliders', 17);
+}
 document.getElementById('btn-mob-undo')?.addEventListener('click', () => {
   const active = state.tabs.find(t => t.id === state.activeTab);
-  if (active?.pdfController?.undo()) updateMobileDocHeader();
+  const ctrl = active?.pdfController || active?.editorController;
+  if (ctrl?.undo?.()) updateMobileDocHeader();
 });
 document.getElementById('btn-mob-redo')?.addEventListener('click', () => {
   const active = state.tabs.find(t => t.id === state.activeTab);
-  if (active?.pdfController?.redo()) updateMobileDocHeader();
+  const ctrl = active?.pdfController || active?.editorController;
+  if (ctrl?.redo?.()) updateMobileDocHeader();
 });
 document.getElementById('mob-editor-tools').addEventListener('click', event => {
   const button = event.target.closest('button');
@@ -5764,7 +6009,7 @@ document.getElementById('mob-editor-tools').addEventListener('click', event => {
 document.getElementById('mob-hdr-title-tap')?.addEventListener('click', () => openMobileDrawer('left'));
 document.getElementById('btn-mob-save')?.addEventListener('click', async () => {
   const active = state.tabs.find(t => t.id === state.activeTab);
-  if (active?.pdfController) { await saveAndroidPdfTab(active); return; }
+  if (active?.pdfController || active?.editorController) { await saveAndroidNativeTab(active); return; }
   if (!sendEngineShortcut('s', { ctrlKey: true })) toast('Open a document first');
   else toast('Saving document locally…');
 });

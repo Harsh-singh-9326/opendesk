@@ -30,6 +30,19 @@ class ShellFiles(SimpleHTTPRequestHandler):
             if rel.name == 'pdf-lib.esm.js':
                 return str(ROOT / 'node_modules/pdf-lib/dist/pdf-lib.esm.min.js')
             return str(ROOT / 'node_modules/pdf-lib' / rel)
+        if '/vendor/office/' in path.as_posix():
+            name = Path(path).name
+            office_map = {
+                'fflate.js': ROOT / 'node_modules/fflate/umd/index.js',
+                'jszip.min.js': ROOT / 'node_modules/jszip/dist/jszip.min.js',
+                'docx.iife.js': ROOT / 'node_modules/docx/dist/index.iife.js',
+                'docx-preview.min.js': ROOT / 'node_modules/docx-preview/dist/docx-preview.min.js',
+                'pptxgen.bundle.js': ROOT / 'node_modules/pptxgenjs/dist/pptxgen.bundle.js',
+                'marked.umd.js': ROOT / 'node_modules/marked/lib/marked.umd.js',
+                'turndown.js': ROOT / 'node_modules/turndown/dist/turndown.js',
+            }
+            if name in office_map:
+                return str(office_map[name])
         return str(path)
 
 
@@ -151,6 +164,11 @@ def check_pdf_workflow(browser, url):
     assert page.evaluate("b => __opendeskOpenAndroidIntent('Flow.pdf', b)", fixture) == 'ok'
     page.locator('.pdf-sheet canvas.pdf-canvas').first.wait_for()
     assert page.evaluate("() => state.tabs[0]?.iframe === null && !!state.tabs[0]?.pdfController")
+    # Verify crisp Lucide vector icons replaced emojis in toolbar
+    assert page.locator('[data-mode-strip] svg.od-ico').count() >= 10
+    mode_txt = page.locator('[data-mode-strip]').inner_text()
+    for bad_emoji in ('✋', '🔤', '🖍', '✏️', '💬', '🧹', '📄'):
+        assert bad_emoji not in mode_txt, bad_emoji
     page.locator('.pdf-controls [data-next]').tap()
     page.wait_for_function("document.querySelector('.pdf-controls output').value === '2 / 2'")
     # Launching Draw directly via Tools sheet activates Ink without opening any desktop iframe.
@@ -170,6 +188,10 @@ def check_pdf_workflow(browser, url):
     # Save genuine PDF bytes via pdf-lib -> IndexedDB write
     page.locator('#btn-mob-save').tap()
     page.wait_for_function("state.tabs[0]?.dirty === false", timeout=15000)
+    # Test Stamp & Reading Theme
+    page.locator('[data-pdf-tool="stamp"]').tap()
+    page.locator('[data-page="2"] .pdf-annot-svg').click(position={'x': 120, 'y': 120})
+    page.wait_for_function("state.tabs[0]?.pdfController.getSummary().annotCount >= 1")
     # Tapping Hand returns cleanly to 1-finger panning.
     page.locator('[data-pdf-tool="hand"]').tap()
     page.wait_for_function("state.tabs[0]?.pdfTool === 'hand'")
@@ -189,47 +211,58 @@ def check_pdf_workflow(browser, url):
 
 def check_editor(browser, url, key):
     page, errors = phone(browser, url, 2)
-    assert page.evaluate('key => state.status.modules.find(m => m.key === key).installed', key), key
-    page.evaluate('setUiZoom(140)')
+    page.evaluate('setUiZoom(120)')
     page.evaluate('key => openAppTab(key)', key)
-    page.wait_for_function('state.tabs[0]?.ready', timeout=60000)
-    if key == 'grid':
-        for scale in (100, 125, 140):
-            page.evaluate('scale => setUiZoom(scale)', scale)
-            page.wait_for_function("state.tabs[0].viewScale >= 1")
-    # Start inside the actual editor iframe, beyond the OS back-gesture edge.
-    cdp = page.context.new_cdp_session(page)
-    for action, x in [('touchStart', 50), ('touchMove', 106), ('touchMove', 154), ('touchEnd', None)]:
-        points = [] if x is None else [{'x': x, 'y': 380}]
-        cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': points})
-    page.locator('#mob-drawer-left.open [data-md-tab]').tap(timeout=5000)
-    page.locator('#mob-drawer-left.open').wait_for(state='detached')
-    page.locator('#mob-ribbon').tap()
-    page.wait_for_function("state.tabs[0].canPan && !state.tabs[0].moving")
-    assert page.locator('.doc-frame-wrap').evaluate('el => !el.scrollLeft && !el.scrollTop')
-    page.locator('#mob-ribbon').tap()
-    page.evaluate("""() => {
-        window.panFinished = false;
-        document.querySelector('.doc-frame-wrap').addEventListener('scrollend',
-            () => window.panFinished = true, {once: true});
-    }""")
-    for action, x in [('touchStart', 300), ('touchMove', 210), ('touchMove', 75), ('touchEnd', None)]:
-        points = [] if x is None else [{'x': x, 'y': 255}]
-        cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': points})
-    page.wait_for_function("window.panFinished && document.querySelector('.doc-frame-wrap').scrollLeft > 0")
-    page.locator('#mob-ribbon').tap()
-    assert page.locator('.doc-frame-stage').evaluate("el => getComputedStyle(el).pointerEvents === 'auto'")
-    page.locator('#mob-fit').tap()
-    for width, height in [(320, 640), (844, 390), (844, 210), (600, 460), (1024, 768)]:
+    page.wait_for_function('state.tabs[0]?.ready && state.tabs[0]?.iframe === null && !!state.tabs[0]?.editorController', timeout=30000)
+    # Zero shell overflow across phone portrait, landscape, and tablet widths
+    for width, height in [(320, 640), (844, 390), (1024, 768)]:
         page.set_viewport_size({'width': width, 'height': height})
         page.wait_for_function("""width => {
-            const tab = state.tabs[0], frame = tab.iframe.getBoundingClientRect();
-            const view = document.querySelector('.doc-frame-wrap');
             const header = document.getElementById('mob-doc-header');
-            return view.clientWidth === width && view.scrollWidth === width && !view.scrollLeft
-                && header.scrollWidth === width && Math.abs(frame.width - width) < 1
-                && Math.abs(frame.height - view.clientHeight) <= 1 && tab.iframe.clientHeight >= 360;
+            const ws = document.querySelector('.tab-pane.active .od-ed-ws');
+            return ws && ws.clientWidth === width && header.scrollWidth <= width + 1;
         }""", arg=width)
+    page.set_viewport_size({'width': 360, 'height': 780})
+
+    if key == 'grid':
+        page.locator('td[data-ref="A1"]').tap()
+        page.locator('[data-g-fx]').fill('12')
+        page.locator('[data-g-fx]').press('Enter')
+        page.locator('[data-g-fx]').fill('30')
+        page.locator('[data-g-fx]').press('Enter')
+        page.locator('[data-g-fx]').fill('=SUM(A1:A2)')
+        page.locator('[data-g-fx]').press('Enter')
+        page.wait_for_function("document.querySelector('td[data-ref=\"A3\"]')?.textContent.trim() === '42'")
+        page.locator('#btn-mob-save').tap()
+        page.locator('#od-nat-savename').fill('Grades.xlsx')
+        page.locator('.modal-f .btn-p').tap()
+        page.wait_for_function("state.tabs[0]?.dirty === false", timeout=15000)
+    elif key == 'word':
+        ed = page.locator('[data-w-editor]')
+        ed.tap()
+        ed.type('College lecture summary note')
+        page.wait_for_function("state.tabs[0]?.editorController.getSummary().words >= 4 && state.tabs[0]?.dirty")
+        page.locator('[data-wact="table"]').tap()
+        page.wait_for_function("state.tabs[0]?.editorController.getSummary().tables >= 1")
+        page.locator('#btn-mob-save').tap()
+        page.locator('#od-nat-savename').fill('Essay.docx')
+        page.locator('.modal-f .btn-p').tap()
+        page.wait_for_function("state.tabs[0]?.dirty === false", timeout=15000)
+    elif key == 'deck':
+        stage_box = page.locator('[data-d-stage]').bounding_box()
+        assert stage_box and stage_box['width'] > 280, stage_box
+        page.locator('[data-d-ribbon] [data-dact="addSlide"]').tap()
+        page.wait_for_function("state.tabs[0]?.editorController.getSummary().slides === 2 && state.tabs[0]?.dirty")
+        page.locator('[data-dact="addChart"]').tap()
+        page.locator('[data-dact="present"]').tap()
+        page.locator('.od-deck-present').wait_for()
+        page.locator('.od-deck-present [data-p="exit"]').tap()
+        page.locator('.od-deck-present').wait_for(state='detached')
+        page.locator('#btn-mob-save').tap()
+        page.locator('#od-nat-savename').fill('Project.pptx')
+        page.locator('.modal-f .btn-p').tap()
+        page.wait_for_function("state.tabs[0]?.dirty === false", timeout=15000)
+
     assert not errors, errors
     page.close()
     print(key, 'passed')

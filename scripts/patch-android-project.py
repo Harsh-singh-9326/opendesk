@@ -398,7 +398,7 @@ def patch_main_activity(main_dir: str) -> None:
 
 
 def stage_pdf_reader() -> None:
-    """Include locked PDF.js and pdf-lib dependencies in Tauri's offline frontend."""
+    """Include locked PDF.js, pdf-lib, and OOXML mobile editor dependencies in Tauri's offline frontend."""
     root = Path(__file__).resolve().parents[1]
     package = root / "node_modules/pdfjs-dist"
     target = root / "native-win/ui/vendor/pdfjs"
@@ -420,6 +420,23 @@ def stage_pdf_reader() -> None:
     shutil.copyfile(pdflib / "dist/pdf-lib.esm.min.js", pdflib_target / "pdf-lib.esm.js")
     if (pdflib / "LICENSE.md").is_file():
         shutil.copyfile(pdflib / "LICENSE.md", pdflib_target / "LICENSE.md")
+
+    office_target = root / "native-win/ui/vendor/office"
+    office_target.mkdir(parents=True, exist_ok=True)
+    office_files = {
+        "node_modules/fflate/umd/index.js": "fflate.js",
+        "node_modules/jszip/dist/jszip.min.js": "jszip.min.js",
+        "node_modules/docx/dist/index.iife.js": "docx.iife.js",
+        "node_modules/docx-preview/dist/docx-preview.min.js": "docx-preview.min.js",
+        "node_modules/pptxgenjs/dist/pptxgen.bundle.js": "pptxgen.bundle.js",
+        "node_modules/marked/lib/marked.umd.js": "marked.umd.js",
+        "node_modules/turndown/dist/turndown.js": "turndown.js",
+    }
+    for src_rel, dst_name in office_files.items():
+        src_path = root / src_rel
+        if not src_path.is_file():
+            raise SystemExit(f"Missing {src_rel}; run npm ci before packaging Android.")
+        shutil.copyfile(src_path, office_target / dst_name)
 
 
 def main() -> None:

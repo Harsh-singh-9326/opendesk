@@ -62,38 +62,39 @@ Instead of wrapping CSS around desktop `egui` canvases on Android PDF, **Android
 - Replaced 4M-pixel synchronous `contentBounds()` scan + double render with cached `≤ 96 px` thumbnail probing (`measureMargins`, `< 1 ms` per page) and single high-res `PDF.js` paint.
 - Retained existing rendered page canvases during pinch/zoom/rotation (`release(slot, true)`) until replacement bitmaps finish rendering — eliminating blank flicker.
 - Kept `.pdf-annot-svg` non-blocking (`pointer-events: none`) in `Hand` mode so compositor 1-finger pan/scroll and 2-finger pinch zoom run cleanly at native WebView frame rate.
-- Lazy-loaded `pdf-lib` (`vendor/pdf-lib/pdf-lib.esm.js`) only when creating a blank PDF or saving/organizing pages, keeping initial PDF open minimal.
+- Lazy-loaded `pdf-lib` (`vendor/pdf-lib/pdf-lib.esm.js`) and per-app OOXML engines (`fflate`, `jszip`, `docx-preview`, `docx`, `pptxgenjs`, `marked`, `turndown`) on demand so initial launch stays fast.
 
 ---
 
-## 5. Files Modified
+## 5. Architecture & Files (`v4.6.0` Full 4-App Touch Upgrade)
 
-- `scripts/patch-android-project.py` — Bundles `node_modules/pdf-lib/dist/pdf-lib.esm.min.js` + `LICENSE.md` alongside `pdfjs-dist` into `native-win/ui/vendor/`.
-- `.gitignore` — Ignores generated `native-win/ui/vendor/`.
-- `native-win/ui/android-layout.css` — Material 3 tokens, Home/Browse responsive cards, 4-destination bottom nav, touch PDF canvas/layers/sub-bar/sheet styles, landscape rail, reduced motion.
-- `native-win/ui/android-pdf.js` — Touch-native `PDF.js` + `pdf-lib` viewer, annotator, AcroForms, search, outline, undo/redo, page transforms, and binary PDF export.
-- `native-win/ui/android-bridge.js` — Added `idbDelete`, `/api/file/rename`, `/api/file/duplicate`, `/api/file/delete` (`400` on empty path), and `4.5.0` metadata.
-- `native-win/ui/index.html` — Android M3 Home (`renderAndroidHome`), unified `openPdfReader` routing (desktop `pdfcraft` preserved strictly for desktop), `saveAndroidPdfTab`, `openPdfPageOrganizer`, Header Undo/Redo/Save, searchable PDF Tools sheet, Android `popstate` back stack, and Android Delete wording.
-- `tests/ui/android_reader.py` & `tests/unit/shell-compatibility.test.js` — Updated & expanded automated coverage for the redesigned Home, ink draw, Undo, `pdf-lib` real `.pdf` save, Blank PDF, and Android file management APIs.
-- `README.md`, `docs/MILESTONES.md`, and version metadata (`4.5.0`).
+- `native-win/ui/android-icons.js` — 108 crisp Lucide stroke SVG icons (ISC License) replacing all UI/toolbar emojis across Home, Drawers, PDF, Excel, Word, and Slides.
+- `native-win/ui/android-layout.css` — Material 3 tokens, spring bottom-sheet/drawer motion (`cubic-bezier(.22, 1, .36, 1)`), active pill animations, reduced-motion guard, and responsive styles across Home + all 4 touch workspaces.
+- `native-win/ui/android-pdf.js` — Upgraded PDF Pro: Paged swipe vs Vertical scroll, Sepia/Night reading themes, floating Page pill, clickable links, Text Selection action popover, Strike/Squiggly, Bezier Ink + Marker opacity, Shapes (`Rect`/`Oval`/`Line`/`Arrow`), Stamps, Reusable Signature Library, Watermark & Page Numbers, Duplicate/Extract/Image-to-Page, Comments inspector, and binary `.pdf` save.
+- `native-win/ui/android-grid.js` — Touch-native Excel Pro (`fflate` OOXML R/W + 50+ recursive-descent Excel formulas, Selection Stats Pill, Function Catalog modal, Charts, PivotTables, Sort/Filter/Merge/Freeze).
+- `native-win/ui/android-word.js` — Touch-native Word Writer (`docx-preview` reader + `docx` writer + `marked`/`turndown`, Reflow vs Print Page view, Sepia/Night paper, Table row/col controls, Image insertion, Outline, Find & Replace, Page Setup).
+- `native-win/ui/android-deck.js` — Touch-native Slides Studio (`fflate` + `PptxGenJS`, auto-fitted 16:9 stage, drag & resize handles, element action bar, Shapes/Tables/Charts/Images, Filmstrip, Speaker Notes, Fullscreen Present Mode with swipe + laser pointer).
+- `native-win/ui/android-bridge.js` & `native-win/ui/index.html` — IndexedDB `/api/file/{rename,duplicate,delete}`, Android M3 Home, unified routing across all 4 touch editors (`openPdfReader` / `openAndroidNativeEditor`), unified `saveAndroidNativeTab`, searchable M3 Tools sheets, and Android `popstate` Back stack.
+- `scripts/patch-android-project.py` & `docs/THIRD_PARTY_LICENSES.md` — Offline vendor staging (`vendor/pdfjs/`, `vendor/pdf-lib/`, `vendor/office/`) and full license disclosures.
+- `tests/ui/android_reader.py` & `tests/unit/shell-compatibility.test.js` — Automated Playwright + Node coverage across Home, PDF, Excel, Word, and Slides.
 
 ---
 
 ## 6. Verification Results & Before/After Evidence
 
-- **Before (`v4.4.7` / `v4.4.9`):** `docs/evidence/v4.4.7/editor.png` (shrunken desktop canvas with 2 left/right panels) & user WhatsApp captures (`All tools` / `Create a PDF` / `Discord` desktop chrome on phone).
-- **After (`v4.5.0` screenshots captured in touch Chromium 360×780 DPR 2):**
-  - `docs/evidence/v4.5.0/android-home-light.png` & `docs/evidence/v4.5.0/android-home-dark.png`
-  - `docs/evidence/v4.5.0/android-pdf-clean.png`
-  - `docs/evidence/v4.5.0/android-pdf-draw.png`
-  - `docs/evidence/v4.5.0/android-pdf-tools-sheet.png`
-  - `docs/evidence/v4.5.0/android-pdf-pages-organizer.png`
+- **Before (`v4.4.7` / `v4.4.9`):** Shrunken desktop `egui` canvases (`pdfcraft` / `deckcraft` `68×39 px` slides) + emoji labels.
+- **After (`v4.6.0` screenshots captured in touch Chromium 360×780 DPR 2):**
+  - `docs/evidence/v4.6.0/android-home-v46.png`
+  - `docs/evidence/v4.6.0/android-pdf-v46.png`
+  - `docs/evidence/v4.6.0/android-grid-v46.png`
+  - `docs/evidence/v4.6.0/android-word-v46.png`
+  - `docs/evidence/v4.6.0/android-deck-v46.png`
 - **Automated Tests Run After Final Edits:** See latest entry in `docs/MILESTONES.md`.
 
 ---
 
 ## 7. Remaining Limitations & Recommended Next Steps
 
-1. **Other 3 Android Editors (`Grid` / `Word` / `Slides`):** Still render responsive scaled desktop WASMs until Stages 3–5 build matching touch-native mobile shells (`packages/editor-*` / `packages/formats/*`).
-2. **Specialist Legacy PDF Ops on Mobile:** Features outside `pdf-lib` (encrypted PDF password removal, redaction scrubbing, offline OCR) remain desktop `PDF Studio` features on `v4.5.0` unless wired headless later.
-3. **Android Release Signing & Physical Device QA:** Configure a persistent release keystore in GitHub Actions so future Android APKs upgrade cleanly in-place without signature mismatch (`v4.4.7`/`v4.4.8` had different dynamic debug keys), and validate `v4.5.0` on an ARM64 Android phone.
+1. **Specialist Legacy PDF Ops on Mobile:** Features outside `pdf-lib` (encrypted PDF password removal, redaction scrubbing, offline OCR) remain desktop `PDF Studio` features on `v4.6.0`.
+2. **Legacy Binary Office Imports (`.doc` / `.xls` / `.ppt`):** Modern OOXML (`.docx`, `.xlsx`, `.pptx`, `.csv`, `.tsv`, `.md`, `.txt`, `.rtf`, `.html`, `.pdf`) opens natively; legacy OLE2 binary formats remain desktop-supported.
+3. **Android Release Signing & Physical Device QA:** Configure a persistent release keystore in GitHub Actions so future Android APKs upgrade cleanly in-place without signature mismatch, and verify `v4.6.0` across physical ARM64 devices.

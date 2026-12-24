@@ -21,6 +21,12 @@ Per the upstream `NOTICE` and `docs/brand/LICENSE-brand.txt` files, the **ArtCra
 |---|---|---|---|
 | `pdf-lib` | `1.17.1` | **MIT** | Real binary PDF creation, merging, splitting, rotation, compression, annotations, and AcroForm filling |
 | `pdfjs-dist` | `4.10.38` | **Apache-2.0** | High-DPI PDF canvas rendering and selectable text extraction |
+| `fflate` | `0.8.4` | **MIT** | Fast OOXML ZIP compression/decompression for XLSX, PPTX, and DOCX on Android |
+| `docx` | `9.20.0` | **MIT** | Standards-compliant OOXML `.docx` document writer for Android Word |
+| `docx-preview` | `0.4.1` | **Apache-2.0** | Fidelity OOXML `.docx` reader & layout extractor for Android Word |
+| `pptxgenjs` | `4.0.1` | **MIT** | Standards-compliant `.pptx` writer for Android Slides |
+| `marked` / `turndown` | `18.4.4` / `7.2.5` | **MIT** | Markdown `.md` import and export in Android Word |
+| `lucide` | `1.96.0` | **ISC** | Clean vector UI icons derived into `native-win/ui/android-icons.js` |
 
 Zero GPL, LGPL, AGPL, ad SDK, analytics SDK, or paid AI API dependencies are present.
 

@@ -43,7 +43,7 @@ jobs:
 
       - name: Package Linux .deb (amd64)
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.5.0' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.0' }}
         run: |
           VER="${TAG_NAME#v}"
           mkdir -p deb-pkg/DEBIAN deb-pkg/opt/opendesk deb-pkg/usr/bin deb-pkg/usr/share/applications
@@ -192,7 +192,7 @@ jobs:
 
       - name: Flatten Release Assets, Bundle Offline Engine Archives & Compute SHA-256
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.5.0' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.0' }}
         run: |
           mkdir -p upload-assets
           find release-assets -type f -exec cp {} upload-assets/ \;
@@ -263,14 +263,14 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.5.0' }}
-          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.5.0' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.0' }}
+          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.0' }}
           body: |
             ## OpenDesk Suite — Free, Open-Source, Local-First Office Suite
 
             Unifies **Word**, **Excel**, **Presentation**, and **PDF (+ Local OCR)** inside a single native desktop application with zero ads, zero telemetry, and zero mandatory cloud sign-in.
 
-            ### Android improvements (`v4.5.0` Mobile UI/UX Revamp + Touch PDF)
+            ### Android improvements (`v4.6.0` Mobile UI/UX Revamp + Touch PDF)
             - **Touch-Native PDF Viewer & Editor (`PDF.js` + `pdf-lib`):** Replaced the shrunken desktop `<canvas>` UI on phones completely — zero tiny sidebars, zero nested home, zero Discord bar. Supports 1-finger pan, midpoint 2-finger pinch zoom, double-tap zoom, selectable text, Highlight, Underline, Freehand Draw, Text Box, Sticky Note, Signature Pad, AcroForms, Search, Book Outline, and a Page Organizer (Rotate, Blank Page, Reorder, Delete, Merge PDFs) with real `.pdf` binary saves & Undo/Redo.
             - **Material 3 Student Home & File Management:** Searchable Home with Quick Create, list/grid toggle, sort & filter chips, 4-destination bottom navigation (`Home`, `New`, `Files`, `Settings`), and real Android Rename/Duplicate/Delete operations.
 

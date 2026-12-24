@@ -391,8 +391,12 @@ test('save queue respects the chosen name and edits made during a pending write'
   assert.equal(dialogs,1);
 });
 
-test('Android PDF editor runs natively on PDF.js + pdf-lib without desktop iframe on phones, and Android bridge supports Rename/Duplicate/Delete', () => {
+test('Android suite runs natively across PDF, Excel, Word & Slides with Lucide icons without desktop iframe on phones, and Android bridge supports Rename/Duplicate/Delete', () => {
   const pdfJs = read('native-win/ui/android-pdf.js');
+  const gridJs = read('native-win/ui/android-grid.js');
+  const wordJs = read('native-win/ui/android-word.js');
+  const deckJs = read('native-win/ui/android-deck.js');
+  const iconsJs = read('native-win/ui/android-icons.js');
   const bridge = read('native-win/ui/android-bridge.js');
   const css = read('native-win/ui/android-layout.css');
   const html = read('native-win/ui/index.html');
@@ -401,15 +405,27 @@ test('Android PDF editor runs natively on PDF.js + pdf-lib without desktop ifram
   assert.match(pdfJs, /TextLayer/);
   assert.match(pdfJs, /loadPdfLib/);
   assert.match(pdfJs, /exportPdfBytes/);
-  assert.match(pdfJs, /touchAction = zoomed \? 'pan-x pan-y' : 'pan-y'/);
+  assert.match(pdfJs, /touchAction = zoomed \|\| docState\.pagedMode \? 'pan-x pan-y' : 'pan-y'/);
+  assert.match(gridJs, /mountAndroidGrid/);
+  assert.match(gridJs, /encodeXlsxBytes/);
+  assert.match(wordJs, /mountAndroidWord/);
+  assert.match(wordJs, /exportHtmlToDocxBytes/);
+  assert.match(deckJs, /mountAndroidDeck/);
+  assert.match(deckJs, /encodePptxBytes/);
+  assert.match(iconsJs, /ODIcons/);
   assert.match(bridge, /\/api\/file\/rename/);
   assert.match(bridge, /\/api\/file\/duplicate/);
   assert.match(bridge, /\/api\/file\/delete/);
   assert.match(patcher, /pdf-lib\.esm\.min\.js/);
+  assert.match(patcher, /pptxgen\.bundle\.js/);
   assert.match(html, /function renderAndroidHome/);
-  assert.match(html, /function saveAndroidPdfTab/);
+  assert.match(html, /function openAndroidNativeEditor/);
+  assert.match(html, /function saveAndroidNativeTab/);
   assert.match(html, /function openPdfPageOrganizer/);
   assert.match(html, /if \(key === 'pdf' && window\.__OD_ANDROID__\)/);
   assert.match(css, /--md-primary:/);
   assert.match(css, /\.pdf-annot-svg\.interactive/);
+  assert.match(css, /\.od-grid-tbl/);
+  assert.match(css, /\.od-word-paper/);
+  assert.match(css, /\.od-deck-stage/);
 });
