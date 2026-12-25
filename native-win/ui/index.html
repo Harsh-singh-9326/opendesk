@@ -1900,9 +1900,39 @@ function handleShellShortcut(action) {
   }
 }
 
+function formatOpenDeskError(appKey, errOrReason, fileName) {
+  const brandNames = {
+    word: ['OpenDesk Writer', 'document'],
+    grid: ['OpenDesk Sheets', 'Excel file'],
+    deck: ['OpenDesk Slides', 'presentation'],
+    pdf:  ['OpenDesk PDF Studio', 'PDF']
+  };
+  const [modName, noun] = brandNames[appKey] || ['OpenDesk', 'file'];
+  const title = `${modName} couldn't open this ${noun}.`;
+  const raw = String(errOrReason?.message || errOrReason || '').toLowerCase();
+  let reason = 'The file appears to be corrupted or damaged.';
+  if (/password|encrypt/.test(raw)) reason = 'The file is password-protected.';
+  else if (/empty|0 byte|missing required|no data/.test(raw)) reason = 'The file is empty or missing required data.';
+  else if (/unsupported|ole2|legacy|format|ext/.test(raw)) reason = 'This file format is not supported.';
+  else if (/unavailable|not found|access|permission|enoent|read/.test(raw)) reason = 'The file could not be accessed.';
+  if (fileName) reason = `${baseName(fileName)}: ${reason}`;
+  return { title, reason };
+}
+window.formatOpenDeskError = formatOpenDeskError;
+
+function ensureAndroidBackGuard() {
+  if (!window.__OD_ANDROID__) return;
+  try {
+    if (!history.state?.odGuard && (state.tabs.length > 0 || state.sec !== 'home')) {
+      history.pushState({ odGuard: 1 }, '');
+    }
+  } catch {}
+}
+
 function syncHostDirtyFlag() {
   const unsaved = state.tabs.some(t => t.dirty);
   api('/api/app/dirty', { unsaved }).catch(() => {});
+  if (unsaved) ensureAndroidBackGuard();
 }
 
 window.addEventListener('message', async (e) => {
@@ -2185,10 +2215,19 @@ function closeTab(id) {
     updateSidebarAndChrome();
   };
   if (tab.dirty) {
-    showModal('Unsaved Changes', `"${tab.title}" has unsaved changes. Press Ctrl+S inside the editor first if you want to save them, or close anyway.`, [
-      { label: 'Cancel' },
-      { label: 'Close Without Saving', primary: true, onClick: doClose }
-    ]);
+    const canSaveDirect = !!(tab.pdfController || tab.editorController);
+    const buttons = [{ label: 'Cancel' }];
+    if (canSaveDirect) {
+      buttons.push({
+        label: 'Save & Close', primary: true,
+        onClick: async () => {
+          const ok = await saveAndroidNativeTab(tab);
+          if (ok) doClose();
+        }
+      });
+    }
+    buttons.push({ label: canSaveDirect ? 'Discard' : 'Close Without Saving', primary: !canSaveDirect, onClick: doClose });
+    showModal('Unsaved Changes', `"${esc(tab.title)}" has unsaved changes. ${canSaveDirect ? 'Save before closing?' : 'Press Ctrl+S inside the editor first if you want to keep them, or close anyway.'}`, buttons, true);
   } else {
     doClose();
   }
@@ -3141,7 +3180,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
   const extra = (window.__OD_ANDROID__ && tab.key === 'pdf' ? '&control' : '') + (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.6.0')}`;
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.6.1')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">
@@ -3313,6 +3352,8 @@ async function openPdfReader(tab) {
     if (reader.signal.aborted) return;
     const ctrl = await showPdf(tab.pane, bytes, reader.signal, {
       initialPage: tab.readerPage || 1,
+      fileName: tab.title,
+      isBlankNew: !tab.filePath && !tab.memoryName,
       onPageChange: (page, total) => {
         tab.readerPage = page;
         tab.readerPages = total;
@@ -3331,18 +3372,19 @@ async function openPdfReader(tab) {
       onOpenTools: () => openMobileDrawer('right'),
       onOpenPages: () => openPdfPageOrganizer(tab)
     });
-    if (!reader.signal.aborted) {
+    if (!reader.signal.aborted && ctrl) {
       tab.pdfController = ctrl;
       tab.ready = true;
       updateMobileDocHeader();
     }
   } catch (error) {
     if (reader.signal.aborted) return;
+    const msg = formatOpenDeskError('pdf', error, tab.title);
     tab.pane.innerHTML = `
       <div class="pdf-workspace" style="justify-content:center;padding:24px;">
         <div class="md-empty-card">
-          <strong>Could not open this PDF</strong>
-          <p>The document may be damaged or inaccessible. Choose another file or return Home.</p>
+          <strong>${esc(msg.title)}</strong>
+          <p>${esc(msg.reason)}</p>
           <div class="md-empty-btns">
             <button class="btn btn-p" onclick="openLocalFileDialog()">Choose Another File</button>
             <button class="btn" onclick="activateTab(null)">Back to Home</button>
@@ -3377,9 +3419,12 @@ async function openAndroidNativeEditor(tab) {
       bytes = await response.arrayBuffer();
     }
     if (ac.signal.aborted) return;
+    const isBlankNew = !tab.filePath && !tab.memoryName;
+    if (!isBlankNew && (!bytes || !bytes.byteLength)) throw new Error('empty');
     const mountFn = tab.key === 'grid' ? mod.mountAndroidGrid : (tab.key === 'word' ? mod.mountAndroidWord : mod.mountAndroidDeck);
     const ctrl = await mountFn(tab.pane, bytes, ac.signal, {
       fileName: tab.title,
+      isBlankNew,
       onDirtyChange: dirty => {
         tab.dirty = !!dirty;
         syncHostDirtyFlag();
@@ -3392,14 +3437,15 @@ async function openAndroidNativeEditor(tab) {
       },
       onOpenTools: () => openMobileDrawer('right')
     });
-    if (!ac.signal.aborted) {
+    if (!ac.signal.aborted && ctrl) {
       tab.editorController = ctrl;
       tab.ready = true;
       updateMobileDocHeader();
     }
   } catch (err) {
     if (ac.signal.aborted) return;
-    tab.pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card"><strong>Could not open file</strong><p>Try another document or return Home.</p><button class="btn btn-p" onclick="activateTab(null)">Back to Home</button></div></div>`;
+    const msg = formatOpenDeskError(tab.key, err, tab.title);
+    tab.pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card"><strong>${esc(msg.title)}</strong><p>${esc(msg.reason)}</p><div class="md-empty-btns"><button class="btn btn-p" onclick="openLocalFileDialog()">Choose Another File</button><button class="btn" onclick="activateTab(null)">Back to Home</button></div></div></div>`;
   }
 }
 
@@ -6021,15 +6067,26 @@ if (window.__OD_ANDROID__) {
     const active = state.tabs.find(t => t.id === state.activeTab);
     if (active?.pdfController && active.pdfController.getSummary().tool !== 'hand') {
       active.pdfController.setTool('hand');
+      ensureAndroidBackGuard();
       return;
     }
     if (active) {
-      activateTab(null);
+      if (active.dirty) {
+        ensureAndroidBackGuard();
+        closeTab(active.id);
+      } else {
+        activateTab(null);
+      }
       return;
     }
     if (state.sec !== 'home') {
       state.sec = 'home';
       renderHome();
+      return;
+    }
+    if (state.tabs.some(t => t.dirty)) {
+      ensureAndroidBackGuard();
+      showExitModal();
     }
   });
 }
@@ -6390,30 +6447,33 @@ window.addEventListener('keydown', (e) => {
   setTheme(state.status.theme || 'light');
   renderHome();
 
-// Automatic Startup Update Popup (with "Ignore update popups" checkbox + 1-click Update & Restart!)
+// Automatic Startup Update Popup (Windows + Android, honoring offlineMode, Skip & Ignore preferences)
 async function checkAutoUpdateOnStartup() {
-  if (window.__OD_ANDROID__ || !state.status || state.status.storeManaged || state.status.offlineMode || state.status.ignoreUpdatePopup) return;
+  if (!state.status || state.status.storeManaged || state.status.offlineMode || state.status.ignoreUpdatePopup) return;
   try {
     const r = await api('/api/self-update/check', {});
     if (!r.reachable || !r.updateAvailable) return;
     if (state.status.skipUpdateVersion && state.status.skipUpdateVersion === r.availableVersion) return;
     if (document.getElementById('od-update-popup-flag')) return;
 
+    const isAndroid = !!window.__OD_ANDROID__;
     const bodyHtml = `
       <div id="od-update-popup-flag" style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
         <img src="/opendesk-logo.png" alt="OpenDesk" width="48" height="48" style="display:block;flex-shrink:0;">
         <div>
           <strong style="font-size:15.5px;color:var(--text);">OpenDesk v${esc(r.availableVersion)} is Available</strong>
           <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
-            Installed: v${esc(r.currentVersion)} · Click <strong>Update &amp; Restart Now</strong> to upgrade both the OpenDesk application and UI automatically (BCrypt SHA-256 verified) without downloading any installer manually.
+            ${isAndroid
+              ? `Installed: v${esc(r.currentVersion)} · A newer OpenDesk Android release (v${esc(r.availableVersion)}) is available. Download the verified APK from GitHub Releases.`
+              : `Installed: v${esc(r.currentVersion)} · Click <strong>Update &amp; Restart Now</strong> to upgrade both the OpenDesk application and UI automatically (BCrypt SHA-256 verified) without downloading any installer manually.`}
           </div>
         </div>
       </div>
-      ${r.needsElevation ? `<div style="font-size:12px;color:var(--text2);background:var(--subtle);padding:8px 11px;border-radius:7px;margin-bottom:12px;">Windows UAC will ask permission once to update OpenDesk inside <code>${esc(r.installDir || 'Program Files')}</code>.</div>` : ''}
+      ${!isAndroid && r.needsElevation ? `<div style="font-size:12px;color:var(--text2);background:var(--subtle);padding:8px 11px;border-radius:7px;margin-bottom:12px;">Windows UAC will ask permission once to update OpenDesk inside <code>${esc(r.installDir || 'Program Files')}</code>.</div>` : ''}
       <div id="od-upd-popup-status" style="font-size:12.5px;color:var(--brand);font-weight:600;min-height:18px;margin-bottom:8px;"></div>
       <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text2);cursor:pointer;padding-top:8px;border-top:1px solid var(--border);">
         <input type="checkbox" id="chk-ignore-upd-popup" style="width:15px;height:15px;accent-color:var(--brand);cursor:pointer;">
-        <span>Ignore future update popups (don't ask on startup — I'll check manually in Apps &amp; Updates)</span>
+        <span>Ignore future update popups (don't ask on startup — check manually in Updates)</span>
       </label>
     `;
     showModal(`Update Available — OpenDesk v${r.availableVersion}`, bodyHtml, [
@@ -6428,16 +6488,20 @@ async function checkAutoUpdateOnStartup() {
         state.status = await api('/api/settings', { skipUpdateVersion: r.availableVersion, ignoreUpdatePopup: ign });
         toast(`Skipped OpenDesk v${r.availableVersion}`);
       }},
-      { label: 'Update & Restart Now', primary: true, onClick: async (bg) => {
-        const stEl = bg.querySelector('#od-upd-popup-status');
-        if (stEl) stEl.textContent = 'Downloading & SHA-256 verifying OpenDesk v' + r.availableVersion + '…';
-        const res = await api('/api/self-update/apply', {});
-        if (res.updated) {
-          toast(res.message || 'Updating & restarting OpenDesk...');
-        } else {
-          toast(res.error || 'Auto-update failed. Try again from Apps & Updates.');
-        }
-      }}
+      isAndroid
+        ? { label: 'Update', primary: true, onClick: () => {
+            window.open(r.downloadUrl || r.releaseUrl || 'https://github.com/Harsh-singh-9326/opendesk/releases/latest', '_blank', 'noopener');
+          }}
+        : { label: 'Update & Restart Now', primary: true, onClick: async (bg) => {
+            const stEl = bg.querySelector('#od-upd-popup-status');
+            if (stEl) stEl.textContent = 'Downloading & SHA-256 verifying OpenDesk v' + r.availableVersion + '…';
+            const res = await api('/api/self-update/apply', {});
+            if (res.updated) {
+              toast(res.message || 'Updating & restarting OpenDesk...');
+            } else {
+              toast(res.error || 'Auto-update failed. Try again from Apps & Updates.');
+            }
+          }}
     ], true);
   } catch {}
 }
@@ -6452,6 +6516,7 @@ async function checkAutoUpdateOnStartup() {
     setTimeout(warmEngineCachesIdle, 700);
   }
   window.schedulePostSetupStartupTasks = schedulePostSetupStartupTasks;
+  window.checkAutoUpdateOnStartup = checkAutoUpdateOnStartup;
 
   const maybeShowSetupWizard = () => {
     const anyMissing = state.status.modules.some(m => !m.installed);

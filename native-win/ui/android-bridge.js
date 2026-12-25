@@ -21,7 +21,7 @@
     termsAccepted: false,
     firstSetupDone: true,
     confirmClose: false,
-    ignoreUpdatePopup: true,
+    ignoreUpdatePopup: false,
     skipUpdateVersion: '',
     offlineMode: false,
     backupRetention: 100,
@@ -191,7 +191,7 @@
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.6.0', installedVersion: bundled ? '4.6.0' : '',
+        key, name, version: '4.6.1', installedVersion: bundled ? '4.6.1' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
@@ -200,7 +200,7 @@
     }));
 
     return {
-      version: '4.6.0',
+      version: '4.6.1',
       engine: 'OpenDesk Android Shell (Tauri v2 + Full Offline Rust Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
@@ -291,7 +291,7 @@
     }
 
     if (p === '/health' || p === '/api/heartbeat') {
-      return jsonResp({ ok: true, version: '4.6.0', hasPending: false });
+      return jsonResp({ ok: true, version: '4.6.1', hasPending: false });
     }
     if (p === '/api/status') {
       return jsonResp(await buildStatus());
@@ -323,6 +323,8 @@
         lang: body.lang || cur.lang,
         highContrast: mapBool('highContrast'),
         reduceMotion: mapBool('reduceMotion'),
+        ignoreUpdatePopup: mapBool('ignoreUpdatePopup'),
+        skipUpdateVersion: body.skipUpdateVersion !== undefined ? String(body.skipUpdateVersion) : (cur.skipUpdateVersion || ''),
         uiZoom: body.uiZoom ? Number(body.uiZoom) : cur.uiZoom,
         startupMode: body.startupMode || cur.startupMode,
         gpuMode: body.gpuMode || cur.gpuMode,
@@ -508,8 +510,45 @@
       return jsonResp({ path: 'android://documents', parent: '', entries: await listDocuments(body.showAll) });
     }
     if (p === '/api/self-update/check') {
-      return jsonResp({ reachable: true, currentVersion: '4.6.0', availableVersion: '4.6.0', updateAvailable: false });
+      const curVer = '4.6.1';
+      const st = getSettings();
+      if (st.offlineMode || navigator.onLine === false) {
+        return jsonResp({ reachable: false, currentVersion: curVer, availableVersion: curVer, updateAvailable: false });
+      }
+      try {
+        const ac = new AbortController();
+        const tm = setTimeout(() => ac.abort(), 4500);
+        const r = await origFetch('https://api.github.com/repos/Harsh-singh-9326/opendesk/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+          signal: ac.signal
+        });
+        clearTimeout(tm);
+        if (!r.ok) return jsonResp({ reachable: false, currentVersion: curVer, availableVersion: curVer, updateAvailable: false });
+        const rel = await r.json();
+        const latest = String(rel.tag_name || '').replace(/^v/i, '').trim() || curVer;
+        const cmp = (a, b) => {
+          const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+          const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+          for (let i = 0; i < 3; i++) {
+            if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+          }
+          return 0;
+        };
+        const apkAsset = (rel.assets || []).find(a => /opendesk.*android.*\.apk$/i.test(a.name || ''))
+          || (rel.assets || []).find(a => /\.apk$/i.test(a.name || ''));
+        return jsonResp({
+          reachable: true,
+          currentVersion: curVer,
+          availableVersion: latest,
+          updateAvailable: cmp(latest, curVer) > 0,
+          releaseUrl: rel.html_url || 'https://github.com/Harsh-singh-9326/opendesk/releases/latest',
+          downloadUrl: apkAsset?.browser_download_url || rel.html_url || 'https://github.com/Harsh-singh-9326/opendesk/releases/latest'
+        });
+      } catch {
+        return jsonResp({ reachable: false, currentVersion: curVer, availableVersion: curVer, updateAvailable: false });
+      }
     }
+    if (p === '/api/app/exit') return jsonResp({ ok: true });
     if (p === '/api/app/dirty') return jsonResp({ ok: true });
     return jsonResp({ ok: false, error: 'This action is unavailable on this device.' }, 501);
   };

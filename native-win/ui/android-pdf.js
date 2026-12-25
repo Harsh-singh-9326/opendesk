@@ -72,7 +72,15 @@ function squigglySvgPath(x, y, w) {
 }
 
 export async function showPdf(pane, initialBytes, signal, opts = {}) {
-  const { onPageChange, onOpenTools, onOpenPages, onDirtyChange, onToolChange, initialPage } = opts;
+  const { onPageChange, onOpenTools, onOpenPages, onDirtyChange, onToolChange, initialPage, fileName, isBlankNew } = opts;
+
+  if (!isBlankNew && (!initialBytes || !initialBytes.byteLength)) {
+    const msg = window.formatOpenDeskError?.('pdf', 'empty', fileName) || { title: "OpenDesk PDF Studio couldn't open this PDF.", reason: 'The file is empty or missing required data.' };
+    pane.innerHTML = `<div class="pdf-workspace" style="justify-content:center;padding:24px;"><div class="md-empty-card">${ico('lock', 28)}<strong>${escHtml(msg.title)}</strong><p>${escHtml(msg.reason)}</p><div class="md-empty-btns"><button class="btn btn-p" data-err-open>${ico('folder', 16)} Choose Another File</button><button class="btn" data-err-home>Back to Home</button></div></div></div>`;
+    pane.querySelector('[data-err-open]')?.addEventListener('click', () => window.openLocalFileDialog?.());
+    pane.querySelector('[data-err-home]')?.addEventListener('click', () => window.activateTab?.(null));
+    return null;
+  }
 
   let currentBytes = initialBytes && initialBytes.byteLength
     ? new Uint8Array(initialBytes.slice ? initialBytes.slice(0) : initialBytes)
@@ -120,12 +128,14 @@ export async function showPdf(pane, initialBytes, signal, opts = {}) {
       passwordPrompted = entered;
       try {
         pdf = await loadPdfDoc(currentBytes, entered);
-      } catch {
-        renderErrorState('Incorrect password', 'Could not unlock this PDF with the password entered.');
+      } catch (pwErr) {
+        const msg = window.formatOpenDeskError?.('pdf', pwErr || 'password', fileName) || { title: "OpenDesk PDF Studio couldn't open this PDF.", reason: 'Could not unlock this PDF with the password entered.' };
+        renderErrorState(msg.title, msg.reason);
         return;
       }
     } else {
-      renderErrorState('Could not open this PDF', 'The file appears corrupted or uses an unsupported encoding. Try another copy.');
+      const msg = window.formatOpenDeskError?.('pdf', err, fileName) || { title: "OpenDesk PDF Studio couldn't open this PDF.", reason: 'The file appears corrupted or uses an unsupported encoding. Try another copy.' };
+      renderErrorState(msg.title, msg.reason);
       return;
     }
   }

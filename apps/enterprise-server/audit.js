@@ -10,6 +10,7 @@ export class AuditLog {
     this.filePath = filePath;
     this.lastHash = GENESIS_HASH;
     this._loaded = false;
+    this._queue = Promise.resolve();
   }
 
   async _ensureLoaded() {
@@ -31,24 +32,28 @@ export class AuditLog {
     return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
   }
 
-  async append({ actor, role, action, resource, status = 'ok', ip = '', details = {} }) {
-    await this._ensureLoaded();
-    const core = {
-      timestamp: new Date().toISOString(),
-      actor: actor || 'anonymous',
-      role: role || 'none',
-      action,
-      resource: resource || '',
-      status,
-      ip,
-      details,
-      prevHash: this.lastHash
-    };
-    const entryHash = this._hashEntry(core);
-    const record = { ...core, entryHash };
-    await fs.appendFile(this.filePath, JSON.stringify(record) + '\n', 'utf8');
-    this.lastHash = entryHash;
-    return record;
+  append({ actor, role, action, resource, status = 'ok', ip = '', details = {} }) {
+    const run = this._queue.then(async () => {
+      await this._ensureLoaded();
+      const core = {
+        timestamp: new Date().toISOString(),
+        actor: actor || 'anonymous',
+        role: role || 'none',
+        action,
+        resource: resource || '',
+        status,
+        ip,
+        details,
+        prevHash: this.lastHash
+      };
+      const entryHash = this._hashEntry(core);
+      const record = { ...core, entryHash };
+      await fs.appendFile(this.filePath, JSON.stringify(record) + '\n', 'utf8');
+      this.lastHash = entryHash;
+      return record;
+    });
+    this._queue = run.catch(() => {});
+    return run;
   }
 
   async list(limit = 100) {

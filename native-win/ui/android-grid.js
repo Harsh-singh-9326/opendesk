@@ -203,14 +203,14 @@ export function evaluateWorkbook(workbook) {
       case 'NOT': return !Boolean(args[0]);
       case 'ABS': return Math.abs(toNum(args[0]));
       case 'INT': return Math.floor(toNum(args[0]));
-      case 'ROUND': { const f = 10 ** toNum(args[1] ?? 0); return Math.round(toNum(args[0]) * f) / f; }
-      case 'ROUNDUP': { const f = 10 ** toNum(args[1] ?? 0); return Math.ceil(toNum(args[0]) * f) / f; }
-      case 'ROUNDDOWN': { const f = 10 ** toNum(args[1] ?? 0); return Math.floor(toNum(args[0]) * f) / f; }
+      case 'ROUND': { const n = toNum(args[0]), f = 10 ** toNum(args[1] ?? 0); return Math.sign(n) * Math.round(Math.abs(n) * f) / f; }
+      case 'ROUNDUP': { const n = toNum(args[0]), f = 10 ** toNum(args[1] ?? 0); return Math.sign(n) * Math.ceil(Math.abs(n) * f) / f; }
+      case 'ROUNDDOWN': { const n = toNum(args[0]), f = 10 ** toNum(args[1] ?? 0); return Math.sign(n) * Math.floor(Math.abs(n) * f) / f; }
       case 'FLOOR': { const s = toNum(args[1] ?? 1); return s === 0 ? 0 : Math.floor(toNum(args[0]) / s) * s; }
       case 'CEILING': { const s = toNum(args[1] ?? 1); return s === 0 ? 0 : Math.ceil(toNum(args[0]) / s) * s; }
       case 'SQRT': { const n = toNum(args[0]); return n < 0 ? '#NUM!' : Math.sqrt(n); }
       case 'POWER': return toNum(args[0]) ** toNum(args[1]);
-      case 'MOD': { const b = toNum(args[1]); return b === 0 ? '#DIV/0!' : toNum(args[0]) % b; }
+      case 'MOD': { const a = toNum(args[0]), b = toNum(args[1]); return b === 0 ? '#DIV/0!' : ((a % b) + b) % b; }
       case 'EXP': return Math.exp(toNum(args[0]));
       case 'LN': { const n = toNum(args[0]); return n <= 0 ? '#NUM!' : Math.log(n); }
       case 'LOG': { const n = toNum(args[0]), base = toNum(args[1] ?? 10); return n <= 0 || base <= 0 || base === 1 ? '#NUM!' : Math.log(n) / Math.log(base); }
@@ -244,7 +244,11 @@ export function evaluateWorkbook(workbook) {
         const range = Array.isArray(args[0]) ? args[0] : [args[0]];
         const sumRange = Array.isArray(args[2]) ? args[2] : range;
         let sum = 0, cnt = 0;
-        range.forEach((v, i) => { if (matchCriteria(v, args[1])) { const n = toNum(sumRange[i]); if (Number.isFinite(n)) { sum += n; cnt++; } } });
+        range.forEach((v, i) => {
+          const raw = sumRange[i];
+          if (raw === '' || raw == null || typeof raw === 'boolean') return;
+          if (matchCriteria(v, args[1])) { const n = toNum(raw); if (Number.isFinite(n)) { sum += n; cnt++; } }
+        });
         return cnt ? sum / cnt : '#DIV/0!';
       }
       case 'XLOOKUP': {
@@ -329,9 +333,15 @@ export function evaluateWorkbook(workbook) {
       return val;
     }
     function parsePrimary() {
-      const t = peek(); if (!t) return '';
+      const t = peek(); if (!t) throw new Error('Missing operand');
       if (t.type === 'NUM' || t.type === 'STR') { consume(); return t.value; }
-      if (t.type === '(') { consume(); const v = parseComparison(); if (peek()?.type === ')') consume(); return v; }
+      if (t.type === '(') {
+        consume();
+        const v = parseComparison();
+        if (peek()?.type !== ')') throw new Error('Unclosed parenthesis');
+        consume();
+        return v;
+      }
       if (t.type === 'IDENT') {
         consume(); const name = t.value;
         if (name.toUpperCase() === 'TRUE') return true;
@@ -342,10 +352,12 @@ export function evaluateWorkbook(workbook) {
             args.push(parseComparison());
             while (peek()?.type === ',') { consume(); args.push(parseComparison()); }
           }
-          if (peek()?.type === ')') consume();
+          if (peek()?.type !== ')') throw new Error('Unclosed function call');
+          consume();
           return callFunction(name, args);
         }
-        if (peek()?.type === ':') { consume(); const endTok = consume(); return resolveRange(`${name}:${endTok.value}`, sheetIdx); }
+        if (peek()?.type === ':') { consume(); const endTok = consume(); if (!endTok) throw new Error('Invalid range'); return resolveRange(`${name}:${endTok.value}`, sheetIdx); }
+        if (name.includes(':')) return resolveRange(name, sheetIdx);
         if (name.includes('!')) {
           const [sName, cellRef] = name.split('!');
           const found = getSheetByName(sName);
@@ -356,7 +368,9 @@ export function evaluateWorkbook(workbook) {
       }
       throw new Error('Syntax error');
     }
-    return parseComparison();
+    const outVal = parseComparison();
+    if (pos < tokens.length) throw new Error('Unexpected trailing token');
+    return outVal;
   }
 
   const computed = workbook.sheets.map((sheet, sIdx) => {
@@ -622,14 +636,18 @@ const FN_GALLERY = [
 ];
 
 export async function mountAndroidGrid(pane, initialBytes, signal, opts = {}) {
-  const { fileName = 'Workbook1.xlsx', onDirtyChange, onStatusChange, onOpenTools } = opts;
+  const { fileName = 'Workbook1.xlsx', isBlankNew, onDirtyChange, onStatusChange, onOpenTools } = opts;
   let wb;
   try {
+    if (!isBlankNew && (!initialBytes || !initialBytes.byteLength)) throw new Error('empty');
     wb = initialBytes && initialBytes.byteLength
       ? await decodeSpreadsheetBytes(initialBytes, fileName)
       : { title: fileName, activeSheet: 0, sheets: [{ name: 'Sheet1', cells: {}, merges: [], freezeRows: 0, freezeCols: 0, colWidths: {}, conditionalFormats: [], validations: [], charts: [] }] };
-  } catch {
-    pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card">${ico('spreadsheet', 28)}<strong>Could not open spreadsheet</strong><p>This workbook appears corrupted or uses an unsupported legacy binary format.</p></div></div>`;
+  } catch (err) {
+    const msg = window.formatOpenDeskError?.('grid', err, fileName) || { title: "OpenDesk Sheets couldn't open this Excel file.", reason: 'The file appears to be corrupted or damaged.' };
+    pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card">${ico('spreadsheet', 28)}<strong>${esc(msg.title)}</strong><p>${esc(msg.reason)}</p><div class="md-empty-btns"><button class="btn btn-p" data-err-open>${ico('folder', 16)} Choose Another File</button><button class="btn" data-err-home>Back to Home</button></div></div></div>`;
+    pane.querySelector('[data-err-open]')?.addEventListener('click', () => window.openLocalFileDialog?.());
+    pane.querySelector('[data-err-home]')?.addEventListener('click', () => window.activateTab?.(null));
     return null;
   }
   if (signal.aborted) return null;

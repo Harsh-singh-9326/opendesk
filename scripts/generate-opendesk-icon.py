@@ -50,194 +50,77 @@ def superellipse_mask(size: int, margin: float, power: float = 4.6) -> Image.Ima
 
 
 def render_flagship_logo(size: int = 1024) -> Image.Image:
+    """Render modern geometric OpenDesk master emblem (4 suite quadrants + floating crisp workspace core)."""
     S = size
-    # 1. Rich multi-stop sapphire-indigo glass backdrop with atmospheric emerald & sky glows
     bg = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     px = bg.load()
     for y in range(S):
         v = y / (S - 1)
         for x in range(S):
             u = x / (S - 1)
-            # Diagonal cobalt -> deep midnight navy base
-            t = max(0.0, min(1.0, u * 0.35 + v * 0.80 - 0.05))
-            r = 28 * (1 - t) + 11 * t
-            g = 108 * (1 - t) + 36 * t
-            b = 242 * (1 - t) + 128 * t
-
-            # Top-left luminous studio skylight sheen
-            d1 = math.hypot((u - 0.24) * 1.15, (v - 0.16) * 1.25)
-            g1 = max(0.0, 1.0 - d1 * 1.38) ** 2.2
-            r += g1 * 72
-            g += g1 * 102
-            b += g1 * 135
-
-            # Bottom-right subtle teal-emerald ambient bounce light
-            d2 = math.hypot((u - 0.82) * 1.2, (v - 0.86) * 1.2)
-            g2 = max(0.0, 1.0 - d2 * 1.45) ** 2.0
-            r += g2 * 10
-            g += g2 * 96
-            b += g2 * 72
-
+            t = max(0.0, min(1.0, u * 0.30 + v * 0.75))
+            r = 22 * (1 - t) + 12 * t
+            g = 46 * (1 - t) + 21 * t
+            b = 114 * (1 - t) + 52 * t
+            glow = max(0.0, 1.0 - math.hypot((u - 0.25) * 1.25, (v - 0.18) * 1.25) * 1.45) ** 2.2
             px[x, y] = (
-                max(0, min(255, int(r))),
-                max(0, min(255, int(g))),
-                max(0, min(255, int(b))),
+                max(0, min(255, int(r + glow * 44))),
+                max(0, min(255, int(g + glow * 72))),
+                max(0, min(255, int(b + glow * 116))),
                 255,
             )
 
-    # Apply true superellipse squircle mask
-    sq_mask = superellipse_mask(S, margin=S * 0.055, power=4.6)
+    sq_mask = superellipse_mask(S, margin=S * 0.045, power=4.6)
     bg.putalpha(sq_mask)
 
-    # Subtle glass inner rim highlight (top brighter than bottom)
-    rim_outer = superellipse_mask(S, margin=S * 0.055, power=4.6)
-    rim_inner = superellipse_mask(S, margin=S * 0.068, power=4.6)
-    rim_layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    rpx, op, ip = rim_layer.load(), rim_outer.load(), rim_inner.load()
+    # Crisp glass inner edge highlight
+    rim_o = superellipse_mask(S, margin=S * 0.045, power=4.6)
+    rim_i = superellipse_mask(S, margin=S * 0.058, power=4.6)
+    rim = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    rpx, op, ip = rim.load(), rim_o.load(), rim_i.load()
     for y in range(S):
-        v = y / (S - 1)
-        alpha_scale = 0.42 * (1.0 - v * 0.65)
+        alpha_scale = 0.38 * (1.0 - (y / (S - 1)) * 0.6)
         for x in range(S):
             diff = max(0, op[x, y] - ip[x, y])
             if diff:
                 rpx[x, y] = (255, 255, 255, int(diff * alpha_scale))
-    bg = Image.alpha_composite(bg, rim_layer)
+    bg = Image.alpha_composite(bg, rim)
 
-    # 2. Geometric Origami Workspace Prism Emblem (centered, balanced, bold at 16px & 512px!)
-    # Helper to convert normalized 0..1 coords to pixel coords
     def P(u, v):
         return (u * S, v * S)
 
-    def draw_soft_shadow(poly_pts, blur_r, dy_px, opacity):
-        sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-        d = ImageDraw.Draw(sh)
-        shifted = [(x, y + dy_px) for x, y in poly_pts]
-        d.polygon(shifted, fill=(4, 14, 44, opacity))
-        return sh.filter(ImageFilter.GaussianBlur(radius=blur_r))
-
-    # Layer A: Soft ambient shadow under the whole origami emblem
-    emblem_base = [P(0.22, 0.27), P(0.78, 0.27), P(0.80, 0.77), P(0.20, 0.77)]
-    bg = Image.alpha_composite(bg, draw_soft_shadow(emblem_base, S * 0.045, S * 0.038, 125))
-
-    # Layer B: Back tilted translucent frosted glass sheet (right-tilted prism wing)
-    back_sheet = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(back_sheet)
-    # Rounded tilted-feeling stepped glass card on top-right
-    bd.rounded_rectangle([P(0.36, 0.17), P(0.79, 0.66)], radius=S * 0.068, fill=(138, 198, 255, 165))
-    # Subtle bright edge on back card
-    bd.rounded_rectangle([P(0.36, 0.17), P(0.79, 0.66)], radius=S * 0.068, outline=(225, 242, 255, 130), width=max(2, S // 200))
-    bg = Image.alpha_composite(bg, back_sheet)
-
-    # Layer C: Sculpted Main Crisp White Folded Workspace Sheet (with precision origami fold)
-    # Shadow for main sheet
-    main_sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(main_sh).rounded_rectangle([P(0.20, 0.24), P(0.72, 0.82)], radius=S * 0.072, fill=(5, 18, 58, 115))
-    main_sh = main_sh.filter(ImageFilter.GaussianBlur(radius=S * 0.028))
-    bg = Image.alpha_composite(bg, main_sh)
-
-    # Draw main white sheet with top-right diagonal origami corner cut
-    sheet = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sheet)
-    # Base rounded rect then cut top-right triangle cleanly using alpha mask
-    sd.rounded_rectangle([P(0.20, 0.22), P(0.71, 0.80)], radius=S * 0.068, fill=(252, 254, 255, 255))
-    # Subtle paper bottom gradient tint
-    spx = sheet.load()
-    for y in range(int(0.22 * S), int(0.80 * S) + 1):
-        t = (y - 0.22 * S) / (0.58 * S)
-        c_r = int(255 - t * 11)
-        c_g = int(255 - t * 8)
-        c_b = int(255 - t * 2)
-        for x in range(int(0.20 * S), int(0.71 * S) + 1):
-            a = spx[x, y][3]
-            if a > 0:
-                # Diagonal cut: x + (0.22*S - y) > 0.545*S -> outside folded corner
-                if (x / S) - (y / S) > 0.335:
-                    spx[x, y] = (0, 0, 0, 0)
-                else:
-                    spx[x, y] = (c_r, c_g, c_b, a)
-    bg = Image.alpha_composite(bg, sheet)
-
-    # Origami folded corner flap with crisp crease shadow
-    flap_sh = draw_soft_shadow([P(0.555, 0.22), P(0.71, 0.375), P(0.555, 0.375)], S * 0.014, S * 0.012, 85)
-    bg = Image.alpha_composite(bg, flap_sh)
-
-    flap = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    fd = ImageDraw.Draw(flap)
-    fd.polygon([P(0.555, 0.22), P(0.71, 0.375), P(0.585, 0.375), P(0.555, 0.345)], fill=(196, 222, 255, 255))
-    fd.rounded_rectangle([P(0.555, 0.325), P(0.605, 0.375)], radius=S * 0.022, fill=(196, 222, 255, 255))
-    bg = Image.alpha_composite(bg, flap)
-
-    # 3. Signature OpenDesk 4-App Suite Prism Ribbon Bars inside the white sheet
-    # Bold, clean, luminous bars representing Word, Excel, Presentation, PDF — readable even at 16px!
-    bars_layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    bar_d = ImageDraw.Draw(bars_layer)
-    bars = [
-        # (x1, y1, x2, y2, color)
-        (0.275, 0.385, 0.510, 0.442, (27, 101, 216, 255)),   # Word Cobalt Blue
-        (0.275, 0.482, 0.625, 0.539, (22, 134, 82, 255)),    # Excel Emerald Green
-        (0.275, 0.579, 0.575, 0.636, (226, 86, 36, 255)),    # Presentation Saffron-Coral
-        (0.275, 0.676, 0.465, 0.733, (206, 42, 42, 255)),    # PDF Ruby Crimson
+    # 4 precision geometric suite tiles forming an interlocking architectural frame
+    quads = [
+        (0.185, 0.185, 0.475, 0.475, (59, 130, 246, 255)),   # Writer Blue (Top-Left)
+        (0.525, 0.185, 0.815, 0.475, (16, 185, 129, 255)),   # Sheets Emerald (Top-Right)
+        (0.185, 0.525, 0.475, 0.815, (249, 115, 22, 255)),   # Slides Coral-Amber (Bottom-Left)
+        (0.525, 0.525, 0.815, 0.815, (239, 68, 68, 255)),    # PDF Crimson (Bottom-Right)
     ]
-    for x1, y1, x2, y2, col in bars:
-        bar_d.rounded_rectangle([P(x1, y1), P(x2, y2)], radius=S * 0.028, fill=col)
-    bg = Image.alpha_composite(bg, bars_layer)
+    q_sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    qsd = ImageDraw.Draw(q_sh)
+    for x1, y1, x2, y2, _ in quads:
+        qsd.rounded_rectangle([P(x1, y1 + 0.018), P(x2, y2 + 0.018)], radius=S * 0.075, fill=(4, 10, 28, 125))
+    bg = Image.alpha_composite(bg, q_sh.filter(ImageFilter.GaussianBlur(radius=S * 0.024)))
 
-    # 4. Floating 3D Emerald-Teal Precision Badge Jewel on bottom-right corner (adds unmistakable flagship depth!)
-    jewel_cx, jewel_cy, jewel_r = 0.695 * S, 0.695 * S, 0.145 * S
-    jsh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(jsh).ellipse(
-        [jewel_cx - jewel_r, jewel_cy - jewel_r + S * 0.022, jewel_cx + jewel_r, jewel_cy + jewel_r + S * 0.022],
-        fill=(4, 14, 42, 140),
-    )
-    jsh = jsh.filter(ImageFilter.GaussianBlur(radius=S * 0.025))
-    bg = Image.alpha_composite(bg, jsh)
+    qlayer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    qd = ImageDraw.Draw(qlayer)
+    for x1, y1, x2, y2, col in quads:
+        qd.rounded_rectangle([P(x1, y1), P(x2, y2)], radius=S * 0.075, fill=col)
+    bg = Image.alpha_composite(bg, qlayer)
 
-    jewel = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    jpx = jewel.load()
-    x0, y0 = int(jewel_cx - jewel_r - 2), int(jewel_cy - jewel_r - 2)
-    x1, y1 = int(jewel_cx + jewel_r + 2), int(jewel_cy + jewel_r + 2)
-    for y in range(max(0, y0), min(S, y1)):
-        for x in range(max(0, x0), min(S, x1)):
-            dist = math.hypot(x - jewel_cx, y - jewel_cy)
-            if dist <= jewel_r + 1.5:
-                cov = max(0.0, min(1.0, (jewel_r + 0.75 - dist) / 1.5))
-                # Vibrant saffron-amber -> emerald-teal or crisp emerald gradient jewel
-                ny = (y - (jewel_cy - jewel_r)) / (2 * jewel_r)
-                nx = (x - (jewel_cx - jewel_r)) / (2 * jewel_r)
-                t = max(0.0, min(1.0, nx * 0.3 + ny * 0.8))
-                r = int(34 * (1 - t) + 12 * t)
-                g = int(196 * (1 - t) + 122 * t)
-                b = int(118 * (1 - t) + 74 * t)
-                # Specular top-left highlight inside jewel
-                sp = max(0.0, 1.0 - math.hypot((nx - 0.32) * 2.1, (ny - 0.28) * 2.1)) ** 2.2
-                r = min(255, int(r + sp * 95))
-                g = min(255, int(g + sp * 95))
-                b = min(255, int(b + sp * 95))
-                jpx[x, y] = (r, g, b, int(cov * 255))
-    # Crisp white ring & bold vector checkmark inside jewel
-    jd = ImageDraw.Draw(jewel)
-    jd.ellipse(
-        [jewel_cx - jewel_r + S * 0.008, jewel_cy - jewel_r + S * 0.008, jewel_cx + jewel_r - S * 0.008, jewel_cy + jewel_r - S * 0.008],
-        outline=(255, 255, 255, 190),
-        width=max(2, int(S * 0.011)),
-    )
-    chk_pts = [
-        (jewel_cx - jewel_r * 0.42, jewel_cy + jewel_r * 0.02),
-        (jewel_cx - jewel_r * 0.10, jewel_cy + jewel_r * 0.34),
-        (jewel_cx + jewel_r * 0.44, jewel_cy - jewel_r * 0.28),
-    ]
-    jd.line(chk_pts, fill=(255, 255, 255, 255), width=max(3, int(S * 0.036)), joint="curve")
-    # Round line caps on checkmark endpoints
-    cap_r = S * 0.018
-    for px_c, py_c in (chk_pts[0], chk_pts[2]):
-        jd.ellipse([px_c - cap_r, py_c - cap_r, px_c + cap_r, py_c + cap_r], fill=(255, 255, 255, 255))
+    # Central floating luminous OpenDesk "O" diamond/squircle workspace portal
+    core_sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(core_sh).rounded_rectangle([P(0.32, 0.335), P(0.68, 0.695)], radius=S * 0.095, fill=(4, 12, 34, 150))
+    bg = Image.alpha_composite(bg, core_sh.filter(ImageFilter.GaussianBlur(radius=S * 0.026)))
 
-    bg = Image.alpha_composite(bg, jewel)
-
-    # Re-clip cleanly to squircle so no soft blur bleeds outside the rounded square boundary
-    final_alpha = bg.getchannel("A")
-    # Preserve full jewel even where it slightly kisses the edge; clip outside canvas cleanly
-    bg.putalpha(final_alpha)
+    core = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(core)
+    cd.rounded_rectangle([P(0.325, 0.325), P(0.675, 0.675)], radius=S * 0.092, fill=(255, 255, 255, 255))
+    # Subtle slate inner aperture ring (modern "O" mark)
+    cd.rounded_rectangle([P(0.415, 0.415), P(0.585, 0.585)], radius=S * 0.048, fill=(22, 46, 114, 255))
+    # Small precision accent dot in top-right of inner ring
+    cd.ellipse([P(0.545, 0.410), P(0.595, 0.460)], fill=(59, 130, 246, 255))
+    bg = Image.alpha_composite(bg, core)
     return bg
 
 

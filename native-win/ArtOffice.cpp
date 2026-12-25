@@ -653,10 +653,10 @@ static void OpenFileWithDialog() {
     ofn.hwndOwner = g_hwnd;
     ofn.lpstrFilter =
         L"All Office Documents (*.docx;*.xlsx;*.pptx;*.pdf;*.odt;*.csv;*.rtf;*.txt)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md;*.xlsx;*.xls;*.xlsb;*.csv;*.ods;*.pptx;*.ppt;*.pdf\0"
-        L"WordCraft Documents (*.docx;*.odt;*.rtf;*.txt)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md\0"
-        L"GridCraft Spreadsheets (*.xlsx;*.xls;*.csv)\0*.xlsx;*.xls;*.xlsb;*.csv;*.ods\0"
-        L"DeckCraft Presentations (*.pptx;*.ppt)\0*.pptx;*.ppt;*.deckcraft\0"
-        L"PDF Documents (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0";
+        L"OpenDesk Writer Documents (*.docx;*.odt;*.rtf;*.txt)\0*.docx;*.doc;*.odt;*.rtf;*.txt;*.md\0"
+        L"OpenDesk Sheets (*.xlsx;*.xls;*.csv)\0*.xlsx;*.xls;*.xlsb;*.csv;*.ods\0"
+        L"OpenDesk Slides (*.pptx;*.ppt)\0*.pptx;*.ppt;*.deckcraft\0"
+        L"OpenDesk PDF Documents (*.pdf)\0*.pdf\0All Files (*.*)\0*.*\0";
     ofn.lpstrFile = fileBuf;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
@@ -665,7 +665,7 @@ static void OpenFileWithDialog() {
     std::wstring path = fileBuf;
     int idx = EngineIndexForExtension(path);
     if (idx < 0) {
-        MessageBoxW(g_hwnd, L"Unsupported file type. Supported formats: DOCX, ODT, RTF, TXT, XLSX, XLS, CSV, PPTX, PPT, PDF.", L"ArtOffice", MB_ICONWARNING);
+        MessageBoxW(g_hwnd, L"This file format is not supported by OpenDesk. Supported formats: DOCX, ODT, RTF, TXT, XLSX, XLS, CSV, PPTX, PPT, PDF.", L"OpenDesk", MB_ICONWARNING);
         return;
     }
     AddRecentFile(path);
@@ -755,10 +755,10 @@ static void BuildMenus(HWND hwnd) {
     AppendMenuW(hMenu, MF_POPUP, (UINT_PTR)hFile, L"&File");
 
     HMENU hApps = CreatePopupMenu();
-    AppendMenuW(hApps, MF_STRING, ID_MENU_WORD, L"&WordCraft (Documents)");
-    AppendMenuW(hApps, MF_STRING, ID_MENU_GRID, L"&GridCraft (Spreadsheets)");
-    AppendMenuW(hApps, MF_STRING, ID_MENU_DECK, L"&DeckCraft (Presentations)");
-    AppendMenuW(hApps, MF_STRING, ID_MENU_PDF,  L"&PDFCraft (PDF Suite)");
+    AppendMenuW(hApps, MF_STRING, ID_MENU_WORD, L"&OpenDesk Writer (Documents)");
+    AppendMenuW(hApps, MF_STRING, ID_MENU_GRID, L"&OpenDesk Sheets (Spreadsheets)");
+    AppendMenuW(hApps, MF_STRING, ID_MENU_DECK, L"&OpenDesk Slides (Presentations)");
+    AppendMenuW(hApps, MF_STRING, ID_MENU_PDF,  L"&OpenDesk PDF Studio (PDF Suite)");
     AppendMenuW(hApps, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(hApps, MF_STRING, ID_MENU_INSTALL_ALL, L"&Download / Install All Native Apps");
     AppendMenuW(hMenu, MF_POPUP, (UINT_PTR)hApps, L"&Apps");

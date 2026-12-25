@@ -208,9 +208,10 @@ export async function createBlankPptxBytes() {
 }
 
 export async function mountAndroidDeck(pane, initialBytes, signal, opts = {}) {
-  const { fileName = 'Presentation1.pptx', onDirtyChange, onStatusChange, onOpenTools } = opts;
+  const { fileName = 'Presentation1.pptx', isBlankNew, onDirtyChange, onStatusChange, onOpenTools } = opts;
   let deck;
   try {
+    if (!isBlankNew && (!initialBytes || !initialBytes.byteLength)) throw new Error('empty');
     deck = initialBytes && initialBytes.byteLength
       ? await decodePptxBytes(initialBytes, fileName)
       : {
@@ -223,8 +224,11 @@ export async function mountAndroidDeck(pane, initialBytes, signal, opts = {}) {
           ]
         }]
       };
-  } catch {
-    pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card">${ico('presentation', 28)}<strong>Could not open presentation</strong><p>This presentation appears corrupted or uses an unsupported legacy binary format.</p></div></div>`;
+  } catch (err) {
+    const msg = window.formatOpenDeskError?.('deck', err, fileName) || { title: "OpenDesk Slides couldn't open this presentation.", reason: 'The file appears to be corrupted or damaged.' };
+    pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card">${ico('presentation', 28)}<strong>${esc(msg.title)}</strong><p>${esc(msg.reason)}</p><div class="md-empty-btns"><button class="btn btn-p" data-err-open>${ico('folder', 16)} Choose Another File</button><button class="btn" data-err-home>Back to Home</button></div></div></div>`;
+    pane.querySelector('[data-err-open]')?.addEventListener('click', () => window.openLocalFileDialog?.());
+    pane.querySelector('[data-err-home]')?.addEventListener('click', () => window.activateTab?.(null));
     return null;
   }
   if (signal.aborted) return null;

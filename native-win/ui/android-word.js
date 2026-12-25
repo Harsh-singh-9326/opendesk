@@ -229,12 +229,16 @@ export async function exportHtmlToDocxBytes(rootEl, meta = {}) {
 }
 
 export async function mountAndroidWord(pane, initialBytes, signal, opts = {}) {
-  const { fileName = 'Document1.docx', onDirtyChange, onStatusChange, onOpenTools } = opts;
+  const { fileName = 'Document1.docx', isBlankNew, onDirtyChange, onStatusChange, onOpenTools } = opts;
   let initialHtml = '<p></p>';
   try {
+    if (!isBlankNew && (!initialBytes || !initialBytes.byteLength)) throw new Error('empty');
     if (initialBytes && initialBytes.byteLength) initialHtml = await decodeWordToHtml(initialBytes, fileName);
-  } catch {
-    pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card">${ico('fileText', 28)}<strong>Could not open document</strong><p>This document appears corrupted or uses an unsupported format.</p></div></div>`;
+  } catch (err) {
+    const msg = window.formatOpenDeskError?.('word', err, fileName) || { title: "OpenDesk Writer couldn't open this document.", reason: 'The file appears to be corrupted or damaged.' };
+    pane.innerHTML = `<div class="od-ed-ws" style="justify-content:center;padding:24px;"><div class="md-empty-card">${ico('fileText', 28)}<strong>${esc(msg.title)}</strong><p>${esc(msg.reason)}</p><div class="md-empty-btns"><button class="btn btn-p" data-err-open>${ico('folder', 16)} Choose Another File</button><button class="btn" data-err-home>Back to Home</button></div></div></div>`;
+    pane.querySelector('[data-err-open]')?.addEventListener('click', () => window.openLocalFileDialog?.());
+    pane.querySelector('[data-err-home]')?.addEventListener('click', () => window.activateTab?.(null));
     return null;
   }
   if (signal.aborted) return null;

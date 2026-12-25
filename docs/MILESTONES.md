@@ -309,3 +309,23 @@ Addressed user device feedback on `v4.5.0` ("works properly, but looks like emoj
   - `python3 tests/android_manifest.py` & `git diff --check`: passed.
   - `python3 tests/ui/android_reader.py --editors`: passed (`check_scale` across `280px`–`1024px`, `check_reader`, `pdf workflow passed`, `grid passed`, `deck passed`, `word passed`).
 - **Next:** Tag & push `v4.6.0`, verify GitHub Actions `OpenDesk-Android.apk` build triggers cleanly, and have the user test PDF, Excel, Word, and Slides on their Android device.
+
+### 2026-12-24 16:40 UTC — Codex Windows QA — v4.6.0 packaging audit
+
+Claiming Windows host, NSIS, MSIX, portable and updater checks. Build in scratch and keep evidence under dist/audit460/windows. No publication.
+
+### 2026-12-24 16:40 UTC — Codex — Backend QA assignment
+
+Auditing Node services, storage, contracts and web delivery with isolated synthetic data. No deployment.
+
+### 2026-12-24 16:40 UTC — Codex — v4.6.0 production audit
+
+Starting from 31566cf. Independent Windows, backend and Grid checks alongside Android packaging, cross-editor data and UX checks. Run baselines first, then reproduce, repair, rebuild, test and record exclusions in root reports. No publishing.
+
+### 2026-12-25 19:45 UTC — AGY Cross-Platform QA, Branding, Enterprise Integrity & Android Parity Audit
+
+- **Master Logo Redesign:** Replaced legacy `scripts/generate-opendesk-icon.py` and `native-win/ui/opendesk-logo.svg` with the dark-sapphire superellipse emblem and 4 suite quadrants; regenerated `assets/opendesk-app-logo.png`, `native-win/ui/opendesk-logo.png`, `native-win/ui/favicon.ico`, `installer/windows/artoffice.ico`, `installer/windows/wizard-{welcome,header}.bmp`, 43 Microsoft Store PNGs, and added `stage_android_icons()` in `scripts/patch-android-project.py`.
+- **Error Branding & File Safety:** Added `formatOpenDeskError()` in `native-win/ui/index.html` and wired it across `android-pdf.js`, `android-grid.js`, `android-word.js`, `android-deck.js`, and `native-win/ArtOffice.cpp` (`OpenDesk Writer`, `OpenDesk Sheets`, `OpenDesk Slides`, `OpenDesk PDF Studio`), with 0-byte empty file and corrupted file guards that never overwrite source files.
+- **Android Parity:** Added GitHub Releases startup update check (`ignoreUpdatePopup: false` default, `skipUpdateVersion`, offline-safe handling) in `android-bridge.js` & `index.html`, plus dirty-tab `Save & Close` / `Discard` / `Cancel` confirmation and hardware Back `popstate` guard.
+- **Grid & Enterprise Server Fixes:** Fixed quoted sheet ranges, negative `ROUND`/`MOD`, and `AVERAGEIF` blank handling in `android-grid.js`; fixed write mutex locking (`withStateLock`), strict sync input validation (`400`), fail-closed corrupted `state.json` (`500`), relative version-file storage paths, SHA-256 verification on `sync/resolve`, and serialized `AuditLog.append` in `apps/enterprise-server/{server,audit}.js`.
+- **Verified Post-Edit Suite:** `npm test`, `npm run verify:licenses`, `build-windows-launchers.sh`, `makensis`, `phase1a`/`enterprise-phases`/`security-and-shortcuts`/`v4-desktop-ux`, `android_manifest.py`, `android_reader.py --editors`, `tests/ui/e2e_audit.py`, and `git diff --check` all passed after the final code edit.

@@ -439,12 +439,36 @@ def stage_pdf_reader() -> None:
         shutil.copyfile(src_path, office_target / dst_name)
 
 
+def stage_android_icons(main_dir: str) -> None:
+    """Stamp consistent OpenDesk launcher icons into Android mipmap/drawable folders when present."""
+    root = Path(__file__).resolve().parents[1]
+    logo = root / "assets/opendesk-app-logo.png"
+    res_dir = Path(main_dir) / "res"
+    if not logo.is_file() or not res_dir.is_dir():
+        return
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    master = Image.open(logo).convert("RGBA")
+    for pattern, scale_ratio in (("ic_launcher.png", 1.0), ("ic_launcher_round.png", 0.92), ("ic_launcher_foreground.png", 0.68)):
+        for target in res_dir.rglob(pattern):
+            with Image.open(target) as cur:
+                w, h = cur.size
+            canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            sz = max(16, int(min(w, h) * scale_ratio))
+            resized = master.resize((sz, sz), Image.Resampling.LANCZOS)
+            canvas.paste(resized, ((w - sz) // 2, (h - sz) // 2), resized)
+            canvas.save(target, format="PNG", optimize=True)
+
+
 def main() -> None:
     main_dir = find_android_main(sys.argv[1] if len(sys.argv) > 1 else None)
     manifest_path = os.path.join(main_dir, "AndroidManifest.xml")
     if not os.path.isfile(manifest_path):
         raise SystemExit(f"Missing {manifest_path}")
     stage_pdf_reader()
+    stage_android_icons(main_dir)
     patch_manifest(manifest_path)
     patch_main_activity(main_dir)
 

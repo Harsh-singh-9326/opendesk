@@ -93,10 +93,30 @@ export async function createEnterpriseServer(opts = {}) {
     return true;
   }
 
+  let stateLock = Promise.resolve();
+  function withStateLock(fn) {
+    const run = stateLock.then(fn, fn);
+    stateLock = run.then(() => {}, () => {});
+    return run;
+  }
+
+  function isPlainObject(v) {
+    return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  }
+
+  function isValidDocId(id) {
+    return typeof id === 'string' && /^[a-zA-Z0-9._-]{1,128}$/.test(id);
+  }
+
+  function decodeStrictBase64(b64) {
+    if (typeof b64 !== 'string' || b64.length === 0 || b64.length % 4 !== 0) return null;
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return null;
+    const buf = Buffer.from(b64, 'base64');
+    return buf.length > 0 ? buf : null;
+  }
+
   async function loadState() {
-    try {
-      return JSON.parse(await fs.readFile(stateFile, 'utf8'));
-    } catch {
+    if (!fsSync.existsSync(stateFile)) {
       return {
         users: {},
         idp: { oidcIssuer: '', samlEntityId: 'urn:opendesk:enterprise', ldapUrl: '' },
@@ -113,9 +133,19 @@ export async function createEnterpriseServer(opts = {}) {
         ]
       };
     }
+    let parsed;
+    try {
+      parsed = JSON.parse(await fs.readFile(stateFile, 'utf8'));
+    } catch {
+      throw new Error('Enterprise state file is unreadable or corrupt JSON.');
+    }
+    if (!isPlainObject(parsed) || !isPlainObject(parsed.users) || !isPlainObject(parsed.docs) || !isPlainObject(parsed.idp)) {
+      throw new Error('Enterprise state file is incomplete or corrupt.');
+    }
+    return parsed;
   }
   async function saveState(st) {
-    const tmp = `${stateFile}.${process.pid}.${Date.now()}.tmp`;
+    const tmp = `${stateFile}.${process.pid}.${crypto.randomUUID()}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(st, null, 2), { mode: 0o600 });
     await fs.rename(tmp, stateFile);
   }
@@ -417,50 +447,63 @@ export async function createEnterpriseServer(opts = {}) {
         const ctx = await requireAuth(req, res, 'documents:write');
         if (!ctx) return;
         const body = JSON.parse((await readBody(req, 32 * 1024 * 1024)).toString('utf8') || '{}');
-        const docId = String(body.docId || '').replace(/[^a-zA-Z0-9._-]/g, '');
+        if (!isPlainObject(body)) { json(res, 400, { error: 'JSON object body required.' }); return; }
+        if (!isValidDocId(body.docId)) { json(res, 400, { error: 'Valid docId (1-128 chars: a-zA-Z0-9._-) required.' }); return; }
+        if (body.baseVersion !== undefined && (typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0)) {
+          json(res, 400, { error: 'baseVersion must be a non-negative integer.' });
+          return;
+        }
+        const buf = decodeStrictBase64(body.contentBase64);
+        if (!buf) { json(res, 400, { error: 'Valid non-empty base64 contentBase64 required.' }); return; }
+
+        const docId = body.docId;
         const name = String(body.name || 'Document.docx');
-        const baseVersion = Number(body.baseVersion ?? 0);
-        const contentB64 = String(body.contentBase64 || '');
-        if (!docId || !contentB64) { json(res, 400, { error: 'docId and contentBase64 required.' }); return; }
-
-        const buf = Buffer.from(contentB64, 'base64');
+        const baseVersion = body.baseVersion ?? 0;
         const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-        const existing = ctx.st.docs[docId];
-        const userOrg = ctx.user.orgId || 'default';
-        if (existing && (existing.orgId || 'default') !== userOrg && ctx.user.role !== 'admin') {
-          await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'tenant.denied', resource: docId, status: 'denied', ip });
-          json(res, 403, { error: 'Forbidden: document belongs to another organization tenant.' });
-          return;
-        }
-        const currentVersion = existing ? existing.version : 0;
 
-        if (existing && baseVersion !== currentVersion) {
-          await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'sync.conflict', resource: docId, status: 'conflict', ip, details: { baseVersion, currentVersion } });
-          json(res, 409, {
-            conflict: true,
-            docId,
-            serverVersion: currentVersion,
-            serverSha256: existing.sha256,
-            serverUpdatedBy: existing.updatedBy,
-            serverUpdatedAt: existing.updatedAt,
-            clientBaseVersion: baseVersion,
-            resolutions: ['keep_mine', 'keep_server', 'branch_copy']
-          });
-          return;
-        }
-
-        const nextVersion = currentVersion + 1;
-        const verFile = path.join(docsDir, `${docId}_v${nextVersion}.bin`);
-        await fs.writeFile(verFile, buf);
-        const meta = { version: nextVersion, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: new Date().toISOString(), file: verFile };
-        ctx.st.docs[docId] = {
-          docId, name, orgId: existing?.orgId || userOrg, version: nextVersion, sha256, size: buf.length,
-          updatedBy: ctx.email, updatedAt: meta.updatedAt,
-          history: [meta, ...(existing?.history || [])].slice(0, 50)
-        };
-        await saveState(ctx.st);
-        await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'sync.push', resource: docId, ip, details: { version: nextVersion, sha256: sha256.slice(0, 16) } });
-        json(res, 200, { status: 'synced', docId, version: nextVersion, sha256 });
+        const outcome = await withStateLock(async () => {
+          const st = await loadState();
+          const existing = st.docs[docId];
+          const userOrg = ctx.user.orgId || 'default';
+          if (existing && (existing.orgId || 'default') !== userOrg && ctx.user.role !== 'admin') {
+            return { code: 403, audit: { actor: ctx.email, role: ctx.user.role, action: 'tenant.denied', resource: docId, status: 'denied', ip }, payload: { error: 'Forbidden: document belongs to another organization tenant.' } };
+          }
+          const currentVersion = existing ? existing.version : 0;
+          if (existing && baseVersion !== currentVersion) {
+            return {
+              code: 409,
+              audit: { actor: ctx.email, role: ctx.user.role, action: 'sync.conflict', resource: docId, status: 'conflict', ip, details: { baseVersion, currentVersion } },
+              payload: {
+                conflict: true,
+                docId,
+                serverVersion: currentVersion,
+                serverSha256: existing.sha256,
+                serverUpdatedBy: existing.updatedBy,
+                serverUpdatedAt: existing.updatedAt,
+                clientBaseVersion: baseVersion,
+                resolutions: ['keep_mine', 'keep_server', 'branch_copy']
+              }
+            };
+          }
+          const nextVersion = currentVersion + 1;
+          const relFile = `${docId}_v${nextVersion}.bin`;
+          const verFile = path.join(docsDir, relFile);
+          await fs.writeFile(verFile, buf);
+          const meta = { version: nextVersion, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: new Date().toISOString(), file: relFile };
+          st.docs[docId] = {
+            docId, name, orgId: existing?.orgId || userOrg, version: nextVersion, sha256, size: buf.length,
+            updatedBy: ctx.email, updatedAt: meta.updatedAt,
+            history: [meta, ...(existing?.history || [])].slice(0, 50)
+          };
+          await saveState(st);
+          return {
+            code: 200,
+            audit: { actor: ctx.email, role: ctx.user.role, action: 'sync.push', resource: docId, ip, details: { version: nextVersion, sha256: sha256.slice(0, 16) } },
+            payload: { status: 'synced', docId, version: nextVersion, sha256 }
+          };
+        });
+        await audit.append(outcome.audit);
+        json(res, outcome.code, outcome.payload);
         return;
       }
 
@@ -468,52 +511,83 @@ export async function createEnterpriseServer(opts = {}) {
         const ctx = await requireAuth(req, res, 'documents:resolve');
         if (!ctx) return;
         const body = JSON.parse((await readBody(req, 32 * 1024 * 1024)).toString('utf8') || '{}');
-        const docId = String(body.docId || '').replace(/[^a-zA-Z0-9._-]/g, '');
-        const strategy = String(body.strategy || 'branch_copy');
-        const existing = ctx.st.docs[docId];
-        if (!existing) { json(res, 404, { error: 'Document not found' }); return; }
-        const userOrg = ctx.user.orgId || 'default';
-        if ((existing.orgId || 'default') !== userOrg && ctx.user.role !== 'admin') {
-          await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'tenant.denied', resource: docId, status: 'denied', ip });
-          json(res, 403, { error: 'Forbidden: document belongs to another organization tenant.' });
+        if (!isPlainObject(body)) { json(res, 400, { error: 'JSON object body required.' }); return; }
+        if (!isValidDocId(body.docId)) { json(res, 400, { error: 'Valid docId (1-128 chars: a-zA-Z0-9._-) required.' }); return; }
+        const strategy = body.strategy === undefined ? 'branch_copy' : body.strategy;
+        if (strategy !== 'keep_server' && strategy !== 'keep_mine' && strategy !== 'branch_copy') {
+          json(res, 400, { error: 'strategy must be keep_server, keep_mine, or branch_copy.' });
           return;
         }
-
-        if (strategy === 'keep_server') {
-          const buf = await fs.readFile(existing.history[0].file);
-          await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'sync.resolve_keep_server', resource: docId, ip });
-          json(res, 200, { resolved: true, strategy, docId, version: existing.version, contentBase64: buf.toString('base64') });
-          return;
+        const docId = body.docId;
+        let clientBuf = null;
+        if (strategy !== 'keep_server') {
+          clientBuf = decodeStrictBase64(body.contentBase64);
+          if (!clientBuf) { json(res, 400, { error: 'Valid non-empty base64 contentBase64 required.' }); return; }
         }
 
-        const buf = Buffer.from(String(body.contentBase64 || ''), 'base64');
-        const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-        if (strategy === 'branch_copy') {
-          const copyId = `${docId}_conflict_${Date.now()}`;
-          const verFile = path.join(docsDir, `${copyId}_v1.bin`);
-          await fs.writeFile(verFile, buf);
-          const meta = { version: 1, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: new Date().toISOString(), file: verFile };
-          ctx.st.docs[copyId] = { docId: copyId, name: `Conflict Copy - ${existing.name}`, orgId: existing.orgId || userOrg, version: 1, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: meta.updatedAt, history: [meta] };
-          await saveState(ctx.st);
-          await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'sync.resolve_branch_copy', resource: docId, ip, details: { copyId } });
-          json(res, 200, { resolved: true, strategy, docId: copyId, version: 1 });
-          return;
-        }
+        const outcome = await withStateLock(async () => {
+          const st = await loadState();
+          const existing = st.docs[docId];
+          if (!existing) return { code: 404, payload: { error: 'Document not found' } };
+          const userOrg = ctx.user.orgId || 'default';
+          if ((existing.orgId || 'default') !== userOrg && ctx.user.role !== 'admin') {
+            return { code: 403, audit: { actor: ctx.email, role: ctx.user.role, action: 'tenant.denied', resource: docId, status: 'denied', ip }, payload: { error: 'Forbidden: document belongs to another organization tenant.' } };
+          }
 
-        // keep_mine: advance server version cleanly while preserving previous server version in history
-        const nextVersion = existing.version + 1;
-        const verFile = path.join(docsDir, `${docId}_v${nextVersion}.bin`);
-        await fs.writeFile(verFile, buf);
-        const meta = { version: nextVersion, sha256, size: buf.length, updatedBy: ctx.email, updatedAt: new Date().toISOString(), file: verFile };
-        existing.version = nextVersion;
-        existing.sha256 = sha256;
-        existing.size = buf.length;
-        existing.updatedBy = ctx.email;
-        existing.updatedAt = meta.updatedAt;
-        existing.history.unshift(meta);
-        await saveState(ctx.st);
-        await audit.append({ actor: ctx.email, role: ctx.user.role, action: 'sync.resolve_keep_mine', resource: docId, ip, details: { version: nextVersion } });
-        json(res, 200, { resolved: true, strategy, docId, version: nextVersion });
+          if (strategy === 'keep_server') {
+            const headMeta = existing.history && existing.history[0];
+            if (!headMeta) return { code: 500, payload: { error: 'Document version history is missing.' } };
+            const fileName = path.basename(headMeta.file || `${docId}_v${headMeta.version}.bin`);
+            const verPath = path.join(docsDir, fileName);
+            const buf = await fs.readFile(verPath);
+            const actualSha = crypto.createHash('sha256').update(buf).digest('hex');
+            if (headMeta.sha256 && actualSha !== headMeta.sha256) {
+              return { code: 500, payload: { error: 'Stored document bytes failed SHA-256 integrity verification.' } };
+            }
+            return {
+              code: 200,
+              audit: { actor: ctx.email, role: ctx.user.role, action: 'sync.resolve_keep_server', resource: docId, ip },
+              payload: { resolved: true, strategy, docId, version: existing.version, contentBase64: buf.toString('base64') }
+            };
+          }
+
+          const sha256 = crypto.createHash('sha256').update(clientBuf).digest('hex');
+          if (strategy === 'branch_copy') {
+            const copyId = `${docId}_conflict_${Date.now()}`;
+            const relFile = `${copyId}_v1.bin`;
+            const verFile = path.join(docsDir, relFile);
+            await fs.writeFile(verFile, clientBuf);
+            const meta = { version: 1, sha256, size: clientBuf.length, updatedBy: ctx.email, updatedAt: new Date().toISOString(), file: relFile };
+            st.docs[copyId] = { docId: copyId, name: `Conflict Copy - ${existing.name}`, orgId: existing.orgId || userOrg, version: 1, sha256, size: clientBuf.length, updatedBy: ctx.email, updatedAt: meta.updatedAt, history: [meta] };
+            await saveState(st);
+            return {
+              code: 200,
+              audit: { actor: ctx.email, role: ctx.user.role, action: 'sync.resolve_branch_copy', resource: docId, ip, details: { copyId } },
+              payload: { resolved: true, strategy, docId: copyId, version: 1 }
+            };
+          }
+
+          // keep_mine: advance server version cleanly while preserving previous server version in history
+          const nextVersion = existing.version + 1;
+          const relFile = `${docId}_v${nextVersion}.bin`;
+          const verFile = path.join(docsDir, relFile);
+          await fs.writeFile(verFile, clientBuf);
+          const meta = { version: nextVersion, sha256, size: clientBuf.length, updatedBy: ctx.email, updatedAt: new Date().toISOString(), file: relFile };
+          existing.version = nextVersion;
+          existing.sha256 = sha256;
+          existing.size = clientBuf.length;
+          existing.updatedBy = ctx.email;
+          existing.updatedAt = meta.updatedAt;
+          existing.history.unshift(meta);
+          await saveState(st);
+          return {
+            code: 200,
+            audit: { actor: ctx.email, role: ctx.user.role, action: 'sync.resolve_keep_mine', resource: docId, ip, details: { version: nextVersion } },
+            payload: { resolved: true, strategy, docId, version: nextVersion }
+          };
+        });
+        if (outcome.audit) await audit.append(outcome.audit);
+        json(res, outcome.code, outcome.payload);
         return;
       }
 
@@ -565,7 +639,9 @@ export async function createEnterpriseServer(opts = {}) {
           return;
         }
         if (isContents && req.method === 'GET') {
-          const buf = await fs.readFile(doc.history[0].file);
+          const headMeta = doc.history[0];
+          const verPath = path.join(docsDir, path.basename(headMeta.file || `${docId}_v${headMeta.version}.bin`));
+          const buf = await fs.readFile(verPath);
           res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length });
           res.end(buf);
           return;
@@ -573,14 +649,20 @@ export async function createEnterpriseServer(opts = {}) {
         if (isContents && req.method === 'POST') {
           if (!hasPermission(wopiUser.role, 'documents:write')) { json(res, 403, { error: 'Read-only WOPI session' }); return; }
           const buf = await readBody(req, 32 * 1024 * 1024);
-          const nextV = doc.version + 1;
-          const verFile = path.join(docsDir, `${docId}_v${nextV}.bin`);
-          await fs.writeFile(verFile, buf);
-          const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-          const meta = { version: nextV, sha256, size: buf.length, updatedBy: wopiUser.email, updatedAt: new Date().toISOString(), file: verFile };
-          doc.version = nextV; doc.sha256 = sha256; doc.size = buf.length; doc.updatedBy = wopiUser.email; doc.updatedAt = meta.updatedAt;
-          doc.history.unshift(meta);
-          await saveState(st);
+          const nextV = await withStateLock(async () => {
+            const fresh = await loadState();
+            const freshDoc = fresh.docs[docId];
+            const v = freshDoc.version + 1;
+            const relFile = `${docId}_v${v}.bin`;
+            const verFile = path.join(docsDir, relFile);
+            await fs.writeFile(verFile, buf);
+            const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+            const meta = { version: v, sha256, size: buf.length, updatedBy: wopiUser.email, updatedAt: new Date().toISOString(), file: relFile };
+            freshDoc.version = v; freshDoc.sha256 = sha256; freshDoc.size = buf.length; freshDoc.updatedBy = wopiUser.email; freshDoc.updatedAt = meta.updatedAt;
+            freshDoc.history.unshift(meta);
+            await saveState(fresh);
+            return v;
+          });
           await audit.append({ actor: wopiUser.email, role: wopiUser.role, action: 'wopi.put_file', resource: docId, ip, details: { version: nextV } });
           json(res, 200, { ItemVersion: String(nextV) });
           return;
