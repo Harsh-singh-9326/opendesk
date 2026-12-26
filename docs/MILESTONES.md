@@ -336,3 +336,9 @@ Starting from 31566cf. Independent Windows, backend and Grid checks alongside An
 - **Windows Downloads Assistant Popup (`ArtOffice.exe --watch`):** Added zero-CPU `ReadDirectoryChangesW` background watcher in `native-win/ArtOfficeServer.cpp` displaying a non-focus-stealing (`WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) lower-right corner card for newly downloaded PDF/Word/Excel/Presentation files whether OpenDesk is running or not, with `Open in OpenDesk`, `Dismiss`, hover pause, Settings toggle (`#btn-set-dlpopup`), and NSIS `Run`/Uninstall registration.
 - **Faster First-Run Setup:** `native-win/ui/index.html` now kicks off background offline-library downloads immediately while the Terms screen is shown and seamlessly resumes progress in `openSetupWizard`.
 - **Android Update Reliability:** Added one-time `updatePopupMigratedV462` migration in `android-bridge.js` so existing `v4.6.0` Android installs with persisted `ignoreUpdatePopup: true` automatically re-enable update notifications on upgrade, plus a rate-limit-free raw GitHub fallback check for mobile carrier IPs.
+
+### 2026-12-26 20:50 UTC — AGY v4.6.3 Release: Android & Cross-Platform CI/CD Pipeline Fixes
+
+- **Fixed `publish-release.yml` Android APK Release:** Added `tauri-cli` + Gradle package caching, Gradle retry loop (`set -o pipefail` + error log capture), and removed `continue-on-error: true` so `OpenDesk-Android.apk` is reliably built and attached to every GitHub Release.
+- **Fixed `release-cross-platform.yml`:** Migrated from `ubuntu-22.04` + broken `android-actions/setup-android@v3` to `ubuntu-24.04` preinstalled Android SDK/NDK + `npm ci` + Tauri/Gradle cache + retry; added `shell: bash` for `windows-2022` and `--bundles deb` for Linux Tauri builds.
+- **Fixed `windows-release-sign.yml`:** Guarded MinGW fallback compilation on both `x86_64-w64-mingw32-g++` and `x86_64-w64-mingw32-windres` so `windows-latest` no longer fails with exit code `127`.

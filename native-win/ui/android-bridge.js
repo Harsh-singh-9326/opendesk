@@ -199,7 +199,7 @@
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.6.2', installedVersion: bundled ? '4.6.2' : '',
+        key, name, version: '4.6.3', installedVersion: bundled ? '4.6.3' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
@@ -208,7 +208,7 @@
     }));
 
     return {
-      version: '4.6.2',
+      version: '4.6.3',
       engine: 'OpenDesk Android Shell (Tauri v2 + Full Offline Rust Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
@@ -299,7 +299,7 @@
     }
 
     if (p === '/health' || p === '/api/heartbeat') {
-      return jsonResp({ ok: true, version: '4.6.2', hasPending: false });
+      return jsonResp({ ok: true, version: '4.6.3', hasPending: false });
     }
     if (p === '/api/status') {
       return jsonResp(await buildStatus());
@@ -518,7 +518,7 @@
       return jsonResp({ path: 'android://documents', parent: '', entries: await listDocuments(body.showAll) });
     }
     if (p === '/api/self-update/check') {
-      const curVer = '4.6.2';
+      const curVer = '4.6.3';
       const st = getSettings();
       if (st.offlineMode || navigator.onLine === false) {
         return jsonResp({ reachable: false, currentVersion: curVer, availableVersion: curVer, updateAvailable: false });

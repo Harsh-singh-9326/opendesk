@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             target: linux-x86_64
           - os: macos-14
             target: macos-universal
@@ -24,10 +24,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux WebKit dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev
+      - name: Cache Tauri CLI
+        id: cache-tauri-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri*
+          key: tauri-cli-v2-${{ matrix.os }}
       - name: Install Tauri CLI
+        if: steps.cache-tauri-cli.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --version "^2" --locked
       - name: Bundle Offline Rust Office Engines
+        shell: bash
         run: |
           for m in word grid deck pdf; do
             mkdir -p "native-win/ui/modules/$m"
@@ -37,39 +45,88 @@ jobs:
           done
       - name: Build OpenDesk (${{ matrix.target }})
         working-directory: apps/desktop-tauri
+        shell: bash
         run: |
           cargo tauri icon ../../assets/opendesk-app-logo.png
-          cargo tauri build
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            cargo tauri build --bundles deb
+          else
+            cargo tauri build
+          fi
 
   android-build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install offline PDF reader dependencies
+        run: npm ci --ignore-scripts --omit=optional
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
-      - run: cargo install tauri-cli --version "^2" --locked
+          targets: |
+            aarch64-linux-android
+            armv7-linux-androideabi
+            i686-linux-android
+            x86_64-linux-android
+      - name: Configure Android SDK & NDK from runner
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+          NDK_DIR=$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -n1)
+          echo "NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "GRADLE_OPTS=-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g" >> $GITHUB_ENV
+          echo "Found SDK=$SDK NDK=$NDK_DIR"
       - name: Bundle Offline Rust Office Engines for Android
         run: |
           for m in word grid deck pdf; do
             mkdir -p "native-win/ui/modules/$m"
             (curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" || \
-             curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "/tmp/$m.zip") && \
-            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
+             curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "/tmp/$m.zip")
+            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m"
           done
+      - name: Cache Tauri CLI
+        id: cache-tauri-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-v2-ubuntu-24.04
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('apps/desktop-tauri/src-tauri/Cargo.toml') }}
+          restore-keys: gradle-android-
+      - name: Install Tauri CLI
+        if: steps.cache-tauri-cli.outputs.cache-hit != 'true'
+        run: cargo install tauri-cli --version "^2" --locked
       - name: Build OpenDesk Android APK
         working-directory: apps/desktop-tauri
         run: |
+          set -o pipefail
           cargo tauri icon ../../assets/opendesk-app-logo.png
           cargo tauri android init --ci
           python3 ../../scripts/patch-android-project.py
-          cargo tauri android build --apk --debug
+          if ! cargo tauri android build --apk --target aarch64 --debug 2>&1 | tee /tmp/android-build.log; then
+            echo "First Android build attempt failed — retrying once..."
+            if ! cargo tauri android build --apk --target aarch64 --debug 2>&1 | tee /tmp/android-build.log; then
+              ERR_TAIL=$(tail -n 30 /tmp/android-build.log | tr '\n' ' ' | sed 's/%/%25/g')
+              echo "::error::Android APK build failed: $ERR_TAIL"
+              exit 1
+            fi
+          fi
 
   docker-enterprise-server:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Build OpenDesk Enterprise Docker image

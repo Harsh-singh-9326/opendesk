@@ -43,7 +43,7 @@ jobs:
 
       - name: Package Linux .deb (amd64)
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.2' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.3' }}
         run: |
           VER="${TAG_NAME#v}"
           mkdir -p deb-pkg/DEBIAN deb-pkg/opt/opendesk deb-pkg/usr/bin deb-pkg/usr/share/applications
@@ -113,7 +113,6 @@ jobs:
 
   build-android-apk:
     runs-on: ubuntu-24.04
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -152,21 +151,45 @@ jobs:
           for m in word grid deck pdf; do
             mkdir -p "native-win/ui/modules/$m"
             (curl -fsSL --retry 2 "https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/$m.zip" -o "/tmp/$m.zip" || \
-             curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "/tmp/$m.zip" || \
-             curl -fsSL --retry 3 "http://103.135.121.152:8080/packages/$m.zip" -o "/tmp/$m.zip") && \
-            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m" || true
+             curl -fsSL --retry 3 "https://github.com/Harsh-singh-9326/opendesk/releases/download/v4.4.3/$m.zip" -o "/tmp/$m.zip")
+            unzip -q -o "/tmp/$m.zip" -d "native-win/ui/modules/$m"
           done
 
+      - name: Cache Tauri CLI
+        id: cache-tauri-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-v2-ubuntu-24.04
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-android-${{ hashFiles('apps/desktop-tauri/src-tauri/Cargo.toml') }}
+          restore-keys: gradle-android-
+
       - name: Install Tauri CLI
+        if: steps.cache-tauri-cli.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --version "^2" --locked
 
       - name: Generate Android App Icons, Patch 'Open with' Manifest & Build APK
         working-directory: apps/desktop-tauri
         run: |
+          set -o pipefail
           cargo tauri icon ../../assets/opendesk-app-logo.png
           cargo tauri android init --ci
           python3 ../../scripts/patch-android-project.py
-          cargo tauri android build --apk --target aarch64 --debug
+          if ! cargo tauri android build --apk --target aarch64 --debug 2>&1 | tee /tmp/android-build.log; then
+            echo "First Android build attempt failed — retrying once..."
+            if ! cargo tauri android build --apk --target aarch64 --debug 2>&1 | tee /tmp/android-build.log; then
+              ERR_TAIL=$(tail -n 30 /tmp/android-build.log | tr '\n' ' ' | sed 's/%/%25/g')
+              echo "::error::Android APK build failed: $ERR_TAIL"
+              exit 1
+            fi
+          fi
           mkdir -p ../../dist
           APK_PATH=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n1)
           test -n "$APK_PATH"
@@ -181,7 +204,7 @@ jobs:
 
   publish-github-release:
     needs: [build-windows-exe-and-deb, build-windows-msix, build-android-apk]
-    if: ${{ always() && needs.build-windows-exe-and-deb.result == 'success' }}
+    if: ${{ needs.build-windows-exe-and-deb.result == 'success' && needs.build-android-apk.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -192,7 +215,7 @@ jobs:
 
       - name: Flatten Release Assets, Bundle Offline Engine Archives & Compute SHA-256
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.2' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.3' }}
         run: |
           mkdir -p upload-assets
           find release-assets -type f -exec cp {} upload-assets/ \;
@@ -263,18 +286,18 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.2' }}
-          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.2' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.3' }}
+          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.3' }}
           body: |
             ## OpenDesk Suite — Free, Open-Source, Local-First Office Suite
 
             Unifies **Word**, **Excel**, **Presentation**, and **PDF (+ Local OCR)** inside a single native desktop & mobile application with zero ads, zero telemetry, and zero mandatory cloud sign-in.
 
-            ### What's New in `v4.6.2`
-            - **Upgraded Studio OpenDesk Logo:** Evolved the signature cobalt-sapphire squircle, frosted back sheet, folded white document, 4 suite color bars, and emerald checkmark badge with sharper gradients, curved origami fold shadow, and crisp white halo separation across Windows, Microsoft Store MSIX, Web UI SVG, and Android icons.
+            ### What's New in `v4.6.3`
+            - **Reliable Android APK Releases:** Fixed GitHub Actions release pipeline (`publish-release.yml`, `release-cross-platform.yml`, `windows-release-sign.yml`) with Tauri CLI + Gradle caching, Gradle retry logic, `ubuntu-24.04` Android SDK/NDK setup, and strict APK publication gating so `OpenDesk-Android.apk` is always attached to every release.
+            - **Upgraded Studio OpenDesk Logo:** Evolved the signature cobalt-sapphire squircle, frosted back sheet, folded white document, 4 suite color bars, and emerald checkmark badge across Windows, Microsoft Store MSIX, Web UI SVG, and Android icons.
             - **Windows Downloads Assistant Popup (`ArtOffice.exe --watch`):** Lightweight background Downloads watcher (0% idle CPU via `ReadDirectoryChangesW`) displays a sleek lower-right corner card whenever a PDF, Word, Excel, or Presentation file finishes downloading — even when OpenDesk is closed — with 1-click **Open in OpenDesk**, **Dismiss**, and a Settings toggle.
-            - **Faster First-Run Setup:** Offline office libraries now start downloading immediately in the background while the Terms & License screen is shown, eliminating unnecessary wait time.
-            - **Android Update Notification Reliability:** Added automatic migration for upgrades from `v4.6.0` (clearing legacy `ignoreUpdatePopup: true`) plus a rate-limit-free fallback check for shared mobile carrier IPs.
+            - **Faster First-Run Setup & Android Update Migration:** Offline office libraries pre-download immediately during the Terms screen, and Android upgrades automatically migrate legacy `ignoreUpdatePopup: true` settings with a rate-limit-free fallback update check.
 
             ### Included Release Formats
             - **`OpenDesk-Setup.exe`** — Lightweight Windows Online Installer (recommended)
