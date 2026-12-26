@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-static const char*    APP_VERSION_A   = "4.6.1";
+static const char*    APP_VERSION_A   = "4.6.2";
 static const wchar_t* SELF_UPDATE_URL = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/version.json";
 static const wchar_t* GH_RELEASE_LATEST_BASE   = L"https://github.com/Harsh-singh-9326/opendesk/releases/latest/download";
 static const wchar_t* CLOUD_BASE_URL  = L"http://103.135.121.152:8080";
@@ -54,6 +54,9 @@ static const wchar_t* OPENDESK_WND_CLASS = L"OpenDeskMainWindowClass";
 #define WM_APP_FORCE_CLOSE (WM_APP + 1)
 #define WM_APP_FOCUS_WIN   (WM_APP + 2)
 #define WM_APP_RUN_DIALOG  (WM_APP + 3)
+#define WM_APP_DOWNLOAD_NOTIFY (WM_APP + 4)
+
+static void SyncDownloadWatcherAutoStart(bool enabled);
 
 struct UiDialogRequest {
     int kind; // 1 = open file, 2 = save file, 3 = folder
@@ -1998,7 +2001,7 @@ static bool WinHttpRequestEx(
     uc.lpszUrlPath = pathBuf; uc.dwUrlPathLength = 2048;
     if (!WinHttpCrackUrl(fullUrl.c_str(), 0, 0, &uc)) return false;
 
-    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.6.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    HINTERNET hS = WinHttpOpen(L"OpenDesk/4.6.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
     if (!hS) return false;
     HINTERNET hC = WinHttpConnect(hS, host, uc.nPort, 0);
     DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
@@ -2408,6 +2411,7 @@ static std::string BuildStatusJson() {
        << "\"termsAccepted\":" << (ReadSettingStr(L"Legal", L"TermsAccepted", L"0") == "1" ? "true" : "false") << ","
        << "\"firstSetupDone\":" << (ReadSettingStr(L"UI", L"FirstSetupDone", L"0") == "1" ? "true" : "false") << ","
        << "\"confirmClose\":" << (ReadSettingStr(L"UI", L"ConfirmClose", L"1") == "1" ? "true" : "false") << ","
+       << "\"downloadPopup\":" << (ReadSettingStr(L"UI", L"DownloadPopup", L"1") == "1" ? "true" : "false") << ","
        << "\"ignoreUpdatePopup\":" << (ReadSettingStr(L"Updates", L"IgnorePopup", L"0") == "1" ? "true" : "false") << ","
        << "\"skipUpdateVersion\":\"" << JsonEsc(ReadSettingStr(L"Updates", L"SkipVersion", L"")) << "\","
        << "\"offlineMode\":" << (ReadSettingStr(L"Privacy", L"OfflineMode", L"0") == "1" ? "true" : "false") << ","
@@ -3434,6 +3438,7 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         std::string author = JsonGetStr(body, "authorName");
         std::string firstDone = JsonGetStr(body, "firstSetupDone");
         std::string confClose = JsonGetStr(body, "confirmClose");
+        std::string dlPopup = JsonGetStr(body, "downloadPopup");
         std::string ignUpd = JsonGetStr(body, "ignoreUpdatePopup");
         std::string skipVer = JsonGetStr(body, "skipUpdateVersion");
         std::string offlineM = JsonGetStr(body, "offlineMode");
@@ -3449,6 +3454,10 @@ static DWORD WINAPI ClientHandler(LPVOID param) {
         if (!terms.empty()) WriteSettingStr(L"Legal", L"TermsAccepted", terms);
         if (!firstDone.empty()) WriteSettingStr(L"UI", L"FirstSetupDone", firstDone);
         if (!confClose.empty()) WriteSettingStr(L"UI", L"ConfirmClose", confClose);
+        if (!dlPopup.empty()) {
+            WriteSettingStr(L"UI", L"DownloadPopup", dlPopup);
+            SyncDownloadWatcherAutoStart(dlPopup == "1");
+        }
         if (!ignUpd.empty()) WriteSettingStr(L"Updates", L"IgnorePopup", ignUpd);
         if (body.find("\"skipUpdateVersion\"") != std::string::npos) WriteSettingStr(L"Updates", L"SkipVersion", skipVer);
         if (!offlineM.empty()) WriteSettingStr(L"Privacy", L"OfflineMode", offlineM);
@@ -4202,6 +4211,605 @@ static DWORD WINAPI ServerAcceptLoop(LPVOID param) {
     return 0;
 }
 
+// ============================================================================
+// OpenDesk Background Downloads Assistant (--watch)
+// Watches Windows Downloads via ReadDirectoryChangesW (0% idle CPU) and displays
+// a sleek, non-focus-stealing lower-right corner popup to open newly downloaded
+// PDF, Word, Excel, or Presentation files in OpenDesk (running or not).
+// ============================================================================
+
+struct DownloadFileInfo {
+    bool supported = false;
+    const wchar_t* moduleLabel = L"";
+    const wchar_t* badgeText = L"";
+    COLORREF accent = RGB(29, 99, 237);
+};
+
+struct DownloadToastPayload {
+    std::wstring fullPath;
+    std::wstring fileName;
+    std::wstring moduleLabel;
+    std::wstring badgeText;
+    std::wstring sizeText;
+    COLORREF accent = RGB(29, 99, 237);
+};
+
+static const wchar_t* WATCHER_MUTEX_NAME = L"Local\\OpenDesk_DownloadWatcher_Mutex_v1";
+static const wchar_t* WATCHER_STOP_EVENT = L"Local\\OpenDesk_DownloadWatcher_Stop_v1";
+static const wchar_t* WATCHER_HOST_CLASS = L"OpenDeskDownloadWatchHost";
+static const wchar_t* WATCHER_TOAST_CLASS = L"OpenDeskDownloadToastCard";
+
+static HWND g_watchHostWnd = nullptr;
+static HWND g_activeToastWnd = nullptr;
+static HANDLE g_watchStopEvent = nullptr;
+
+static DownloadFileInfo ClassifyDownloadFileW(const std::wstring& fullPath) {
+    DownloadFileInfo info{};
+    size_t slash = fullPath.find_last_of(L"\\/");
+    std::wstring base = (slash != std::wstring::npos) ? fullPath.substr(slash + 1) : fullPath;
+    if (base.empty() || base[0] == L'.' || base.rfind(L"~$", 0) == 0) return info;
+    size_t dot = base.find_last_of(L'.');
+    if (dot == std::wstring::npos) return info;
+    std::wstring ext = base.substr(dot);
+    for (auto& c : ext) c = (wchar_t)towlower(c);
+    if (ext == L".crdownload" || ext == L".part" || ext == L".tmp" || ext == L".opdownload" || ext == L".download") {
+        return info;
+    }
+    if (ext == L".pdf") {
+        return { true, L"PDF Document", L"PDF", RGB(220, 38, 38) };
+    }
+    if (ext == L".docx" || ext == L".doc" || ext == L".odt" || ext == L".rtf" || ext == L".txt" || ext == L".md" || ext == L".wordcraft") {
+        return { true, L"Word Document", L"WORD", RGB(37, 99, 235) };
+    }
+    if (ext == L".xlsx" || ext == L".xls" || ext == L".csv" || ext == L".tsv" || ext == L".ods" || ext == L".gridcraft") {
+        return { true, L"Excel Spreadsheet", L"EXCEL", RGB(16, 154, 94) };
+    }
+    if (ext == L".pptx" || ext == L".ppt" || ext == L".odp" || ext == L".potx" || ext == L".ppsx" || ext == L".deckcraft") {
+        return { true, L"Presentation", L"SLIDES", RGB(234, 88, 12) };
+    }
+    return info;
+}
+
+static std::wstring GetDownloadsDirW() {
+    typedef HRESULT (WINAPI *PFN_SHGetKnownFolderPath)(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
+    HMODULE hShell = GetModuleHandleW(L"shell32.dll");
+    if (!hShell) hShell = LoadLibraryW(L"shell32.dll");
+    if (hShell) {
+        auto pfn = (PFN_SHGetKnownFolderPath)GetProcAddress(hShell, "SHGetKnownFolderPath");
+        if (pfn) {
+            static const GUID kDownloads = { 0x374DE290, 0x123F, 0x4565, { 0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B } };
+            PWSTR out = nullptr;
+            if (SUCCEEDED(pfn(kDownloads, 0, nullptr, &out)) && out) {
+                std::wstring res(out);
+                CoTaskMemFree(out);
+                if (!res.empty()) return res;
+            }
+        }
+    }
+    wchar_t prof[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"USERPROFILE", prof, MAX_PATH) > 0) {
+        return std::wstring(prof) + L"\\Downloads";
+    }
+    return L"";
+}
+
+static std::wstring FormatHumanSizeW(ULONGLONG bytes) {
+    wchar_t buf[64] = {};
+    if (bytes >= 1024ULL * 1024ULL) {
+        swprintf(buf, 64, L"%.1f MB", (double)bytes / (1024.0 * 1024.0));
+    } else if (bytes >= 1024ULL) {
+        swprintf(buf, 64, L"%llu KB", (unsigned long long)((bytes + 512) / 1024));
+    } else {
+        swprintf(buf, 64, L"%llu B", (unsigned long long)bytes);
+    }
+    return buf;
+}
+
+static void SyncDownloadWatcherAutoStart(bool enabled) {
+    if (IsRunningInMsixContainer() || g_exeDir.empty()) return;
+    std::wstring watchCmd = L"\"" + g_exeDir + L"\\ArtOffice.exe\" --watch";
+    if (enabled) {
+        RegSetStrHKCU(L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"OpenDeskDownloadAssistant", watchCmd);
+        HANDLE hCheck = OpenMutexW(SYNCHRONIZE, FALSE, WATCHER_MUTEX_NAME);
+        if (hCheck) {
+            CloseHandle(hCheck);
+            return; // Already running
+        }
+        STARTUPINFOW si{}; si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        std::vector<wchar_t> cmdBuf(watchCmd.begin(), watchCmd.end());
+        cmdBuf.push_back(0);
+        if (CreateProcessW(nullptr, cmdBuf.data(), nullptr, nullptr, FALSE, DETACHED_PROCESS, nullptr, g_exeDir.c_str(), &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    } else {
+        HKEY hKey = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
+            RegDeleteValueW(hKey, L"OpenDeskDownloadAssistant");
+            RegCloseKey(hKey);
+        }
+        HANDLE hStop = OpenEventW(EVENT_MODIFY_STATE, FALSE, WATCHER_STOP_EVENT);
+        if (hStop) {
+            SetEvent(hStop);
+            CloseHandle(hStop);
+        }
+    }
+}
+
+static void LaunchOpenDeskForFile(const std::wstring& fullPath) {
+    if (g_exeDir.empty() || fullPath.empty()) return;
+    std::wstring cmd = L"\"" + g_exeDir + L"\\ArtOffice.exe\" \"" + fullPath + L"\"";
+    STARTUPINFOW si{}; si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+    buf.push_back(0);
+    if (CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, 0, nullptr, g_exeDir.c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+}
+
+struct ToastState {
+    DownloadToastPayload data;
+    int dpi = 96;
+    int targetY = 0;
+    int startY = 0;
+    int animStep = 0;
+    int idleTicks = 0;
+    bool mouseInside = false;
+    int hoverBtn = 0; // 1 = open, 2 = dismiss, 3 = closeX
+    RECT rcOpen{};
+    RECT rcDismiss{};
+    RECT rcClose{};
+    HICON hAppIcon = nullptr;
+};
+
+static int ScaleDpi(int px, int dpi) { return MulDiv(px, dpi, 96); }
+
+static void FillRoundRectGdi(HDC hdc, const RECT& rc, int r, COLORREF fill, COLORREF border, bool hasBorder) {
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = hasBorder ? CreatePen(PS_SOLID, 1, border) : (HPEN)GetStockObject(NULL_PEN);
+    HGDIOBJ oldBr = SelectObject(hdc, br);
+    HGDIOBJ oldPen = SelectObject(hdc, pen);
+    RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, r, r);
+    SelectObject(hdc, oldPen);
+    SelectObject(hdc, oldBr);
+    if (hasBorder) DeleteObject(pen);
+    DeleteObject(br);
+}
+
+static LRESULT CALLBACK DownloadToastWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* st = reinterpret_cast<ToastState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    switch (msg) {
+        case WM_NCCREATE: {
+            auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+            return TRUE;
+        }
+        case WM_CREATE: {
+            if (st) {
+                HDC hdc = GetDC(hwnd);
+                st->dpi = hdc ? GetDeviceCaps(hdc, LOGPIXELSX) : 96;
+                if (hdc) ReleaseDC(hwnd, hdc);
+                st->hAppIcon = (HICON)LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON,
+                    ScaleDpi(20, st->dpi), ScaleDpi(20, st->dpi), LR_DEFAULTCOLOR);
+                // Windows 11 native rounded corners via dynamic DwmSetWindowAttribute
+                HMODULE hDwm = LoadLibraryW(L"dwmapi.dll");
+                if (hDwm) {
+                    typedef HRESULT (WINAPI *PFN_DwmSetWindowAttribute)(HWND, DWORD, LPCVOID, DWORD);
+                    auto pDwm = (PFN_DwmSetWindowAttribute)GetProcAddress(hDwm, "DwmSetWindowAttribute");
+                    if (pDwm) {
+                        DWORD cornerPref = 2; // DWMWCP_ROUND
+                        pDwm(hwnd, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, &cornerPref, sizeof(cornerPref));
+                    }
+                    FreeLibrary(hDwm);
+                }
+                SetLayeredWindowAttributes(hwnd, 0, 20, LWA_ALPHA);
+                SetTimer(hwnd, 1, 16, nullptr);  // Smooth slide-up + fade-in
+                SetTimer(hwnd, 2, 500, nullptr); // 12s auto-dismiss countdown (pauses on hover)
+            }
+            return 0;
+        }
+        case WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE;
+        case WM_TIMER: {
+            if (!st) return 0;
+            if (wp == 1) {
+                st->animStep++;
+                const int totalSteps = 10;
+                double t = std::min(1.0, (double)st->animStep / totalSteps);
+                double ease = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+                int curY = st->startY + (int)((st->targetY - st->startY) * ease);
+                RECT wr{}; GetWindowRect(hwnd, &wr);
+                SetWindowPos(hwnd, HWND_TOPMOST, wr.left, curY, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+                BYTE alpha = (BYTE)(20 + (int)(235 * ease));
+                SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+                if (st->animStep >= totalSteps) KillTimer(hwnd, 1);
+            } else if (wp == 2) {
+                if (!st->mouseInside) {
+                    st->idleTicks++;
+                    if (st->idleTicks >= 24) { // 24 * 500ms = 12s
+                        DestroyWindow(hwnd);
+                    }
+                }
+            }
+            return 0;
+        }
+        case WM_MOUSEMOVE: {
+            if (!st) return 0;
+            if (!st->mouseInside) {
+                st->mouseInside = true;
+                st->idleTicks = 0;
+                TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
+                TrackMouseEvent(&tme);
+            }
+            POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
+            int nextHover = 0;
+            if (PtInRect(&st->rcOpen, pt)) nextHover = 1;
+            else if (PtInRect(&st->rcDismiss, pt)) nextHover = 2;
+            else if (PtInRect(&st->rcClose, pt)) nextHover = 3;
+            if (nextHover != st->hoverBtn) {
+                st->hoverBtn = nextHover;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            SetCursor(LoadCursorW(nullptr, nextHover ? IDC_HAND : IDC_ARROW));
+            return 0;
+        }
+        case WM_MOUSELEAVE: {
+            if (st) {
+                st->mouseInside = false;
+                if (st->hoverBtn != 0) {
+                    st->hoverBtn = 0;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+            }
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            if (!st) return 0;
+            POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
+            if (PtInRect(&st->rcClose, pt) || PtInRect(&st->rcDismiss, pt)) {
+                DestroyWindow(hwnd);
+            } else {
+                // Clicking "Open in OpenDesk" or the file body opens the downloaded file
+                std::wstring pathCopy = st->data.fullPath;
+                DestroyWindow(hwnd);
+                LaunchOpenDeskForFile(pathCopy);
+            }
+            return 0;
+        }
+        case WM_PAINT: {
+            PAINTSTRUCT ps{};
+            HDC hdc = BeginPaint(hwnd, &ps);
+            if (st && hdc) {
+                RECT rc{}; GetClientRect(hwnd, &rc);
+                int w = rc.right - rc.left;
+                int h = rc.bottom - rc.top;
+                int d = st->dpi;
+                auto S = [d](int v) { return ScaleDpi(v, d); };
+
+                HDC mem = CreateCompatibleDC(hdc);
+                HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
+                HGDIOBJ oldBmp = SelectObject(mem, bmp);
+                SetBkMode(mem, TRANSPARENT);
+
+                // Card background & crisp border
+                HBRUSH bgBr = CreateSolidBrush(RGB(255, 255, 255));
+                FillRect(mem, &rc, bgBr);
+                DeleteObject(bgBr);
+                HPEN bPen = CreatePen(PS_SOLID, 1, RGB(214, 224, 238));
+                HGDIOBJ oldP = SelectObject(mem, bPen);
+                HGDIOBJ oldB = SelectObject(mem, GetStockObject(NULL_BRUSH));
+                Rectangle(mem, 0, 0, w, h);
+                SelectObject(mem, oldB);
+                SelectObject(mem, oldP);
+                DeleteObject(bPen);
+
+                // Colored left accent stripe
+                RECT stripe{ 0, 0, S(5), h };
+                HBRUSH accBr = CreateSolidBrush(st->data.accent);
+                FillRect(mem, &stripe, accBr);
+                DeleteObject(accBr);
+
+                // Embedded OpenDesk app icon
+                int padL = S(18);
+                int topY = S(13);
+                if (st->hAppIcon) {
+                    DrawIconEx(mem, padL, topY, st->hAppIcon, S(20), S(20), 0, nullptr, DI_NORMAL);
+                }
+
+                HFONT fBrand = CreateFontW(-S(12), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+                HFONT fBadge = CreateFontW(-S(10), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+                HFONT fFile  = CreateFontW(-S(14), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+                HFONT fSub   = CreateFontW(-S(12), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+                HFONT fBtn   = CreateFontW(-S(12), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+
+                // Header: "OpenDesk" + colored format pill
+                SelectObject(mem, fBrand);
+                SetTextColor(mem, RGB(71, 85, 105));
+                RECT rcBrand{ padL + S(26), topY + S(1), padL + S(98), topY + S(20) };
+                DrawTextW(mem, L"OpenDesk", -1, &rcBrand, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+                RECT rcPill{ padL + S(96), topY + S(1), padL + S(148), topY + S(20) };
+                FillRoundRectGdi(mem, rcPill, S(8), st->data.accent, st->data.accent, false);
+                SelectObject(mem, fBadge);
+                SetTextColor(mem, RGB(255, 255, 255));
+                DrawTextW(mem, st->data.badgeText.c_str(), -1, &rcPill, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+                // Close '×' button top-right
+                st->rcClose = { w - S(34), S(10), w - S(10), S(34) };
+                if (st->hoverBtn == 3) {
+                    FillRoundRectGdi(mem, st->rcClose, S(6), RGB(241, 245, 249), RGB(241, 245, 249), false);
+                }
+                SelectObject(mem, fFile);
+                SetTextColor(mem, st->hoverBtn == 3 ? RGB(15, 23, 42) : RGB(100, 116, 139));
+                DrawTextW(mem, L"\u00D7", -1, &st->rcClose, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+                // Downloaded filename
+                SelectObject(mem, fFile);
+                SetTextColor(mem, RGB(15, 23, 42));
+                RECT rcFile{ padL, S(42), w - S(16), S(64) };
+                DrawTextW(mem, st->data.fileName.c_str(), -1, &rcFile, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                // Subtitle: module type + file size
+                SelectObject(mem, fSub);
+                SetTextColor(mem, RGB(100, 116, 139));
+                std::wstring sub = st->data.moduleLabel + L" \u00B7 " + st->data.sizeText + L" \u00B7 Downloaded";
+                RECT rcSub{ padL, S(65), w - S(16), S(84) };
+                DrawTextW(mem, sub.c_str(), -1, &rcSub, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                // Action buttons row
+                int btnY = S(94);
+                int btnH = S(32);
+                st->rcOpen = { padL, btnY, padL + S(156), btnY + btnH };
+                st->rcDismiss = { padL + S(166), btnY, padL + S(246), btnY + btnH };
+
+                COLORREF openBg = (st->hoverBtn == 1) ? RGB(21, 79, 204) : RGB(29, 99, 237);
+                FillRoundRectGdi(mem, st->rcOpen, S(8), openBg, openBg, false);
+                SelectObject(mem, fBtn);
+                SetTextColor(mem, RGB(255, 255, 255));
+                DrawTextW(mem, L"Open in OpenDesk", -1, &st->rcOpen, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+                COLORREF disBg = (st->hoverBtn == 2) ? RGB(226, 232, 240) : RGB(241, 245, 249);
+                FillRoundRectGdi(mem, st->rcDismiss, S(8), disBg, RGB(214, 224, 238), true);
+                SetTextColor(mem, RGB(51, 65, 85));
+                DrawTextW(mem, L"Dismiss", -1, &st->rcDismiss, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+                BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+
+                DeleteObject(fBrand);
+                DeleteObject(fBadge);
+                DeleteObject(fFile);
+                DeleteObject(fSub);
+                DeleteObject(fBtn);
+                SelectObject(mem, oldBmp);
+                DeleteObject(bmp);
+                DeleteDC(mem);
+            }
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_DESTROY: {
+            if (g_activeToastWnd == hwnd) g_activeToastWnd = nullptr;
+            if (st) {
+                if (st->hAppIcon) DestroyIcon(st->hAppIcon);
+                delete st;
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            }
+            return 0;
+        }
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void ShowDownloadToastCard(const DownloadToastPayload& payload) {
+    if (g_activeToastWnd && IsWindow(g_activeToastWnd)) {
+        DestroyWindow(g_activeToastWnd);
+        g_activeToastWnd = nullptr;
+    }
+    RECT wa{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    HDC hdc = GetDC(nullptr);
+    int dpi = hdc ? GetDeviceCaps(hdc, LOGPIXELSX) : 96;
+    if (hdc) ReleaseDC(nullptr, hdc);
+
+    int w = ScaleDpi(372, dpi);
+    int h = ScaleDpi(138, dpi);
+    int margin = ScaleDpi(16, dpi);
+    int x = wa.right - w - margin;
+    int targetY = wa.bottom - h - margin;
+    int startY = targetY + ScaleDpi(24, dpi);
+
+    auto* st = new ToastState();
+    st->data = payload;
+    st->dpi = dpi;
+    st->targetY = targetY;
+    st->startY = startY;
+
+    HWND hwnd = CreateWindowExW(
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+        WATCHER_TOAST_CLASS, L"OpenDesk Download",
+        WS_POPUP,
+        x, startY, w, h,
+        nullptr, nullptr, GetModuleHandleW(nullptr), st);
+    if (!hwnd) {
+        delete st;
+        return;
+    }
+    g_activeToastWnd = hwnd;
+    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    UpdateWindow(hwnd);
+}
+
+static LRESULT CALLBACK WatchHostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_APP_DOWNLOAD_NOTIFY) {
+        auto* p = reinterpret_cast<DownloadToastPayload*>(lp);
+        if (p) {
+            if (ReadSettingStr(L"UI", L"DownloadPopup", L"1") == "1") {
+                ShowDownloadToastCard(*p);
+            }
+            delete p;
+        }
+        return 0;
+    }
+    if (msg == WM_CLOSE || msg == WM_DESTROY) {
+        if (g_activeToastWnd && IsWindow(g_activeToastWnd)) DestroyWindow(g_activeToastWnd);
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+struct SeenDownload {
+    std::wstring key;
+    ULONGLONG size = 0;
+    DWORD writeLow = 0;
+};
+
+static DWORD WINAPI DownloadWatcherThread(LPVOID) {
+    std::wstring dlDir = GetDownloadsDirW();
+    if (dlDir.empty() || !FileExistsW(dlDir)) return 0;
+
+    HANDLE hDir = CreateFileW(
+        dlDir.c_str(), FILE_LIST_DIRECTORY,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
+    if (hDir == INVALID_HANDLE_VALUE) return 0;
+
+    HANDLE hDirEv = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    std::vector<BYTE> buffer(64 * 1024);
+    std::vector<SeenDownload> seen;
+
+    while (WaitForSingleObject(g_watchStopEvent, 0) != WAIT_OBJECT_0) {
+        OVERLAPPED ov{};
+        ov.hEvent = hDirEv;
+        ResetEvent(hDirEv);
+        DWORD bytesRet = 0;
+        BOOL ok = ReadDirectoryChangesW(
+            hDir, buffer.data(), (DWORD)buffer.size(), FALSE,
+            FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
+            &bytesRet, &ov, nullptr);
+        if (!ok && GetLastError() != ERROR_IO_PENDING) {
+            Sleep(1000);
+            continue;
+        }
+        HANDLE waits[2] = { hDirEv, g_watchStopEvent };
+        DWORD wr = WaitForMultipleObjects(2, waits, FALSE, INFINITE);
+        if (wr == WAIT_OBJECT_0 + 1) {
+            CancelIo(hDir);
+            break;
+        }
+        if (wr != WAIT_OBJECT_0 || !GetOverlappedResult(hDir, &ov, &bytesRet, FALSE) || bytesRet == 0) {
+            continue;
+        }
+
+        if (ReadSettingStr(L"UI", L"DownloadPopup", L"1") != "1") continue;
+
+        BYTE* ptr = buffer.data();
+        for (;;) {
+            auto* fni = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(ptr);
+            if (fni->Action == FILE_ACTION_ADDED || fni->Action == FILE_ACTION_RENAMED_NEW_NAME || fni->Action == FILE_ACTION_MODIFIED) {
+                std::wstring rel(fni->FileName, fni->FileNameLength / sizeof(wchar_t));
+                std::wstring full = dlDir + L"\\" + rel;
+                DownloadFileInfo info = ClassifyDownloadFileW(full);
+                if (info.supported) {
+                    // Wait briefly until browser finishes flushing & releasing exclusive lock
+                    ULONGLONG fsize = 0;
+                    DWORD writeLow = 0;
+                    bool ready = false;
+                    for (int attempt = 0; attempt < 6; ++attempt) {
+                        if (WaitForSingleObject(g_watchStopEvent, 350) == WAIT_OBJECT_0) break;
+                        WIN32_FILE_ATTRIBUTE_DATA fad{};
+                        if (!GetFileAttributesExW(full.c_str(), GetFileExInfoStandard, &fad)) continue;
+                        if (fad.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) break;
+                        ULONGLONG sz = (((ULONGLONG)fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+                        if (sz == 0) continue;
+                        HANDLE hf = CreateFileW(full.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                        if (hf != INVALID_HANDLE_VALUE) {
+                            CloseHandle(hf);
+                            fsize = sz;
+                            writeLow = fad.ftLastWriteTime.dwLowDateTime;
+                            ready = true;
+                            break;
+                        }
+                    }
+                    if (ready && g_watchHostWnd) {
+                        std::wstring norm = full;
+                        for (auto& c : norm) c = (wchar_t)towlower(c);
+                        bool dup = false;
+                        for (const auto& s : seen) {
+                            if (s.key == norm && s.size == fsize && s.writeLow == writeLow) { dup = true; break; }
+                        }
+                        if (!dup) {
+                            seen.push_back({ norm, fsize, writeLow });
+                            if (seen.size() > 32) seen.erase(seen.begin());
+                            auto* payload = new DownloadToastPayload();
+                            payload->fullPath = full;
+                            payload->fileName = rel;
+                            payload->moduleLabel = info.moduleLabel;
+                            payload->badgeText = info.badgeText;
+                            payload->sizeText = FormatHumanSizeW(fsize);
+                            payload->accent = info.accent;
+                            PostMessageW(g_watchHostWnd, WM_APP_DOWNLOAD_NOTIFY, 0, reinterpret_cast<LPARAM>(payload));
+                        }
+                    }
+                }
+            }
+            if (fni->NextEntryOffset == 0) break;
+            ptr += fni->NextEntryOffset;
+        }
+    }
+    CloseHandle(hDirEv);
+    CloseHandle(hDir);
+    if (g_watchHostWnd) PostMessageW(g_watchHostWnd, WM_CLOSE, 0, 0);
+    return 0;
+}
+
+static int RunDownloadWatcherMode(HINSTANCE hInst) {
+    if (ReadSettingStr(L"UI", L"DownloadPopup", L"1") != "1") return 0;
+
+    HANDLE hWatchMutex = CreateMutexW(nullptr, TRUE, WATCHER_MUTEX_NAME);
+    if (!hWatchMutex || GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (hWatchMutex) CloseHandle(hWatchMutex);
+        return 0;
+    }
+
+    g_watchStopEvent = CreateEventW(nullptr, TRUE, FALSE, WATCHER_STOP_EVENT);
+    if (g_watchStopEvent) ResetEvent(g_watchStopEvent);
+
+    WNDCLASSEXW wch{ sizeof(wch) };
+    wch.lpfnWndProc = WatchHostWndProc;
+    wch.hInstance = hInst;
+    wch.lpszClassName = WATCHER_HOST_CLASS;
+    RegisterClassExW(&wch);
+
+    WNDCLASSEXW wct{ sizeof(wct) };
+    wct.lpfnWndProc = DownloadToastWndProc;
+    wct.hInstance = hInst;
+    wct.lpszClassName = WATCHER_TOAST_CLASS;
+    wct.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    RegisterClassExW(&wct);
+
+    g_watchHostWnd = CreateWindowExW(0, WATCHER_HOST_CLASS, L"OpenDesk Downloads Assistant", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, hInst, nullptr);
+    HANDLE hThread = CreateThread(nullptr, 0, DownloadWatcherThread, nullptr, 0, nullptr);
+
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    if (g_watchStopEvent) SetEvent(g_watchStopEvent);
+    if (hThread) {
+        WaitForSingleObject(hThread, 2000);
+        CloseHandle(hThread);
+    }
+    if (g_watchStopEvent) CloseHandle(g_watchStopEvent);
+    CloseHandle(hWatchMutex);
+    return 0;
+}
+
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     // Dedicated Windows Taskbar AppUserModelID (never grouped under Microsoft Edge!)
     SetCurrentProcessExplicitAppUserModelID(L"OpenDesk.OfficeSuite.Desktop");
@@ -4233,9 +4841,30 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     wchar_t localApp[MAX_PATH] = {};
     SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, localApp);
     g_dataDir    = std::wstring(localApp) + L"\\ArtOffice";
+
+    // Lightweight background Downloads Assistant mode (--watch): zero WebView2, zero TCP port!
+    {
+        int wArgc = 0;
+        LPWSTR* wArgv = CommandLineToArgvW(GetCommandLineW(), &wArgc);
+        bool isWatchMode = false;
+        if (wArgv) {
+            for (int i = 1; i < wArgc; ++i) {
+                if (_wcsicmp(wArgv[i], L"--watch") == 0) { isWatchMode = true; break; }
+            }
+            LocalFree(wArgv);
+        }
+        if (isWatchMode) {
+            int rc = RunDownloadWatcherMode(hInst);
+            DeleteCriticalSection(&g_lock);
+            OleUninitialize();
+            return rc;
+        }
+    }
+
     g_modulesDir = g_dataDir + L"\\modules";
     EnsureDirRecursive(g_modulesDir);
     EnsureDirRecursive(GetBackupDirW());
+    SyncDownloadWatcherAutoStart(ReadSettingStr(L"UI", L"DownloadPopup", L"1") == "1");
 
     wchar_t commonApp[MAX_PATH] = {};
     if (SHGetFolderPathW(nullptr, CSIDL_COMMON_APPDATA, nullptr, 0, commonApp) == S_OK) {

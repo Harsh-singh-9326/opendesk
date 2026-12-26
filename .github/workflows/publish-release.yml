@@ -43,7 +43,7 @@ jobs:
 
       - name: Package Linux .deb (amd64)
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.1' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.2' }}
         run: |
           VER="${TAG_NAME#v}"
           mkdir -p deb-pkg/DEBIAN deb-pkg/opt/opendesk deb-pkg/usr/bin deb-pkg/usr/share/applications
@@ -192,7 +192,7 @@ jobs:
 
       - name: Flatten Release Assets, Bundle Offline Engine Archives & Compute SHA-256
         env:
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.1' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.2' }}
         run: |
           mkdir -p upload-assets
           find release-assets -type f -exec cp {} upload-assets/ \;
@@ -263,18 +263,18 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.1' }}
-          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.1' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.2' }}
+          name: OpenDesk Suite ${{ github.ref_type == 'tag' && github.ref_name || 'v4.6.2' }}
           body: |
             ## OpenDesk Suite — Free, Open-Source, Local-First Office Suite
 
             Unifies **Word**, **Excel**, **Presentation**, and **PDF (+ Local OCR)** inside a single native desktop & mobile application with zero ads, zero telemetry, and zero mandatory cloud sign-in.
 
-            ### What's New in `v4.6.1`
-            - **Redesigned Master Brand Logo:** New dark-sapphire superellipse emblem with 4 suite quadrants (Writer, Sheets, Slides, PDF) synced across Windows launchers/installers, Microsoft Store MSIX assets, Web UI SVG/favicon, and Android launcher icons.
-            - **Unified OpenDesk Error Branding & File Protection:** Replaced legacy `GridCraft`/`WordCraft`/`DeckCraft`/`PDFCraft`/`ArtOffice` dialogs and unbranded PDF error cards with `formatOpenDeskError()` across Windows and Android; empty and corrupted files fail cleanly with actionable reasons and never overwrite original files.
-            - **Android Update Notifications & Unsaved-Changes Guard:** Added startup GitHub Releases update popup on Android (`Update`, `Remind Me Later`, `Skip`, `Ignore`, offline-safe) plus `Save & Close` / `Discard` / `Cancel` confirmation on tab close and Android Back navigation when documents have unsaved edits.
-            - **Spreadsheet Formula & Enterprise Integrity Fixes:** Fixed quoted cross-sheet ranges, negative `ROUND`/`MOD`, and `AVERAGEIF` blank handling in Android Sheets; hardened Enterprise Server with serialized state/audit writes, strict sync validation, relative version-byte paths, and SHA-256 verification on restore/resolve.
+            ### What's New in `v4.6.2`
+            - **Upgraded Studio OpenDesk Logo:** Evolved the signature cobalt-sapphire squircle, frosted back sheet, folded white document, 4 suite color bars, and emerald checkmark badge with sharper gradients, curved origami fold shadow, and crisp white halo separation across Windows, Microsoft Store MSIX, Web UI SVG, and Android icons.
+            - **Windows Downloads Assistant Popup (`ArtOffice.exe --watch`):** Lightweight background Downloads watcher (0% idle CPU via `ReadDirectoryChangesW`) displays a sleek lower-right corner card whenever a PDF, Word, Excel, or Presentation file finishes downloading — even when OpenDesk is closed — with 1-click **Open in OpenDesk**, **Dismiss**, and a Settings toggle.
+            - **Faster First-Run Setup:** Offline office libraries now start downloading immediately in the background while the Terms & License screen is shown, eliminating unnecessary wait time.
+            - **Android Update Notification Reliability:** Added automatic migration for upgrades from `v4.6.0` (clearing legacy `ignoreUpdatePopup: true`) plus a rate-limit-free fallback check for shared mobile carrier IPs.
 
             ### Included Release Formats
             - **`OpenDesk-Setup.exe`** — Lightweight Windows Online Installer (recommended)

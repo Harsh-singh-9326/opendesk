@@ -233,6 +233,7 @@ def test_android_update_and_exit_guard(browser, url):
     # Offline network failure must not throw or show popup
     page.unroute('https://api.github.com/**')
     page.route('https://api.github.com/**', lambda route: route.abort('internetdisconnected'))
+    page.route('https://raw.githubusercontent.com/**', lambda route: route.abort('internetdisconnected'))
     res_off = page.evaluate("async () => await (await window.fetch('/api/self-update/check', { method: 'POST', body: '{}' })).json()")
     assert res_off.get('reachable') is False and res_off.get('updateAvailable') is False, res_off
 

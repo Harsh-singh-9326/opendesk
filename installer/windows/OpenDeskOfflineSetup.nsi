@@ -9,7 +9,7 @@
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 
-Name "OpenDesk Suite 4.6.1 (Full Offline)"
+Name "OpenDesk Suite 4.6.2 (Full Offline)"
 OutFile "../../dist/OpenDesk-Offline-Setup.exe"
 Unicode True
 InstallDir "$LOCALAPPDATA\OpenDesk"
@@ -18,17 +18,17 @@ SetCompressor /SOLID lzma
 
 !define PRODUCT_NAME "OpenDesk"
 !define PRODUCT_PUBLISHER "OpenDesk Contributors"
-!define PRODUCT_VERSION "4.6.1"
+!define PRODUCT_VERSION "4.6.2"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenDesk"
 !define LEGACY_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtOffice"
 
-VIProductVersion "4.6.1.0"
+VIProductVersion "4.6.2.0"
 VIAddVersionKey "ProductName" "OpenDesk Suite"
 VIAddVersionKey "CompanyName" "OpenDesk Contributors"
 VIAddVersionKey "LegalCopyright" "Apache-2.0 — OpenDesk Contributors (Proudly Made in India)"
-VIAddVersionKey "FileDescription" "OpenDesk Suite v4.6.1 Full Offline Installer"
-VIAddVersionKey "FileVersion" "4.6.1.0"
-VIAddVersionKey "ProductVersion" "4.6.1"
+VIAddVersionKey "FileDescription" "OpenDesk Suite v4.6.2 Full Offline Installer"
+VIAddVersionKey "FileVersion" "4.6.2.0"
+VIAddVersionKey "ProductVersion" "4.6.2"
 
 !define MUI_ICON "artoffice.ico"
 !define MUI_UNICON "artoffice.ico"
@@ -38,7 +38,7 @@ VIAddVersionKey "ProductVersion" "4.6.1"
 !define MUI_HEADERIMAGE_BITMAP "wizard-header.bmp"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.6.1"
+!define MUI_WELCOMEPAGE_TITLE "Welcome to OpenDesk Suite v4.6.2"
 !define MUI_WELCOMEPAGE_TEXT "Install or upgrade OpenDesk — Free & Open-Source Alternative to WPS Office (Proudly Made in India):$\r$\n$\r$\n• Complete Offline Setup — Word, Excel, Presentation & PDF (+ Local OCR) pre-bundled with ZERO internet needed$\r$\n• Choose All Users (Program Files) or Current User Only, plus custom install folder$\r$\n• 100% Free, Local-First, Zero Ads, Zero Subscriptions, Zero Mandatory Paid AI$\r$\n• Smart In-Place Upgrade preserves all your documents, backups & settings"
 
 ; Installer Pages (WPS-Style Flow)
@@ -242,6 +242,9 @@ Section "OpenDesk Native Desktop Suite + All 4 Offline Engines (Required)" SecCo
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Presentation.exe" "Path" "$INSTDIR"
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk PDF.exe" "" "$INSTDIR\OpenDesk PDF.exe"
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk PDF.exe" "Path" "$INSTDIR"
+  ; Register lightweight background Downloads Assistant (shows lower-right popup when PDF/Office files finish downloading)
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenDeskDownloadAssistant" '"$INSTDIR\ArtOffice.exe" --watch'
+  Exec '"$INSTDIR\ArtOffice.exe" --watch'
 SectionEnd
 
 Section "Desktop Shortcut" SecDesktop
@@ -527,6 +530,8 @@ Section "Uninstall"
   DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Excel.exe"
   DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk Presentation.exe"
   DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\OpenDesk PDF.exe"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenDeskDownloadAssistant"
+  DeleteRegValue SHCTX "Software\Microsoft\Windows\CurrentVersion\Run" "OpenDeskDownloadAssistant"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 
   RMDir /r "$INSTDIR\ui"

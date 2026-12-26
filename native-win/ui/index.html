@@ -3180,7 +3180,7 @@ function mountRealRustIframe(tab, forceWebgl = false) {
   const authorName = (state.status?.authorName || '').trim() || 'OpenDesk User';
   const author = `&author=${encodeURIComponent(authorName)}`;
   const extra = (window.__OD_ANDROID__ && tab.key === 'pdf' ? '&control' : '') + (useWebgl ? '&webgl' : '') + ((tab.key === 'pdf' || tab.key === 'deck') ? '&embedded=1' : '');
-  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.6.1')}`;
+  const src = `/modules/${tab.key}/index.html?host=parent${author}${extra}&v=${encodeURIComponent(state.status?.version || '4.6.2')}`;
   tab.pane.innerHTML = `
     <div class="doc-ctx-bar"></div>
     <div class="doc-frame-wrap">
@@ -3660,8 +3660,9 @@ async function openSetupWizard(autoStart = false) {
   ov.dataset.mounted = '';
   renderSetupOverlay();
   if (autoStart) {
-    const pending = state.status.modules.filter(m => !m.installed || m.outdated);
-    if (pending.length > 0 && !state.status.offlineMode) {
+    const active = state.status.modules.some(m => m.phase === 'downloading' || m.phase === 'extracting');
+    const pending = state.status.modules.filter(m => (!m.installed || m.outdated) && m.phase !== 'downloading' && m.phase !== 'extracting');
+    if ((pending.length > 0 || active) && !state.status.offlineMode) {
       state.setupDownloading = true;
       for (const m of pending) {
         state.status = await api('/api/install', { key: m.key });
@@ -5509,6 +5510,11 @@ api.toast('My Custom Utility extension activated!');</textarea>
           <div><strong>Confirm Before Closing Window</strong><div style="font-size:12px;color:var(--muted);">Shows centered confirmation dialog when clicking the window X button or Alt+F4</div></div>
           <button class="btn btn-sm ${s.confirmClose ? 'btn-p' : ''}" id="btn-set-confclose">${s.confirmClose ? 'Enabled' : 'Disabled'}</button>
         </div>
+        ${!window.__OD_ANDROID__ ? `
+        <div class="setting-row">
+          <div><strong>Downloads Assistant Popup</strong><div style="font-size:12px;color:var(--muted);">Shows a lower-right popup to open newly downloaded PDF, Word, Excel &amp; Presentation files in OpenDesk (even when closed)</div></div>
+          <button class="btn btn-sm ${s.downloadPopup !== false ? 'btn-p' : ''}" id="btn-set-dlpopup">${s.downloadPopup !== false ? 'Enabled' : 'Disabled'}</button>
+        </div>` : ''}
         <div class="setting-row">
           <div><strong>Automatic Update Popups on Startup</strong><div style="font-size:12px;color:var(--muted);">Automatically checks for newer OpenDesk versions on launch and lets you update in 1 click without re-downloading installers</div></div>
           <button class="btn btn-sm ${!s.ignoreUpdatePopup ? 'btn-p' : ''}" id="btn-set-autoupd">${!s.ignoreUpdatePopup ? 'Enabled' : 'Ignored'}</button>
@@ -5713,6 +5719,12 @@ api.toast('My Custom Utility extension activated!');</textarea>
     });
     document.getElementById('btn-set-confclose')?.addEventListener('click', async () => {
       await api('/api/settings', { confirmClose: s.confirmClose ? '0' : '1' });
+      await loadAllData(); renderHome();
+    });
+    document.getElementById('btn-set-dlpopup')?.addEventListener('click', async () => {
+      const nextOn = s.downloadPopup === false;
+      await api('/api/settings', { downloadPopup: nextOn ? '1' : '0' });
+      toast(nextOn ? 'Downloads Assistant popup enabled' : 'Downloads Assistant popup disabled');
       await loadAllData(); renderHome();
     });
     document.getElementById('btn-set-autoupd')?.addEventListener('click', async () => {
@@ -6561,6 +6573,19 @@ async function warmEngineCachesIdle() {
 }
 
   if (!state.status.termsAccepted) {
+    // Start downloading missing/outdated offline office libraries immediately in the background
+    // while the user reads Terms & License so first-run setup finishes faster!
+    if (!window.__OD_ANDROID__ && !state.status.offlineMode) {
+      const pending = (state.status.modules || []).filter(m => (!m.installed || m.outdated) && m.phase !== 'downloading' && m.phase !== 'extracting');
+      if (pending.length > 0) {
+        (async () => {
+          for (const m of pending) {
+            try { state.status = await api('/api/install', { key: m.key }); } catch {}
+          }
+          ensurePolling();
+        })();
+      }
+    }
     showTermsOnboarding(maybeShowSetupWizard);
   } else {
     maybeShowSetupWizard();

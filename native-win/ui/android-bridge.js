@@ -40,7 +40,15 @@
   }
 
   function getSettings() {
-    return Object.assign({}, DEFAULT_SETTINGS, readJson(LS_SETTINGS, {}));
+    const stored = readJson(LS_SETTINGS, {});
+    const merged = Object.assign({}, DEFAULT_SETTINGS, stored);
+    // One-time migration: v4.6.0 persisted ignoreUpdatePopup=true by default; re-enable startup update notifications on upgrade.
+    if (!stored.updatePopupMigratedV462) {
+      merged.ignoreUpdatePopup = false;
+      merged.updatePopupMigratedV462 = true;
+      if (Object.keys(stored).length > 0) writeJson(LS_SETTINGS, merged);
+    }
+    return merged;
   }
 
   // IndexedDB byte store for local Android documents & backup snapshots
@@ -191,7 +199,7 @@
     ].map(async ([key, name, sizeMB, desc]) => {
       const bundled = await checkModuleBundled(key);
       return {
-        key, name, version: '4.6.1', installedVersion: bundled ? '4.6.1' : '',
+        key, name, version: '4.6.2', installedVersion: bundled ? '4.6.2' : '',
         outdated: false, desc, sizeMB, installed: bundled, bundled,
         phase: bundled ? 'installed' : 'idle', percent: bundled ? 100 : 0,
         downloadedMB: bundled ? sizeMB : 0, totalMB: sizeMB, speedMBs: 0,
@@ -200,7 +208,7 @@
     }));
 
     return {
-      version: '4.6.1',
+      version: '4.6.2',
       engine: 'OpenDesk Android Shell (Tauri v2 + Full Offline Rust Engines)',
       nativeWindow: true,
       installDir: 'Android App Storage',
@@ -291,7 +299,7 @@
     }
 
     if (p === '/health' || p === '/api/heartbeat') {
-      return jsonResp({ ok: true, version: '4.6.1', hasPending: false });
+      return jsonResp({ ok: true, version: '4.6.2', hasPending: false });
     }
     if (p === '/api/status') {
       return jsonResp(await buildStatus());
@@ -510,43 +518,64 @@
       return jsonResp({ path: 'android://documents', parent: '', entries: await listDocuments(body.showAll) });
     }
     if (p === '/api/self-update/check') {
-      const curVer = '4.6.1';
+      const curVer = '4.6.2';
       const st = getSettings();
       if (st.offlineMode || navigator.onLine === false) {
         return jsonResp({ reachable: false, currentVersion: curVer, availableVersion: curVer, updateAvailable: false });
       }
+      const cmp = (a, b) => {
+        const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+        const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+        for (let i = 0; i < 3; i++) {
+          if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+        }
+        return 0;
+      };
+      const latestReleasePage = 'https://github.com/Harsh-singh-9326/opendesk/releases/latest';
+      const latestApkDirect = 'https://github.com/Harsh-singh-9326/opendesk/releases/latest/download/OpenDesk-Android.apk';
       try {
         const ac = new AbortController();
-        const tm = setTimeout(() => ac.abort(), 4500);
+        const tm = setTimeout(() => ac.abort(), 5000);
         const r = await origFetch('https://api.github.com/repos/Harsh-singh-9326/opendesk/releases/latest', {
           headers: { Accept: 'application/vnd.github+json' },
           signal: ac.signal
         });
         clearTimeout(tm);
-        if (!r.ok) return jsonResp({ reachable: false, currentVersion: curVer, availableVersion: curVer, updateAvailable: false });
-        const rel = await r.json();
-        const latest = String(rel.tag_name || '').replace(/^v/i, '').trim() || curVer;
-        const cmp = (a, b) => {
-          const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
-          const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
-          for (let i = 0; i < 3; i++) {
-            if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
-          }
-          return 0;
-        };
-        const apkAsset = (rel.assets || []).find(a => /opendesk.*android.*\.apk$/i.test(a.name || ''))
-          || (rel.assets || []).find(a => /\.apk$/i.test(a.name || ''));
-        return jsonResp({
-          reachable: true,
-          currentVersion: curVer,
-          availableVersion: latest,
-          updateAvailable: cmp(latest, curVer) > 0,
-          releaseUrl: rel.html_url || 'https://github.com/Harsh-singh-9326/opendesk/releases/latest',
-          downloadUrl: apkAsset?.browser_download_url || rel.html_url || 'https://github.com/Harsh-singh-9326/opendesk/releases/latest'
-        });
-      } catch {
-        return jsonResp({ reachable: false, currentVersion: curVer, availableVersion: curVer, updateAvailable: false });
-      }
+        if (r.ok) {
+          const rel = await r.json();
+          const latest = String(rel.tag_name || '').replace(/^v/i, '').trim() || curVer;
+          const apkAsset = (rel.assets || []).find(a => /opendesk.*android.*\.apk$/i.test(a.name || ''))
+            || (rel.assets || []).find(a => /\.apk$/i.test(a.name || ''));
+          return jsonResp({
+            reachable: true,
+            currentVersion: curVer,
+            availableVersion: latest,
+            updateAvailable: cmp(latest, curVer) > 0,
+            releaseUrl: rel.html_url || latestReleasePage,
+            downloadUrl: apkAsset?.browser_download_url || latestApkDirect
+          });
+        }
+      } catch {}
+      // Fallback when GitHub API is rate-limited on shared mobile carrier IPs (CORS-enabled raw file)
+      try {
+        const ac2 = new AbortController();
+        const tm2 = setTimeout(() => ac2.abort(), 5000);
+        const r2 = await origFetch('https://raw.githubusercontent.com/Harsh-singh-9326/opendesk/main/apps/desktop-tauri/src-tauri/tauri.conf.json', { signal: ac2.signal });
+        clearTimeout(tm2);
+        if (r2.ok) {
+          const cfg = await r2.json();
+          const latest = String(cfg.version || '').replace(/^v/i, '').trim() || curVer;
+          return jsonResp({
+            reachable: true,
+            currentVersion: curVer,
+            availableVersion: latest,
+            updateAvailable: cmp(latest, curVer) > 0,
+            releaseUrl: latestReleasePage,
+            downloadUrl: latestApkDirect
+          });
+        }
+      } catch {}
+      return jsonResp({ reachable: false, currentVersion: curVer, availableVersion: curVer, updateAvailable: false });
     }
     if (p === '/api/app/exit') return jsonResp({ ok: true });
     if (p === '/api/app/dirty') return jsonResp({ ok: true });
